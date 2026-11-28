@@ -10,6 +10,9 @@
 #include "analog.h"
 #include "light.h"
 
+namespace launcher {
+    struct Options;
+}
 namespace rawinput {
     class RawInputManager;
     struct Device;
@@ -146,8 +149,6 @@ namespace GameAPI {
     }
 
     namespace Options {
-        std::vector<Option> getOptions(const std::string &game_name);
-
-        void sortOptions(std::vector<Option> &, const std::vector<OptionDefinition> &);
+        std::unique_ptr<launcher::Options> getOptions(const std::string &game_name);
     }
 }

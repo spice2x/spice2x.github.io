@@ -303,10 +303,10 @@ namespace overlay::windows {
         // in the nav exactly when "Show Hidden" is enabled. quick_categories tracks the
         // distinct quick_setting_category names (quick settings group under their own
         // categories, separate from the regular option categories).
-        std::set<std::string> visible_categories;
-        std::set<std::string> quick_categories;
+        std::set<std::string_view> visible_categories;
+        std::set<std::string_view> quick_categories;
         if (options) {
-            for (auto &option : *options) {
+            for (auto &option : options->all()) {
                 auto &definition = option.get_definition();
                 if (!this->options_show_hidden && option.value.empty() && definition.hidden) {
                     continue;
@@ -354,9 +354,9 @@ namespace overlay::windows {
 
         // indented, selectable category row under a header; clicking it flags the
         // content pane to scroll to that category's section
-        auto nav_category = [this](const char *group_label, const std::string &category) {
+        auto nav_category = [this](const char *group_label, std::string_view category) {
             ImGui::Indent(INDENT * 0.5f);
-            if (ImGui::Selectable(category.c_str(), this->options_category_selected == category)) {
+            if (ImGui::Selectable(std::string(category).c_str(), this->options_category_selected == category)) {
                 this->options_group_selected = group_label;
                 this->options_category_selected = category;
                 this->options_scroll_pending = true;
@@ -434,7 +434,7 @@ namespace overlay::windows {
         ImGui::Dummy(ImVec2(0.0f, overlay::apply_scaling(4)));
 
         // when a category was clicked in the nav, record its Y for deferred scroll
-        auto scroll_anchor = [this, &scroll_to_category_y](const std::string &category) {
+        auto scroll_anchor = [this, &scroll_to_category_y](std::string_view category) {
             if (this->options_scroll_pending && this->options_category_selected == category) {
                 scroll_to_category_y = ImGui::GetCursorPosY();
                 this->options_scroll_pending = false;
@@ -837,7 +837,7 @@ namespace overlay::windows {
         if (!is_tdj && !is_popn) {
             return;
         }
-        
+
         ImGui::Indent(INDENT);
         if (is_tdj) {
             ImGui::TextColored(
@@ -2425,7 +2425,7 @@ namespace overlay::windows {
             if (device != nullptr && device->type == rawinput::HID &&
                 (button->getAnalogType() == BAT_POSITIVE || button->getAnalogType() == BAT_NEGATIVE)) {
                 int bat_threshold = button->getBatThreshold();
-                
+
                 bool is_active = (bat_threshold > 0);
                 if (ImGui::Checkbox("Custom Analog Threshold", &is_active)) {
                     if (!is_active) {
@@ -2747,7 +2747,7 @@ namespace overlay::windows {
                         }
                         break;
                     }
-                    
+
                     case rawinput::XINPUT_GAMEPAD: {
                         for (int i = 0; i < static_cast<int>(xinput::XInputAnalogEnum::COUNT); i++) {
                             const auto v = static_cast<xinput::XInputAnalogEnum>(i);
@@ -2879,7 +2879,7 @@ namespace overlay::windows {
                         deadzone = -deadzone;
                         analog.setDeadzone(deadzone);
                     }
-                   
+
                     const bool value_changed =
                         ImGui::SliderFloat("Deadzone", &deadzone, 0.f, 0.999f, "%.3f");
                     if (value_changed) {
@@ -4336,8 +4336,8 @@ namespace overlay::windows {
 
             // read in values from options
             auto &option = (player == 0)
-                    ? options->at(launcher::Options::Player1Card)
-                    : options->at(launcher::Options::Player2Card);
+                    ? options->Player1Card
+                    : options->Player2Card;
             if (option.is_active()) {
                 strncpy(buffer, option.value.c_str(), sizeof(buffer) - 1);
             } else {
@@ -4520,8 +4520,8 @@ namespace overlay::windows {
 
             // check overrides first
             const auto &override = (player == 0)
-                ? options->at(launcher::Options::Player1Card)
-                : options->at(launcher::Options::Player2Card);
+                ? options->Player1Card
+                : options->Player2Card;
 
             // custom ID and title
             ImGui::PushID(("KeypadP" + to_string(player)).c_str());
@@ -4904,7 +4904,7 @@ namespace overlay::windows {
 
                         std::wstring extensions;
                         if (!definition.file_extension.empty()) {
-                            const std::wstring ext = s2ws(definition.file_extension);
+                            const std::wstring ext = s2ws(std::string(definition.file_extension));
                             // filter to file extension preferred by the option (e.g., DLL)
                             extensions = ext + L" Files (*." + ext + L")";
                             extensions.push_back(L'\0');
@@ -5050,14 +5050,14 @@ namespace overlay::windows {
     }
 
     void Config::build_options(
-        std::vector<Option> *options, const std::string &category, const std::string *filter,
+        launcher::Options *options, std::string_view category, const std::string *filter,
         bool quick_only, bool active_only) {
 
         // collect the options that match the current filters. doing this once lets us
         // skip rendering an empty header + table for categories with no matches, and
         // avoids iterating the full option list a second time during rendering.
         std::vector<Option *> matching;
-        for (auto &option : *options) {
+        for (auto &option : options->all()) {
             auto &definition = option.get_definition();
             if (quick_only) {
                 // quick settings group under quick_setting_category, not the regular category
@@ -5132,20 +5132,20 @@ namespace overlay::windows {
                 if (option.is_active()) {
                     // active option
                     if (option.disabled || definition.disabled) {
-                        ImGui::TextColored(ImVec4(1.f, 0.4f, 0.f, 1.f), "%s", definition.title.c_str());
+                        ImGui::TextColored(ImVec4(1.f, 0.4f, 0.f, 1.f), "%.*s", static_cast<int>(definition.title.size()), definition.title.data());
                     } else {
-                        ImGui::TextColored(TEXT_COLOR_GREEN, "%s", definition.title.c_str());
+                        ImGui::TextColored(TEXT_COLOR_GREEN, "%.*s", static_cast<int>(definition.title.size()), definition.title.data());
                     }
                 } else if (definition.hidden ||
                         (!definition.game_name.empty() && definition.game_name != this->games_selected_name)) {
                     // wrong game - grayed out
-                    ImGui::TextColored(ImVec4(0.5f, 0.5f, 0.5f, 1.f), "%s", definition.title.c_str());
+                    ImGui::TextColored(ImVec4(0.5f, 0.5f, 0.5f, 1.f), "%.*s", static_cast<int>(definition.title.size()), definition.title.data());
                 } else {
                     // normal text
-                    ImGui::TextUnformatted(definition.title.c_str());
+                    ImGui::TextUnformatted(definition.title);
                 }
                 if (ImGui::IsItemHovered(ImGui::TOOLTIP_FLAGS)) {
-                    ImGui::HelpTooltip(definition.desc.c_str());
+                    ImGui::HelpTooltip(definition.desc);
                 }
 
                 // command line parameter
@@ -5202,7 +5202,7 @@ namespace overlay::windows {
                             ::Config::getInstance().updateBinding(games_list[games_selected], option);
                         }
                         if (ImGui::IsItemHovered(ImGui::TOOLTIP_FLAGS)) {
-                            ImGui::HelpTooltip(definition.desc.c_str());
+                            ImGui::HelpTooltip(definition.desc);
                         }
                         break;
                     }
@@ -5217,11 +5217,11 @@ namespace overlay::windows {
                             return 1; // discard
                         };
 
-                        const char *hint = definition.setting_name.empty() ? "Enter number..."
-                                : definition.setting_name.c_str();
+                        std::string hint = definition.setting_name.empty() ? "Enter number..."
+                                : std::string(definition.setting_name);
 
                         ImGui::InputTextWithHint(
-                            "", hint,
+                            "", hint.c_str(),
                             buffer, sizeof(buffer) - 1,
                             ImGuiInputTextFlags_CallbackCharFilter, digits_filter);
                         // would like to use IsItemDeactivatedAfterEdit but can't handle the case when window is closed while editing
@@ -5231,7 +5231,7 @@ namespace overlay::windows {
                             ::Config::getInstance().updateBinding(games_list[games_selected], option);
                         }
                         if (ImGui::IsItemHovered(ImGui::TOOLTIP_FLAGS)) {
-                            ImGui::HelpTooltip(definition.desc.c_str());
+                            ImGui::HelpTooltip(definition.desc);
                         }
                         break;
                     }
@@ -5254,10 +5254,10 @@ namespace overlay::windows {
                             }
                             return 1; // discard
                         };
-                        const char *hint = definition.setting_name.empty() ? "Enter hex..."
-                                : definition.setting_name.c_str();
+                        std::string hint = definition.setting_name.empty() ? "Enter hex..."
+                                : std::string(definition.setting_name);
 
-                        ImGui::InputTextWithHint("", hint,
+                        ImGui::InputTextWithHint("", hint.c_str(),
                             buffer, sizeof(buffer) - 1,
                             ImGuiInputTextFlags_CallbackCharFilter, digits_filter);
                         // would like to use IsItemDeactivatedAfterEdit but can't handle the case when window is closed while editing
@@ -5267,7 +5267,7 @@ namespace overlay::windows {
                             ::Config::getInstance().updateBinding(games_list[games_selected], option);
                         }
                         if (ImGui::IsItemHovered(ImGui::TOOLTIP_FLAGS)) {
-                            ImGui::HelpTooltip(definition.desc.c_str());
+                            ImGui::HelpTooltip(definition.desc);
                         }
                         break;
                     }
@@ -5276,10 +5276,10 @@ namespace overlay::windows {
                         strncpy(buffer, option.value.c_str(), sizeof(buffer) - 1);
                         buffer[sizeof(buffer) - 1] = '\0';
 
-                        const char *hint = definition.setting_name.empty() ? "Enter value..."
-                                : definition.setting_name.c_str();
+                        std::string hint = definition.setting_name.empty() ? "Enter value..."
+                                : std::string(definition.setting_name);
 
-                        ImGui::InputTextWithHint("", hint, buffer, sizeof(buffer) - 1);
+                        ImGui::InputTextWithHint("", hint.c_str(), buffer, sizeof(buffer) - 1);
                         // would like to use IsItemDeactivatedAfterEdit but can't handle the case when window is closed while editing
                         if (ImGui::IsItemEdited()) {
                             // trim whitespace to prevent copy/paste errors
@@ -5291,10 +5291,10 @@ namespace overlay::windows {
                                 option.value = std::move(value);
                                 ::Config::getInstance().updateBinding(games_list[games_selected], option);
                             }
-                            
+
                         }
                         if (ImGui::IsItemHovered(ImGui::TOOLTIP_FLAGS)) {
-                            ImGui::HelpTooltip(definition.desc.c_str());
+                            ImGui::HelpTooltip(definition.desc);
                         }
                         break;
                     }
@@ -5313,7 +5313,7 @@ namespace overlay::windows {
                         }
                         if (ImGui::BeginCombo("##combo", current_item.c_str(), 0)) {
                             for (auto &element : definition.elements) {
-                                std::string label = element.first;
+                                std::string label(element.first);
                                 if (!element.second.empty()) {
                                     label += fmt::format(" ({})", element.second);
                                 }
@@ -5331,7 +5331,7 @@ namespace overlay::windows {
                             ImGui::EndCombo();
                         }
                         if (ImGui::IsItemHovered(ImGui::TOOLTIP_FLAGS)) {
-                            ImGui::HelpTooltip(definition.desc.c_str());
+                            ImGui::HelpTooltip(definition.desc);
                         }
                         break;
                     }
@@ -5358,7 +5358,7 @@ namespace overlay::windows {
                         ImGui::OpenPopup(option_popup_id.c_str());
                     }
                     if (ImGui::IsItemHovered(ImGui::TOOLTIP_FLAGS)) {
-                        ImGui::HelpTooltip(definition.desc.c_str());
+                        ImGui::HelpTooltip(definition.desc);
                     }
                 }
 
@@ -5386,7 +5386,7 @@ namespace overlay::windows {
                             nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
                         // for min width enforcement
                         ImGui::Dummy(ImVec2(320.f, 0.f));
-                        ImGui::TextColored(ImVec4(1, 0.7f, 0, 1), "%s", definition.title.c_str());
+                        ImGui::TextColored(ImVec4(1, 0.7f, 0, 1), "%.*s", static_cast<int>(definition.title.size()), definition.title.data());
 
                         ImGui::TextUnformatted("");
 

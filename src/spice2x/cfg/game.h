@@ -62,12 +62,6 @@ public:
     inline const std::vector<Light> &getLights() const {
         return this->lights;
     }
-    inline std::vector<Option> &getOptions() {
-        return this->options;
-    }
-    inline const std::vector<Option> &getOptions() const {
-        return this->options;
-    }
 
 private:
     std::string game_name;
@@ -75,10 +69,8 @@ private:
     std::vector<Button> buttons;
     std::vector<Analog> analogs;
     std::vector<Light> lights;
-    std::vector<Option> options;
 
     void addItem(Button button);
     void addItem(Analog analog);
     void addItem(Light light);
-    void addItem(Option option);
 };

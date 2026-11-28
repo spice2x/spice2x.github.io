@@ -10,6 +10,10 @@
 #include "patch_manager.h"
 #include "controller_presets.h"
 
+namespace launcher {
+    struct Options;
+}
+
 namespace overlay::windows {
 
     // top-level tabs in the configuration window
@@ -216,7 +220,7 @@ namespace overlay::windows {
         std::string build_option_value_picker_title(const OptionDefinition& option);
         void build_option_value_picker(Option& option);
         void build_options(
-            std::vector<Option> *options, const std::string &category, const std::string *filter=nullptr,
+            launcher::Options *options, std::string_view category, const std::string *filter=nullptr,
             bool quick_only=false, bool active_only=false);
         void build_options_tab(float page_offset);
         void build_controller_tab(float page_offset, ControllerPage *page_selected_new);

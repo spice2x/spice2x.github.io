@@ -18,8 +18,3 @@ void Game::addItem(Analog analog) {
 void Game::addItem(Light light) {
     this->lights.push_back(std::move(light));
 }
-
-// add option items
-void Game::addItem(Option option) {
-    this->options.push_back(std::move(option));
-}

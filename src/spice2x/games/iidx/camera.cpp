@@ -332,11 +332,11 @@ namespace games::iidx {
             std::string top_camera_id("");
             std::string front_camera_id("");
             auto options = games::get_options(eamuse_get_game());
-            if (options->at(launcher::Options::IIDXCamHookTopId).is_active()) {
-                top_camera_id = options->at(launcher::Options::IIDXCamHookTopId).value_text();
+            if (options->IIDXCamHookTopId.is_active()) {
+                top_camera_id = options->IIDXCamHookTopId.value_text();
             }
-            if (options->at(launcher::Options::IIDXCamHookFrontId).is_active()) {
-                front_camera_id = options->at(launcher::Options::IIDXCamHookFrontId).value_text();
+            if (options->IIDXCamHookFrontId.is_active()) {
+                front_camera_id = options->IIDXCamHookFrontId.value_text();
             }
             int preferred_top_index = -1;
             int preferred_front_index = -1;

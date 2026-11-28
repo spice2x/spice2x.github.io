@@ -4,8 +4,11 @@
 #include "util/utils.h"
 #include "util/fileutils.h"
 
+#include <algorithm>
+#include <array>
 #include <fstream>
 #include <mutex>
+#include <optional>
 #include <set>
 
 #ifdef NO_SCARD
@@ -14,74 +17,74 @@
 #define WITH_SCARD 1
 #endif
 
-static const std::vector<std::string> CATEGORY_ORDER_API = {
+static constexpr auto CATEGORY_ORDER_API = std::to_array<std::string_view>({
     "Companion & API",
     "Serial API",
     "API Dev",
     "BT5 API",
-};
+});
 
-static const std::vector<std::string> CATEGORY_ORDER_GAME_OPTIONS = {
+static constexpr auto CATEGORY_ORDER_GAME_OPTIONS = std::to_array<std::string_view>({
     "DLL Hooks",
     "Game Options",
     "Advanced Game Options",
     "Cab Peripherals",
-};
+});
 
-static const std::vector<std::string> CATEGORY_ORDER_DISPLAY = {
+static constexpr auto CATEGORY_ORDER_DISPLAY = std::to_array<std::string_view>({
     "Monitor",
     "Graphics",
     "Full Screen Settings",
     "Windowed Settings",
     "Game Windowed Settings",
-};
+});
 
-static const std::vector<std::string> CATEGORY_ORDER_AUDIO = {
+static constexpr auto CATEGORY_ORDER_AUDIO = std::to_array<std::string_view>({
     "Audio",
     "Audio Conversion",
     "Audio Hacks",
-};
+});
 
-static const std::vector<std::string> CATEGORY_ORDER_NETWORK = {
+static constexpr auto CATEGORY_ORDER_NETWORK = std::to_array<std::string_view>({
     "Network",
     "Auto PIN",
     "Advanced Network",
     "Network Dev",
-};
+});
 
-static const std::vector<std::string> CATEGORY_ORDER_OVERLAY = {
+static constexpr auto CATEGORY_ORDER_OVERLAY = std::to_array<std::string_view>({
     "General Overlay",
     "Game Overlay",
     "OBS Control",
-};
+});
 
-static const std::vector<std::string> CATEGORY_ORDER_ADVANCED = {
+static constexpr auto CATEGORY_ORDER_ADVANCED = std::to_array<std::string_view>({
     "Performance",
     "Miscellaneous",
     "Mouse",
     "Touch Parameters",
     "I/O Options",
     "NFC Card Readers",
-};
-static const std::vector<std::string> CATEGORY_ORDER_DEV = {
+});
+static constexpr auto CATEGORY_ORDER_DEV = std::to_array<std::string_view>({
     "Path Overrides",
     "I/O Modules",
     "Development",
     "Debug Log",
-};
-static const std::vector<std::string> CATEGORY_ORDER_NONE = {
+});
+static constexpr auto CATEGORY_ORDER_NONE = std::to_array<std::string_view>({
     ""
-};
+});
 
 // display order for the quick_setting_category names used by the Options tab's
 // "Quick Settings" view (these are independent of the regular option categories)
-static const std::vector<std::string> CATEGORY_ORDER_QUICK = {
+static constexpr auto CATEGORY_ORDER_QUICK = std::to_array<std::string_view>({
     "Game",
     "Common",
     "Network",
     "Display",
     "Audio",
-};
+});
 
 static auto format_as(OptionType f) {
     return fmt::underlying(f);
@@ -92,9 +95,8 @@ bool launcher::USE_CMD_OVERRIDE = false;
 /*
  * Option Definitions
  */
-static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]() {
-    std::vector<OptionDefinition> c{launcher::Options::_Count};
-    c[launcher::Options::GameExecutable] = {
+static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = {
+    .GameExecutable{
         .title = "Override Game Executable & Disable Hooks",
         .name = "exec",
         .desc = "Path to the game DLL file.\n\n"
@@ -104,8 +106,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "*.dll",
         .category = "Path Overrides",
         // intentionally not setting a file picker here to discourage people setting this without a good reason
-    };
-    c[launcher::Options::OpenConfigurator] = {
+    },
+    .OpenConfigurator{
         .title = "Open Configurator",
         .name = "cfg",
         .desc = "Opens configuration window. This can only be launched via the command line "
@@ -113,24 +115,24 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Bool,
         .hidden = true,
         .disabled = true,
-    };
-    c[launcher::Options::OpenKFControl] = {
+    },
+    .OpenKFControl{
         .title = "(REMOVED) Open KFControl",
         .name = "kfcontrol",
         .desc = "This feature has been removed; please use an older version.",
         .type = OptionType::Bool,
         .hidden = true,
         .disabled = true,
-    };
-    c[launcher::Options::EAmusementEmulation] = {
+    },
+    .EAmusementEmulation{
         .title = "Basic Local EA Emulation",
         .name = "ea",
         .desc = "Enables the integrated local EA server, just enough to boot the game; no card in, no data saving.",
         .type = OptionType::Bool,
         .category = "Network",
         .quick_setting_category = "Network",
-    };
-    c[launcher::Options::ServiceURL] = {
+    },
+    .ServiceURL{
         .title = "EA Service URL",
         .name = "url",
         .desc = "Sets a custom service URL override.",
@@ -139,8 +141,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .category = "Network",
         .quick_setting_category = "Network",
         .trim_whitespace = true,
-    };
-    c[launcher::Options::PCBID] = {
+    },
+    .PCBID{
         .title = "PCBID",
         .name = "p",
         .desc = "Sets a custom PCBID override.",
@@ -150,8 +152,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .sensitive = true,
         .quick_setting_category = "Network",
         .trim_whitespace = true,
-    };
-    c[launcher::Options::Player1Card] = {
+    },
+    .Player1Card{
         .title = "Player 1 Card",
         .name = "card0",
         .desc = "Set a card number for reader 1. Overrides the selected card file.",
@@ -162,8 +164,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .picker = OptionPickerType::EACard,
         .quick_setting_category = "Network",
         .trim_whitespace = true,
-    };
-    c[launcher::Options::Player2Card] = {
+    },
+    .Player2Card{
         .title = "Player 2 Card",
         .name = "card1",
         .desc = "Set a card number for reader 2. Overrides the selected card file.",
@@ -174,8 +176,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .picker = OptionPickerType::EACard,
         .quick_setting_category = "Network",
         .trim_whitespace = true,
-    };
-    c[launcher::Options::Player1PinMacro] = {
+    },
+    .Player1PinMacro{
         .title = "Player 1 PIN Macro",
         .name = "pinmacro0",
         .desc = "Set a PIN for Player 1 that will cause the PIN to be automatically typed when Player 1 PIN Macro overlay key is pressed.",
@@ -183,8 +185,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "1234",
         .category = "Auto PIN",
         .sensitive = true,
-    };
-    c[launcher::Options::Player2PinMacro] = {
+    },
+    .Player2PinMacro{
         .title = "Player 2 PIN Macro",
         .name = "pinmacro1",
         .desc = "Set a PIN for Player 2 that will cause the PIN to be automatically typed when Player 2 PIN Macro overlay key is pressed.",
@@ -192,8 +194,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "5678",
         .category = "Auto PIN",
         .sensitive = true,
-    };
-    c[launcher::Options::AutoPinMacroTrigger0] = {
+    },
+    .AutoPinMacroTrigger0{
         .title = "Player 1 PIN Macro Auto Trigger on Log",
         .name = "autopinmacrotrigger0",
         .desc =
@@ -202,8 +204,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             "typed for Player 1 only. Leave blank to disable auto-trigger for P1.",
         .type = OptionType::Text,
         .category = "Auto PIN",
-    };
-    c[launcher::Options::AutoPinMacroTrigger1] = {
+    },
+    .AutoPinMacroTrigger1{
         .title = "Player 2 PIN Macro Auto Trigger on Log",
         .name = "autopinmacrotrigger1",
         .desc =
@@ -212,16 +214,16 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             "typed for Player 2 only. Leave blank to disable auto-trigger for P2.",
         .type = OptionType::Text,
         .category = "Auto PIN",
-    };
-    c[launcher::Options::WindowedMode] = {
+    },
+    .WindowedMode{
         .title = "Windowed Mode",
         .name = "w",
         .desc = "Enables windowed mode.",
         .type = OptionType::Bool,
         .category = "Windowed Settings",
         .quick_setting_category = "Display",
-    };
-    c[launcher::Options::InjectHook] = {
+    },
+    .InjectHook{
         .title = "Inject DLL Hooks",
         .name = "k",
         .desc = "Multiple files are allowed; use multiple -k flags, or in SpiceCfg, separate by "
@@ -231,8 +233,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "a.dll b.dll c.dll",
         .category = "DLL Hooks",
         .quick_setting_category = "Common",
-    };
-    c[launcher::Options::EarlyInjectHook] = {
+    },
+    .EarlyInjectHook{
         .title = "Inject Early DLL Hooks",
         .name = "z",
         .desc = "Equivalent to 'Inject DLL Hooks' option, but ensures hooks are injected before "
@@ -240,8 +242,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Text,
         .setting_name = "a.dll b.dll c.dll",
         .category = "DLL Hooks",
-    };
-    c[launcher::Options::ExecuteScript] = {
+    },
+    .ExecuteScript{
         .title = "(REMOVED) Execute Lua Script",
         .name = "script",
         .desc = "This feature has been removed.",
@@ -249,23 +251,23 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .hidden = true,
         .category = "Miscellaneous",
         .disabled = true,
-    };
-    c[launcher::Options::CaptureCursor] = {
+    },
+    .CaptureCursor{
         .title = "Lock Cursor to Window",
         .name = "c",
         .desc = "Confines the cursor to be within the game window.",
         .type = OptionType::Bool,
         .category = "Mouse",
-    };
-    c[launcher::Options::ShowCursor] = {
+    },
+    .ShowCursor{
         .title = "Show Cursor & Touch Emulation Enable",
         .name = "s",
         .desc = "Shows the cursor in the game window; also turns on touch emulation. Do not enable this if you have a real touch screen.",
         .type = OptionType::Bool,
         .category = "Mouse",
         .quick_setting_category = "Common",
-    };
-    c[launcher::Options::PrimaryMonitor] = {
+    },
+    .PrimaryMonitor{
         .title = "Change Main Monitor",
         .name = "mainmonitor",
         .desc = "Changes the primary monitor before launching the game. It will be restored on exit.\n\n"
@@ -274,12 +276,12 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "\\\\.\\DISPLAY2",
         .category = "Monitor",
         .picker = OptionPickerType::Monitor,
-    };
-    c[launcher::Options::DXDisplayAdapter] = {
+    },
+    .DXDisplayAdapter{
         .title = "DX Primary Display Adapter Override",
         .name = "monitor",
         .display_name = "dxmainadapter",
-        .aliases = "dxmainadapter",
+        .aliases = {"dxmainadapter"},
         .desc = "Prefer to use Change Main Monitor option instead of this one.\n\n"
             "Sets the display that the game will be opened in, for multiple monitors.\n\n"
             "0 is the primary monitor, 1 is the second monitor, and so on.\n\n"
@@ -287,8 +289,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             "Disable Full Screen Optimizations for best results.",
         .type = OptionType::Integer,
         .category = "Full Screen Settings",
-    };
-    c[launcher::Options::GraphicsForceSingleAdapter] = {
+    },
+    .GraphicsForceSingleAdapter{
         .title = "Only Use Main Monitor For Full Screen",
         .name = "graphics-force-single-adapter",
         .desc = "Force the graphics device to be opened utilizing only one adapter in multi-monitor systems.\n\n"
@@ -296,16 +298,16 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Bool,
         .category = "Full Screen Settings",
         .quick_setting_category = "Display",
-    };
-    c[launcher::Options::GraphicsForceRefresh] = {
+    },
+    .GraphicsForceRefresh{
         .title = "Monitor Refresh Rate",
         .name = "graphics-force-refresh",
         .desc = "Change the refresh rate for the primary monitor before launching the game. It will be restored on exit.",
         .type = OptionType::Integer,
         .category = "Monitor",
         .quick_setting_category = "Display",
-    };
-    c[launcher::Options::FullscreenResolution] = {
+    },
+    .FullscreenResolution{
         .title = "Force Full Screen Resolution",
         .name = "forceres",
         .desc =
@@ -316,8 +318,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Text,
         .setting_name = "1280,720",
         .category = "Full Screen Settings"
-    };
-    c[launcher::Options::FullscreenOrientationFlip] = {
+    },
+    .FullscreenOrientationFlip{
         .title = "Full Screen Orientation Swap (EXPERIMENTAL)",
         .name = "forceresswap",
         .desc =
@@ -328,8 +330,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Bool,
         .hidden = true,
         .category = "Full Screen Settings"
-    };
-    c[launcher::Options::FullscreenSubResolution] = {
+    },
+    .FullscreenSubResolution{
         .title = "Force FS Subscreen Resolution (EXPERIMENTAL)",
         .name = "forceressub",
         .desc =
@@ -339,8 +341,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Text,
         .setting_name = "1280,720",
         .category = "Full Screen Settings"
-    };
-    c[launcher::Options::FullscreenSubRefreshRate] = {
+    },
+    .FullscreenSubRefreshRate{
         .title = "Force FS Subscreen Refresh Rate (EXPERIMENTAL)",
         .name = "graphics-force-refresh-sub",
         .desc =
@@ -349,20 +351,20 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             "WARNING: experimental as we have not done extensive testing to see if this causes desyncs.",
         .type = OptionType::Integer,
         .category = "Full Screen Settings"
-    };
-    c[launcher::Options::Graphics9On12] = {
+    },
+    .Graphics9On12{
         .title = "DirectX 9 on 12 (DEPRECATED - use -dx9on12 instead)",
         .name = "9on12",
         .desc = "Use D3D9On12 wrapper library, requires Windows 10. Deprecated - use -dx9on12 instead.",
         .type = OptionType::Bool,
         .hidden = true,
         .category = "Graphics",
-    };
-    c[launcher::Options::spice2x_Dx9On12] = {
+    },
+    .spice2x_Dx9On12{
         .title = "DirectX 9 on 12",
         .name = "sp2x-dx9on12",
         .display_name = "dx9on12",
-        .aliases= "dx9on12",
+        .aliases = {"dx9on12"},
         .desc = "Use D3D9On12 wrapper library, requires Windows 10. Has no effect on games that don't use DX9. Can cause some games to crash.\n\n"
             "Default: auto (use DX9 for most games, but turn on 9on12 for games that require it on non-NVIDIA GPUs).",
         .type = OptionType::Enum,
@@ -372,36 +374,36 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"0", "Use DX9"},
             {"1", "Use DX9on12"},
         },
-    };
-    c[launcher::Options::NoLegacy] = {
+    },
+    .NoLegacy{
         .title = "Disable Win/Media/Special Keys",
         .name = "nolegacy",
         .desc = "Disables legacy key activation in-game.",
         .type = OptionType::Bool,
         .category = "I/O Options",
-    };
-    c[launcher::Options::RichPresence] = {
+    },
+    .RichPresence{
         .title = "Discord Rich Presence",
         .name = "richpresence",
         .desc = "Enables Discord Rich Presence support.",
         .type = OptionType::Bool,
         .category = "Miscellaneous",
-    };
-    c[launcher::Options::DiscordAppID] = {
+    },
+    .DiscordAppID{
         .title = "Discord RPC AppID Override",
         .name = "discordappid",
         .desc = "Set the discord RPC AppID override.",
         .type = OptionType::Text,
         .category = "Miscellaneous",
-    };
-    c[launcher::Options::SmartEAmusement] = {
+    },
+    .SmartEAmusement{
         .title = "Smart Local EA",
         .name = "smartea",
         .desc = "Automatically enables -ea when server is offline.",
         .type = OptionType::Bool,
         .category = "Advanced Network",
-    };
-    c[launcher::Options::EAmusementMaintenance] = {
+    },
+    .EAmusementMaintenance{
         .title = "EA Maintenance (DEPRECATED - use -forceeamaint instead)",
         .name = "eamaint",
         .desc = "Enables EA Maintenance, 1 for on, 0 for off.",
@@ -409,76 +411,76 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .hidden = true,
         .category = "Advanced Network",
         .elements = {{"0", "Off"}, {"1", "On"}},
-    };
-    c[launcher::Options::spice2x_EAmusementMaintenance] = {
+    },
+    .spice2x_EAmusementMaintenance{
         .title = "Local EA Maintenance",
         .name = "sp2x-eamaint",
         .display_name = "forceeamaint",
-        .aliases= "forceeamaint",
+        .aliases = {"forceeamaint"},
         .desc = "Causes local EA to start in maintenance mode. Must be used with -ea or -smartea.",
         .type = OptionType::Bool,
         .category = "Advanced Network",
-    };
-    c[launcher::Options::AdapterNetwork] = {
+    },
+    .AdapterNetwork{
         .title = "Preferred Network Adapter's IP",
         .name = "network",
         .display_name = "netadapterip",
-        .aliases = "netadapterip",
+        .aliases = {"netadapterip"},
         .desc = "Instead of using the default network adapter, force the usage of another network adapter "
             "with the specified IP address. You must also set -netadaptersubnet.",
         .type = OptionType::Text,
         .category = "Advanced Network",
         .sensitive = true,
-    };
-    c[launcher::Options::AdapterSubnet] = {
+    },
+    .AdapterSubnet{
         .title = "Preferred Network Adapter's Subnet",
         .name = "subnet",
         .display_name = "netadaptersubnet",
-        .aliases = "netadaptersubnet",
+        .aliases = {"netadaptersubnet"},
         .desc = "Instead of using the default network adapter, force the usage of another network adapter "
             "with the specified subnet. You must also set -netadapterip.",
         .type = OptionType::Text,
         .category = "Advanced Network",
-    };
-    c[launcher::Options::DisableNetworkFixes] = {
+    },
+    .DisableNetworkFixes{
         .title = "Disable Network Fixes",
         .name = "netfixdisable",
         .desc = "Force disables network fixes.",
         .type = OptionType::Bool,
         .category = "Network Dev",
-    };
-    c[launcher::Options::HTTP11] = {
+    },
+    .HTTP11{
         .title = "HTTP/1.1",
         .name = "http11",
         .desc = "Sets EA3 http11 value.",
         .type = OptionType::Enum,
         .category = "Network Dev",
         .elements = {{"0", "Off"}, {"1", "On"}},
-    };
-    c[launcher::Options::DisableSSL] = {
+    },
+    .DisableSSL{
         .title = "Disable SSL Protocol",
         .name = "ssldisable",
         .desc = "Prevents the SSL protocol from being registered.",
         .type = OptionType::Bool,
         .category = "Network Dev",
-    };
-    c[launcher::Options::URLSlash] = {
+    },
+    .URLSlash{
         .title = "URL Slash",
         .name = "urlslash",
         .desc = "Sets EA3 urlslash value.",
         .type = OptionType::Enum,
         .category = "Advanced Network",
         .elements = {{"0", "Off"}, {"1", "On"}},
-    };
-    c[launcher::Options::SOFTID] = {
+    },
+    .SOFTID{
         .title = "SOFTID",
         .name = "r",
         .desc = "Set custom SOFTID override.",
         .type = OptionType::Text,
         .category = "Development",
         .sensitive = true,
-    };
-    c[launcher::Options::VREnable] = {
+    },
+    .VREnable{
         .title = "(REMOVED) VR controls (experimental)",
         .name = "vr",
         .desc = "This feature has been removed.",
@@ -487,22 +489,22 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "DANCERUSH",
         .category = "Game Options",
         .disabled = true,
-    };
-    c[launcher::Options::DisableOverlay] = {
+    },
+    .DisableOverlay{
         .title = "Disable Spice Overlay",
         .name = "overlaydisable",
         .desc = "Disables the in-game overlay.",
         .type = OptionType::Bool,
         .category = "General Overlay",
-    };
-    c[launcher::Options::OverlayKeyboardNavigation] = {
+    },
+    .OverlayKeyboardNavigation{
         .title = "Overlay Keyboard Navigation",
         .name = "keyboardnav",
         .desc = "Enables keyboard navigation in the in-game overlay.",
         .type = OptionType::Bool,
         .category = "General Overlay",
-    };
-    c[launcher::Options::OverlayScaling] = {
+    },
+    .OverlayScaling{
         .title = "Spice Overlay UI Scale %",
         .name = "overlayscale",
         .desc = "Forces UI scaling for the overlay, "
@@ -511,8 +513,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Integer,
         .setting_name = "200",
         .category = "General Overlay",
-    };
-    c[launcher::Options::NotificationPosition] = {
+    },
+    .NotificationPosition{
         .title = "Notifications",
         .name = "toast",
         .desc = "Select where notifications will appear on the screen.",
@@ -525,17 +527,17 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"bottomleft", ""},
             {"bottomright", ""},
         },
-    };
-    c[launcher::Options::spice2x_FpsAutoShow] = {
+    },
+    .spice2x_FpsAutoShow{
         .title = "Auto Show FPS/Clock",
         .name = "sp2x-autofps",
         .display_name = "autofps",
-        .aliases= "autofps",
+        .aliases = {"autofps"},
         .desc = "Automatically show FPS / clock / timer overlay window when the game starts.",
         .type = OptionType::Bool,
         .category = "General Overlay",
-    };
-    c[launcher::Options::spice2x_FpsOpposite] = {
+    },
+    .spice2x_FpsOpposite{
         .title = "Show FPS/Clock top-left (DEPRECATED - use -fpslocation instead)",
         .name = "fpsflip",
         .desc = "Show FPS / clock / timer overlay on the top left of the screen instead of the top right. "
@@ -543,8 +545,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Bool,
         .hidden = true,
         .category = "General Overlay",
-    };
-    c[launcher::Options::FpsLocation] = {
+    },
+    .FpsLocation{
         .title = "FPS/Clock Location",
         .name = "fpslocation",
         .desc = "Select which corner of the screen the FPS / clock / timer overlay appears in.",
@@ -556,30 +558,30 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"bottomleft", ""},
             {"bottomright", ""},
         },
-    };
-    c[launcher::Options::spice2x_SubScreenAutoShow] = {
+    },
+    .spice2x_SubScreenAutoShow{
         .title = "Auto Show Subscreen",
         .name = "sp2x-autosubscreen",
         .display_name = "autosubscreen",
-        .aliases= "autosubscreen",
+        .aliases = {"autosubscreen"},
         .desc = "Automatically show the subscreen overlay when the game starts, if the game has one.",
         .type = OptionType::Bool,
         .category = "General Overlay",
-    };
-    c[launcher::Options::spice2x_IOPanelAutoShow] = {
+    },
+    .spice2x_IOPanelAutoShow{
         .title = "Auto Show IO Panel",
         .name = "sp2x-autoiopanel",
         .display_name = "autoiopanel",
-        .aliases= "autoiopanel",
+        .aliases = {"autoiopanel"},
         .desc = "Automatically show I/O panel window when the game starts.",
         .type = OptionType::Bool,
         .category = "General Overlay",
-    };
-    c[launcher::Options::spice2x_KeypadAutoShow] = {
+    },
+    .spice2x_KeypadAutoShow{
         .title = "Auto Show Keypad",
         .name = "sp2x-autokeypad",
         .display_name = "autokeypad",
-        .aliases= "autokeypad",
+        .aliases = {"autokeypad"},
         .desc = "Automatically show virtual keypad window when the game starts.",
         .type = OptionType::Enum,
         .category = "General Overlay",
@@ -589,24 +591,24 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"2", "P2"},
             {"3", "P1 and P2"},
         },
-    };
-    c[launcher::Options::LoadIIDXModule] = {
+    },
+    .LoadIIDXModule{
         .title = "Force Load IIDX Module",
         .name = "iidx",
         .desc = "Manually enable Beatmania IIDX module.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::IIDXCameraOrderFlip] = {
+    },
+    .IIDXCameraOrderFlip{
         .title = "IIDX Camera Order Flip",
         .name = "iidxflipcams",
         .desc = "Flip the camera order.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::IIDXDisableCameras] = {
+    },
+    .IIDXDisableCameras{
         .title = "IIDX Disable Cameras (DEPRECATED - no longer needed)",
         .name = "iidxdisablecams",
         .desc = "Disables cameras.",
@@ -614,8 +616,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .hidden = true,
         .game_name = "Beatmania IIDX",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::IIDXCabCamAccess] = {
+    },
+    .IIDXCabCamAccess{
         .title = "IIDX Official AC Camera Access",
         .name = "iidxcabcams",
         .desc = "Controls how the game accesses USB cameras for IIDX 25+.\n\n"
@@ -632,22 +634,22 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"legacy", ""},
             {"off", ""},
         },
-    };
-    c[launcher::Options::IIDXCamHook] = {
+    },
+    .IIDXCamHook{
         .title = "IIDX Cam Hook",
         .name = "iidxtdjcamhook",
         .display_name = "iidxcamhook",
-        .aliases = "iidxcamhook",
+        .aliases = {"iidxcamhook"},
         .desc = "Experimental camera support for IIDX 27+ via texture hooking. Requires camera(s) that support YUY2 or NV12 encoding.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::IIDXCamHookRatio] = {
+    },
+    .IIDXCamHookRatio{
         .title = "IIDX Cam Hook Aspect Ratio",
         .name = "iidxtdjcamhookratio",
         .display_name = "iidxcamhookratio",
-        .aliases = "iidxcamhookratio",
+        .aliases = {"iidxcamhookratio"},
         .desc = "Determine what aspect ratio should be preferred for webcam input. Default: 16:9.",
         .type = OptionType::Enum,
         .hidden = true,
@@ -657,12 +659,12 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"43", "4:3"},
             {"169", "16:9"},
         },
-    };
-    c[launcher::Options::IIDXCamHookOverride] = {
+    },
+    .IIDXCamHookOverride{
         .title = "IIDX Cam Hook Offset Override",
         .name = "iidxtdjcamhookoffset",
         .display_name = "iidxcamhookoffset",
-        .aliases = "iidxcamhookoffset",
+        .aliases = {"iidxcamhookoffset"},
         .desc = "Override DLL offsets for camera hook; "
             "format: 5 hex values separated by commas "
             "(offset_hook_a, offset_textures, offset_camera_manager, offset_d3d_device, offset_afp_texture).",
@@ -670,12 +672,12 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "0x5817a0,0x6fffbd8,0xbbae40,0xe0,0x30",
         .game_name = "Beatmania IIDX",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::IIDXCamHookTopId] = {
+    },
+    .IIDXCamHookTopId{
         .title = "IIDX Cam Hook Top ID",
         .name = "iidxtdjcamhooktop",
         .display_name = "iidxcamhooktop",
-        .aliases = "iidxcamhooktop",
+        .aliases = {"iidxcamhooktop"},
         .desc =
             "Specify a partial ID of the camera to use as the TOP camera. Useful if you have more than 3 cameras and need to tell spice which ones to use.\n\n"
             "To get IDs, launch the game and look for camera IDs from MFEnumDeviceSources.\n\n"
@@ -684,12 +686,12 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "vid_1234&pid_5678",
         .game_name = "Beatmania IIDX",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::IIDXCamHookFrontId] = {
+    },
+    .IIDXCamHookFrontId{
         .title = "IIDX Cam Hook Front ID",
         .name = "iidxtdjcamhookfront",
         .display_name = "iidxcamhookfront",
-        .aliases = "iidxcamhookfront",
+        .aliases = {"iidxcamhookfront"},
         .desc =
             "Specify a partial ID of the camera to use as the FRONT camera. Useful if you have more than 3 cameras and need to tell spice which ones to use.\n\n"
             "To get IDs, launch the game and look for camera IDs from MFEnumDeviceSources.\n\n"
@@ -698,8 +700,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "vid_90ab&pid_cdef",
         .game_name = "Beatmania IIDX",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::IIDXSoundOutputDevice] = {
+    },
+    .IIDXSoundOutputDevice{
         .title = "IIDX Sound Output Device",
         .name = "iidxsounddevice",
         .desc =
@@ -714,8 +716,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"asio", "ASIO"},
         },
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::IIDXAsioDriver] = {
+    },
+    .IIDXAsioDriver{
         .title = "IIDX ASIO Driver",
         .name = "iidxasio",
         .desc = "ASIO driver name to use, replacing XONAR SOUND CARD(64). "
@@ -726,8 +728,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .category = "Game Options",
         .picker = OptionPickerType::AsioDriver,
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::IIDXBIO2FW] = {
+    },
+    .IIDXBIO2FW{
         .title = "IIDX BIO2 Firmware Update",
         .name =  "iidxbio2fw",
         .desc = "Enables BIO2 firmware updates. WARNING - can cause semi-permanent change to your I/O board.",
@@ -735,8 +737,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .hidden = true,
         .game_name = "Beatmania IIDX",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::IIDXTDJMode] = {
+    },
+    .IIDXTDJMode{
         .title = "IIDX TDJ Mode (Lightning Model)",
         .name =  "iidxtdj",
         .desc = "Enables TDJ mode (Lightning Model cabinet).",
@@ -744,19 +746,19 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Beatmania IIDX",
         .category = "Game Options",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::spice2x_IIDXDigitalTTSensitivity] = {
+    },
+    .spice2x_IIDXDigitalTTSensitivity{
         .title = "IIDX Digital TT Sensitivity",
         .name = "sp2x-iidxdigitalttsens",
         .display_name = "iidxdigitalttsens",
-        .aliases= "iidxdigitalttsens",
+        .aliases = {"iidxdigitalttsens"},
         .desc = "Adjust sensitivity of turntable when digital input (buttons) is used. Does not affect analog input! Default: 4.",
         .type = OptionType::Integer,
         .setting_name = "(0-255)",
         .game_name = "Beatmania IIDX",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::IIDXDigitalTTSocd] = {
+    },
+    .IIDXDigitalTTSocd{
         .title = "IIDX Digital TT SOCD Cleaner",
         .name = "iidxsocd",
         .desc = "SOCD for turntables when using button input; what happens when both directions are pressed.\n\n"
@@ -771,22 +773,22 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"first", ""},
             {"neutral", ""},
         },
-    };
-    c[launcher::Options::spice2x_IIDXLDJForce720p] = {
+    },
+    .spice2x_IIDXLDJForce720p{
         .title = "IIDX LDJ Force 720p (HD)",
         .name = "sp2x-iidxldjforce720p",
         .display_name = "iidxldjforce720p",
-        .aliases= "iidxldjforce720p",
+        .aliases = {"iidxldjforce720p"},
         .desc = "Force Definition Type HD (720p) mode instead of FHD (1080p) for IIDX30+. Only for LDJ! TDJ is always FHD in IIDX30+.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::spice2x_IIDXTDJSubSize] = {
+    },
+    .spice2x_IIDXTDJSubSize{
         .title = "IIDX TDJ Subscreen Size",
         .name = "sp2x-iidxtdjsubsize",
         .display_name = "iidxtdjsubsize",
-        .aliases= "iidxtdjsubsize",
+        .aliases = {"iidxtdjsubsize"},
         .desc = "Default size of the subscreen overlay. Default: medium.",
         .type = OptionType::Enum,
         .game_name = "Beatmania IIDX",
@@ -797,33 +799,33 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"large", ""},
             {"fullscreen", ""},
         },
-    };
-    c[launcher::Options::spice2x_IIDXLEDFontSize] = {
+    },
+    .spice2x_IIDXLEDFontSize{
         .title = "IIDX LED Ticker Font Size",
         .name = "sp2x-iidxledfontsize",
         .display_name = "iidxledfontsize",
-        .aliases= "iidxledfontsize",
+        .aliases = {"iidxledfontsize"},
         .desc = "Configure the font size of the segment display, in pixels. Default: 64 (px).",
         .type = OptionType::Integer,
         .game_name = "Beatmania IIDX",
         .category = "Game Overlay",
-    };
-    c[launcher::Options::spice2x_IIDXLEDColor] = {
+    },
+    .spice2x_IIDXLEDColor{
         .title = "IIDX LED Ticker Color",
         .name = "sp2x-iidxledcolor",
         .display_name = "iidxledcolor",
-        .aliases= "iidxledcolor",
+        .aliases = {"iidxledcolor"},
         .desc = "Configure the font color of the segment display; specify RGB value in hex. "
                 "Default: 0xff0000 (red).",
         .type = OptionType::Hex,
         .game_name = "Beatmania IIDX",
         .category = "Game Overlay",
-    };
-    c[launcher::Options::spice2x_IIDXLEDPos] = {
+    },
+    .spice2x_IIDXLEDPos{
         .title = "IIDX LED Ticker Position",
         .name = "sp2x-iidxledpos",
         .display_name = "iidxledpos",
-        .aliases= "iidxledpos",
+        .aliases = {"iidxledpos"},
         .desc = "Initial position of the segment display. Default: bottom.",
         .type = OptionType::Enum,
         .game_name = "Beatmania IIDX",
@@ -836,17 +838,17 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"bottom", ""},
             {"bottomright", ""},
         },
-    };
-    c[launcher::Options::IIDXLEDBorderless] = {
+    },
+    .IIDXLEDBorderless{
         .title = "IIDX LED Ticker Borderless",
         .name = "iidxledborderless",
-        .aliases= "iidxledborderless",
+        .aliases = {"iidxledborderless"},
         .desc = "Make LED ticker overlay window borderless (remove window decoration).",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
         .category = "Game Overlay",
-    };
-    c[launcher::Options::IIDXNoDxva2] = {
+    },
+    .IIDXNoDxva2{
         .title = "IIDX Disable DXVA2 Decoder",
         .name = "iidxnodxva2",
         .desc =
@@ -860,16 +862,16 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"on", ""},
             {"off", ""},
         },
-    };
-    c[launcher::Options::LoadSoundVoltexModule] = {
+    },
+    .LoadSoundVoltexModule{
         .title = "Force Load Sound Voltex Module",
         .name = "sdvx",
         .desc = "Manually enable Sound Voltex Module.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::SDVXForce720p] = {
+    },
+    .SDVXForce720p{
         .title = "SDVX Vivid Wave Force 720p Window (DEPRECATED - use -windowsize instead)",
         .name = "sdvx720",
         .desc = "Old & deprecated option for launching Vivid Wave in 720p when using windowed mode.",
@@ -877,16 +879,16 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .hidden = true,
         .game_name = "Sound Voltex",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::SDVXPrinterEmulation] = {
+    },
+    .SDVXPrinterEmulation{
         .title = "SDVX Printer Emulation",
         .name = "printer",
         .desc = "Enable Sound Voltex printer emulation.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::SDVXPrinterOutputPath] = {
+    },
+    .SDVXPrinterOutputPath{
         .title = "SDVX Printer Output Path",
         .name = "printerpath",
         .desc = "Path to folder where images will be stored.",
@@ -894,24 +896,24 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Sound Voltex",
         .category = "Cab Peripherals",
         .picker = OptionPickerType::DirectoryPath,
-    };
-    c[launcher::Options::SDVXPrinterOutputClear] = {
+    },
+    .SDVXPrinterOutputClear{
         .title = "SDVX Printer Output Clear",
         .name = "printerclear",
         .desc = "Clean up saved images in the output directory on startup.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::SDVXPrinterOutputOverwrite] = {
+    },
+    .SDVXPrinterOutputOverwrite{
         .title = "SDVX Printer Output Overwrite",
         .name = "printeroverwrite",
         .desc = "Always overwrite the same file in output directory.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::SDVXPrinterOutputFormat] = {
+    },
+    .SDVXPrinterOutputFormat{
         .title = "SDVX Printer Output Format",
         .name = "printerformat",
         .desc = "File format for printer output.",
@@ -919,8 +921,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "(png/bmp/tga/jpg)",
         .game_name = "Sound Voltex",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::SDVXPrinterJPGQuality] = {
+    },
+    .SDVXPrinterJPGQuality{
         .title = "SDVX Printer JPG Quality",
         .name = "printerjpgquality",
         .desc = "Quality setting in percent if JPG format is used.",
@@ -928,8 +930,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "(0-100)",
         .game_name = "Sound Voltex",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::SDVXDisableCameras] = {
+    },
+    .SDVXDisableCameras{
         .title = "SDVX Disable Cameras (DEPRECATED - no longer needed)",
         .name = "sdvxdisablecams",
         .desc = "This option does nothing.\n\n"
@@ -939,8 +941,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .hidden = true,
         .game_name = "Sound Voltex",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::SDVXNativeTouch] = {
+    },
+    .SDVXNativeTouch{
         .title = "SDVX Native Touch (DEPRECATED - no longer needed)",
         .name = "sdvxnativetouch",
         .desc = "This option does nothing.\n\n"
@@ -949,30 +951,30 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .hidden = true,
         .game_name = "Sound Voltex",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::spice2x_SDVXSubRedraw] = {
+    },
+    .spice2x_SDVXSubRedraw{
         .title = "SDVX FS Subscreen Force Redraw",
         .name = "sp2x-sdvxsubredraw",
         .display_name = "sdvxsubredraw",
-        .aliases= "sdvxsubredraw",
+        .aliases = {"sdvxsubredraw"},
         .desc = "Check if submonitor in fullscreen mode doesn't update every frame; "
             "this option presents the subscreen when the game does not.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::spice2x_SDVXDigitalKnobSensitivity] = {
+    },
+    .spice2x_SDVXDigitalKnobSensitivity{
         .title = "SDVX Digital Knob Sensitivity",
         .name = "sp2x-sdvxdigitalknobsens",
         .display_name = "sdvxdigitalknobsens",
-        .aliases= "sdvxdigitalknobsens",
+        .aliases = {"sdvxdigitalknobsens"},
         .desc = "Adjust sensitivity of knobs when digital input (buttons) is used. Does not affect analog input! Default: 16.",
         .type = OptionType::Integer,
         .setting_name = "(0-255)",
         .game_name = "Sound Voltex",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::SDVXDigitalKnobSocd] = {
+    },
+    .SDVXDigitalKnobSocd{
         .title = "SDVX Digital Knob SOCD Cleaner",
         .name = "sdvxsocd",
         .desc = "SOCD for knobs when using button input; what happens when both directions are pressed.\n\n"
@@ -987,12 +989,12 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"first", ""},
             {"neutral", ""},
         },
-    };
-    c[launcher::Options::spice2x_SDVXAsioDriver] = {
+    },
+    .spice2x_SDVXAsioDriver{
         .title = "SDVX ASIO driver",
         .name = "sp2x-sdvxasio",
         .display_name = "sdvxasio",
-        .aliases= "sdvxasio",
+        .aliases = {"sdvxasio"},
         .desc = "ASIO driver name to use, replacing XONAR SOUND CARD(64). "
             "String should match registry key under HKLM\\SOFTWARE\\ASIO\\ \n\n"
             "SDVX is EXTREMELY picky about ASIO devices it can support!",
@@ -1001,8 +1003,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .category = "Game Options",
         .picker = OptionPickerType::AsioDriver,
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::SDVXAsioTwoChannel] = {
+    },
+    .SDVXAsioTwoChannel{
         .title = "SDVX ASIO Two Channel Audio",
         .name = "sdvxasio2ch",
         .desc = "Force the game to use two channels for ASIO output.",
@@ -1010,8 +1012,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Sound Voltex",
         .category = "Game Options",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::SDVXDisableLive2D] = {
+    },
+    .SDVXDisableLive2D{
         .title = "SDVX Disable Live2D (EXPERIMENTAL)",
         .name = "sdvxnolive2d",
         .desc = "Skip rendering the SDVX Live2D graphics to save GPU.\n\n"
@@ -1027,12 +1029,12 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"ingame", "Hide during songs"},
         },
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::spice2x_SDVXSubPos] = {
+    },
+    .spice2x_SDVXSubPos{
         .title = "SDVX Subscreen Overlay Position",
         .name = "sp2x-sdvxsubpos",
         .display_name = "sdvxsubpos",
-        .aliases= "sdvxsubpos",
+        .aliases = {"sdvxsubpos"},
         .desc = "Location for the subscreen overlay. Default: bottom.",
         .type = OptionType::Enum,
         .game_name = "Sound Voltex",
@@ -1044,8 +1046,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"bottomleft", "for landscape"},
             {"bottomright", "for landscape"},
         },
-    };
-    c[launcher::Options::SDVXSubMonitorOverride] = {
+    },
+    .SDVXSubMonitorOverride{
         .title = "SDVX Subscreen Monitor Override",
         .name = "sdvxsubmonitor",
         .desc = "If you have three or more monitors, this option can be set to tell the game which monitor is the subscreen.",
@@ -1054,40 +1056,40 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Sound Voltex",
         .category = "Full Screen Settings",
         .picker = OptionPickerType::Monitor,
-    };
-    c[launcher::Options::LoadDDRModule] = {
+    },
+    .LoadDDRModule{
         .title = "Force Load DDR Module",
         .name = "ddr",
         .desc = "Manually enable Dance Dance Revolution module.",
         .type = OptionType::Bool,
         .game_name = "Dance Dance Revolution",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::DDR43Mode] = {
+    },
+    .DDR43Mode{
         .title = "DDR 4:3 Mode",
         .name = "ddrsd/o",
         .desc = "Enable DDR 4:3 (SD) mode.",
         .type = OptionType::Bool,
         .game_name = "Dance Dance Revolution",
         .category = "Game Options",
-    };
-    c[launcher::Options::DDRSkipCodecRegisteration] = {
+    },
+    .DDRSkipCodecRegisteration{
         .title = "DDR Skip Codec Registration",
         .name = "ddrnocodec",
         .desc = "Prevent automatic registration of codecs in the com folder.",
         .type = OptionType::Bool,
         .game_name = "Dance Dance Revolution",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadPopnMusicModule] = {
+    },
+    .LoadPopnMusicModule{
         .title = "Force Load Pop'n Music Module",
         .name = "pnm",
         .desc = "Manually enable Pop'n Music module.",
         .type = OptionType::Bool,
         .game_name = "Pop'n Music",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::PopnMusicForceHDMode] = {
+    },
+    .PopnMusicForceHDMode{
         .title = "Pop'n Music Force HD Mode",
         .name = "pnmhd",
         .desc = "Force enable Pop'n Music HD mode.",
@@ -1095,8 +1097,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Pop'n Music",
         .category = "Game Options",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::PopnMusicForceSDMode] = {
+    },
+    .PopnMusicForceSDMode{
         .title = "Pop'n Music Force SD Mode",
         .name = "pnmsd",
         .desc = "Force enable Pop'n Music SD mode.",
@@ -1104,8 +1106,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Pop'n Music",
         .category = "Game Options",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::PopnNoSub] = {
+    },
+    .PopnNoSub{
         .title = "Pop'n Music PikaPika Subscreen Disable",
         .name = "popnnosub",
         .desc = "Prevents PikaPika model subscreen from launching a separate window.",
@@ -1113,8 +1115,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Pop'n Music",
         .category = "Game Options",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::PopnSubMonitorOverride] = {
+    },
+    .PopnSubMonitorOverride{
         .title = "Pop'n Music PikaPika Subscreen Monitor Override",
         .name = "popnsubmonitor",
         .desc = "If you have three or more monitors, this option can be set to tell the game which monitor is the subscreen.",
@@ -1123,8 +1125,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Pop'n Music",
         .category = "Full Screen Settings",
         .picker = OptionPickerType::Monitor,
-    };
-    c[launcher::Options::PopnNativeTouch] = {
+    },
+    .PopnNativeTouch{
         .title = "Pop'n Music Native Touch (DEPRECATED - no longer needed)",
         .name = "popnnativetouch",
         .desc = "This option does nothing.\n\n"
@@ -1133,8 +1135,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .hidden = true,
         .game_name = "Pop'n Music",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::PopnSubRedraw] = {
+    },
+    .PopnSubRedraw{
         .title = "Pop'n Music PikaPika Subscreen Force Redraw",
         .name = "popnsubredraw",
         .desc = "Check if submonitor in fullscreen mode appears stuck; "
@@ -1143,24 +1145,24 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Pop'n Music",
         .category = "Advanced Game Options",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::LoadHelloPopnMusicModule] = {
+    },
+    .LoadHelloPopnMusicModule{
         .title = "Force Load HELLO! Pop'n Music Module",
         .name = "hpm",
         .desc = "Manually enable HELLO! Pop'n Music module.",
         .type = OptionType::Bool,
         .game_name = "HELLO! Pop'n Music",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadGitaDoraModule] = {
+    },
+    .LoadGitaDoraModule{
         .title = "Force Load GitaDora Module",
         .name = "gd",
         .desc = "Manually enable GitaDora module.",
         .type = OptionType::Bool,
         .game_name = "GitaDora",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::GitaDoraTwoChannelAudio] = {
+    },
+    .GitaDoraTwoChannelAudio{
         .title = "GitaDora Two Channel Audio",
         .name = "2ch",
         .desc = "Attempt to reduce audio channels down to just two channels.",
@@ -1168,8 +1170,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "GitaDora",
         .category = "Game Options",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::GitaDoraDisableFrameLimiter] = {
+    },
+    .GitaDoraDisableFrameLimiter{
         .title = "GitaDora Disable Frame Limiter (EXPERIMENTAL)",
         .name = "gdnoframelimiter",
         .desc = "Only for GITADORA to GALAXY WAVE; not for XG series or Arena Model.\n\n"
@@ -1181,8 +1183,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "GitaDora",
         .category = "Game Options",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::GitaDoraCabinetType] = {
+    },
+    .GitaDoraCabinetType{
         .title = "GitaDora Cabinet Type",
         .name = "gdcabtype",
         .desc = "Select cabinet type. DX has more input and lights. Pick SD2 for single player guitar mode on white cab.",
@@ -1191,8 +1193,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .category = "Game Options",
         .elements = {{"1", "DX"}, {"2", "SD"}, {"3", "SD2 - white cab"}},
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::GitaDoraLefty] = {
+    },
+    .GitaDoraLefty{
         .title = "GitaDora Lefty Guitar (for Digital Wailing)",
         .name = "gdlefty",
         .desc = "Enables lefty mode, flipping motion sensor directions. Default: off.\n\n"
@@ -1210,8 +1212,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"both", "both lefty"},
         },
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::GitaDoraWailHold] = {
+    },
+    .GitaDoraWailHold{
         .title = "GitaDora Digital Wail Hold",
         .name = "gdwailhold",
         .desc = "For digital wail input, how long (in milliseconds) to hold the wail state. Practically, this controls "
@@ -1222,8 +1224,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Integer,
         .game_name = "GitaDora",
         .category = "Game Options",
-    };
-    c[launcher::Options::GitaDoraPickAlgo] = {
+    },
+    .GitaDoraPickAlgo{
         .title = "GitaDora Picking Algorithm",
         .name = "gdpickalgo",
         .desc = "Select picking algorithm for guitar.\n\n"
@@ -1240,8 +1242,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"neutral", ""},
             {"raw", ""}
         },
-    };
-    c[launcher::Options::GitaDoraSubOverlaySize] = {
+    },
+    .GitaDoraSubOverlaySize{
         .title = "GitaDora Subscreen Overlay Size",
         .name = "gdsubsize",
         .desc = "Default size of the subscreen overlay. Default: medium.",
@@ -1253,8 +1255,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"medium", ""},
             {"large", ""}
         },
-    };
-    c[launcher::Options::GitaDoraArenaSingleWindow] = {
+    },
+    .GitaDoraArenaSingleWindow{
         .title = "GitaDora Arena Disable Subscreens (DEPRECATED - use -gdalayout)",
         .name = "gdaonewindow",
         .desc = "DEPRECATED - use -gdalayout.\n\n"
@@ -1266,8 +1268,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .hidden = true,
         .game_name = "GitaDora",
         .category = "Game Options",
-    };
-    c[launcher::Options::GitaDoraArenaWindowLayout] = {
+    },
+    .GitaDoraArenaWindowLayout{
         .title = "GitaDora Arena Layout (EXPERIMENTAL)",
         .name = "gdalayout",
         .desc = "For Arena Model: select how many windows to create.\n\n"
@@ -1286,8 +1288,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"4", "4 windows"}
         },
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::GitaDoraArenaSubLayout] = {
+    },
+    .GitaDoraArenaSubLayout{
         .title = "GitaDora Arena Subscreen Layout (EXPERIMENTAL)",
         .name = "gdasublayout",
         .desc = "For Arena Model full screen two-window mode: select the image layout on the second monitor.\n\n"
@@ -1304,8 +1306,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"combine", ""}
         },
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::GitaDoraArenaAsioDriver] = {
+    },
+    .GitaDoraArenaAsioDriver{
         .title = "GitaDora Arena ASIO driver",
         .name = "gdaasio",
         .desc = "For Arena Model: ASIO driver name to use in place of XONAR. "
@@ -1318,8 +1320,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .category = "Game Options",
         .picker = OptionPickerType::AsioDriver,
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::GitaDoraArenaRealtekAccess] = {
+    },
+    .GitaDoraArenaRealtekAccess{
         .title = "GitaDora Arena ASIO Allow Headphones",
         .name = "gdarealtek",
         .desc = "For Arena Model: allow the game to access the Realtek audio for headphone output.\n\n"
@@ -1329,248 +1331,248 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Bool,
         .game_name = "GitaDora",
         .category = "Game Options",
-    };
-    c[launcher::Options::LoadJubeatModule] = {
+    },
+    .LoadJubeatModule{
         .title = "Force Load Jubeat Module",
         .name = "jb",
         .desc = "Manually enable Jubeat module.",
         .type = OptionType::Bool,
         .game_name = "Jubeat",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadReflecBeatModule] = {
+    },
+    .LoadReflecBeatModule{
         .title = "Force Load Reflec Beat Module",
         .name = "rb",
         .desc = "Manually enable Reflec Beat module.",
         .type = OptionType::Bool,
         .game_name = "Reflec Beat",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadShogikaiModule] = {
+    },
+    .LoadShogikaiModule{
         .title = "Force Load Tenkaichi Shogikai Module",
         .name = "shogikai",
         .desc = "Manually enable Tenkaichi Shogikai module.",
         .type = OptionType::Bool,
         .game_name = "Tenkaichi Shogikai",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadBeatstreamModule] = {
+    },
+    .LoadBeatstreamModule{
         .title = "Force Load Beatstream Module",
         .name = "bs",
         .desc = "Manually enable Beatstream module.",
         .type = OptionType::Bool,
         .game_name = "Beatstream",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadNostalgiaModule] = {
+    },
+    .LoadNostalgiaModule{
         .title = "Force Load Nostalgia Module",
         .name = "nostalgia",
         .desc = "Manually enable Nostalgia module.",
         .type = OptionType::Bool,
         .game_name = "Nostalgia",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadDanceEvolutionModule] = {
+    },
+    .LoadDanceEvolutionModule{
         .title = "Force Load Dance Evolution Module",
         .name = "dea",
         .desc = "Manually enable Dance Evolution module.",
         .type = OptionType::Bool,
         .game_name = "Dance Evolution",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadFutureTomTomModule] = {
+    },
+    .LoadFutureTomTomModule{
         .title = "Force Load FutureTomTom Module",
         .name = "ftt",
         .desc = "Manually enable FutureTomTom module.",
         .type = OptionType::Bool,
         .game_name = "FutureTomTom",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadBBCModule] = {
+    },
+    .LoadBBCModule{
         .title = "Force Load BBC Module",
         .name = "bbc",
         .desc = "Manually enable Bishi Bashi Channel module.",
         .type = OptionType::Bool,
         .game_name = "Bishi Bashi Channel",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadMetalGearArcadeModule] = {
+    },
+    .LoadMetalGearArcadeModule{
         .title = "Force Load Metal Gear Arcade Module",
         .name = "mga",
         .desc = "Manually enable Metal Gear Arcade module.",
         .type = OptionType::Bool,
         .game_name = "Metal Gear",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadQuizMagicAcademyModule] = {
+    },
+    .LoadQuizMagicAcademyModule{
         .title = "Force Load Quiz Magic Academy Module",
         .name = "qma",
         .desc = "Manually enable Quiz Magic Academy module.",
         .type = OptionType::Bool,
         .game_name = "Quiz Magic Academy",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadRoadFighters3DModule] = {
+    },
+    .LoadRoadFighters3DModule{
         .title = "Force Load Road Fighters 3D Module",
         .name = "rf3d",
         .desc = "Manually enable Road Fighters 3D module.",
         .type = OptionType::Bool,
         .game_name = "Road Fighters 3D",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadSteelChronicleModule] = {
+    },
+    .LoadSteelChronicleModule{
         .title = "Force Load Steel Chronicle Module",
         .name = "sc",
         .desc = "Manually enable Steel Chronicle module.",
         .type = OptionType::Bool,
         .game_name = "Steel Chronicle",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadMahjongFightClubModule] = {
+    },
+    .LoadMahjongFightClubModule{
         .title = "Force Load Mahjong Fight Club Module",
         .name = "mfc",
         .desc = "Manually enable Mahjong Fight Club module.",
         .type = OptionType::Bool,
         .game_name = "Mahjong Fight Club",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadScottoModule] = {
+    },
+    .LoadScottoModule{
         .title = "Force Load Scotto Module",
         .name = "scotto",
         .desc = "Manually enable Scotto module.",
         .type = OptionType::Bool,
         .game_name = "Scotto",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadDanceRushModule] = {
+    },
+    .LoadDanceRushModule{
         .title = "Force Load Dance Rush Module",
         .name = "dr",
         .desc = "Manually enable Dance Rush module.",
         .type = OptionType::Bool,
         .game_name = "DANCERUSH",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadWinningElevenModule] = {
+    },
+    .LoadWinningElevenModule{
         .title = "Force Load Winning Eleven Module",
         .name = "we",
         .desc = "Manually enable Winning Eleven module.",
         .type = OptionType::Bool,
         .game_name = "Winning Eleven",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadOtocaModule] = {
+    },
+    .LoadOtocaModule{
         .title = "Force Load Otoca D'or Module",
         .name = "otoca",
         .desc = "Manually enable Otoca D'or module.",
         .type = OptionType::Bool,
         .game_name = "Otoca D'or",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadLovePlusModule] = {
+    },
+    .LoadLovePlusModule{
         .title = "Force Load LovePlus Module",
         .name = "loveplus",
         .desc = "Manually enable LovePlus module.",
         .type = OptionType::Bool,
         .game_name = "LovePlus",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadChargeMachineModule] = {
+    },
+    .LoadChargeMachineModule{
         .title = "Force Load Charge Machine Module",
         .name = "pcm",
         .desc = "Manually enable Charge Machine module.",
         .type = OptionType::Bool,
         .game_name = "Charge Machine",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadOngakuParadiseModule] = {
+    },
+    .LoadOngakuParadiseModule{
         .title = "Force Load Ongaku Paradise Module",
         .name = "onpara",
         .desc = "Manually enable Ongaku Paradise module.",
         .type = OptionType::Bool,
         .game_name = "Ongaku Paradise",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadBusouShinkiModule] = {
+    },
+    .LoadBusouShinkiModule{
         .title = "Force Load Busou Shinki Module",
         .name = "busou",
         .desc = "Manually enable Busou Shinki module.",
         .type = OptionType::Bool,
         .game_name = "Busou Shinki: Armored Princess Battle Conductor",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadCCJModule] = {
+    },
+    .LoadCCJModule{
         .title = "Force Load Chase Chase Jokers Module",
         .name = "ccj",
         .desc = "Manually enable Chase Chase Jokers module.",
         .type = OptionType::Bool,
         .game_name = "Chase Chase Jokers",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadQKSModule] = {
+    },
+    .LoadQKSModule{
         .title = "Force Load QuizKnock STADIUM Module",
         .name = "qks",
         .desc = "Manually enable QuizKnock STADIUM module.",
         .type = OptionType::Bool,
         .game_name = "QuizKnock STADIUM",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadMFGModule] = {
+    },
+    .LoadMFGModule{
         .title = "Force Load Mahjong Fight Girl Module",
         .name = "mfg",
         .desc = "Manually enable Mahjong Fight Girl module.",
         .type = OptionType::Bool,
         .game_name = "Mahjong Fight Girl",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadPCModule] = {
+    },
+    .LoadPCModule{
         .title = "Force Load Polaris Chord Module",
         .name = "pc",
         .desc = "Manually enable Polaris Chord module.",
         .type = OptionType::Bool,
         .game_name = "Polaris Chord",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadUDNModule] = {
+    },
+    .LoadUDNModule{
         .title = "Force Load DANCE aROUND Module",
         .name = "udn",
         .desc = "Manually enable DANCE aROUND module.",
         .type = OptionType::Bool,
         .game_name = "DANCE aROUND",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadMusecaModule] = {
-        .title = "Force Load Museca Module",
-        .name = "museca",
-        .desc = "Manually enable Museca module.",
-        .type = OptionType::Bool,
-        .game_name = "Museca",
-        .category = "Advanced Game Options",
-    };
-    c[launcher::Options::LoadCardConnectModule] = {
+    },
+    .LoadCardConnectModule{
         .title = "Force Load Card Connect Module",
         .name = "cardconnect",
         .desc = "Manually enable Card Connect module.",
         .type = OptionType::Bool,
         .game_name = "Card Connect",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::PathToModules] = {
+    },
+    .LoadMusecaModule{
+        .title = "Force Load Museca Module",
+        .name = "museca",
+        .desc = "Manually enable Museca module.",
+        .type = OptionType::Bool,
+        .game_name = "Museca",
+        .category = "Advanced Game Options",
+    },
+    .PathToModules{
         .title = "Modules Folder Override",
         .name = "modules",
         .desc = "Sets a custom path to the modules folder.",
         .type = OptionType::Text,
         .category = "Path Overrides",
         // intentionally not setting a folder picker here to discourage people setting this without a good reason
-    };
-    c[launcher::Options::ScreenshotFolder] = {
+    },
+    .ScreenshotFolder{
         .title = "Screenshot Folder Override",
         .name = "screenshotpath",
         .desc = "Sets a custom path to the screenshots folder.",
         .type = OptionType::Text,
         .category = "Path Overrides",
         .picker = OptionPickerType::DirectoryPath,
-    };
-    c[launcher::Options::ConfigurationPath] = {
+    },
+    .ConfigurationPath{
         .title = "Configuration Path Override",
         .name = "cfgpath",
         .desc = "Sets a custom file path for config file. Must be passed via the command line. "
@@ -1579,8 +1581,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "(default)",
         .category = "Path Overrides",
         .disabled = true,
-    };
-    c[launcher::Options::ScreenResizeConfigPath] = {
+    },
+    .ScreenResizeConfigPath{
         .title = "Screen Resize Config Path Override",
         .name = "resizecfgpath",
         .desc = "Sets a custom file path for screen resize config file. "
@@ -1589,8 +1591,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .category = "Path Overrides",
         .picker = OptionPickerType::FilePath,
         .file_extension = "JSON",
-    };
-    c[launcher::Options::PatchManagerConfigPath] = {
+    },
+    .PatchManagerConfigPath{
         .title = "Patch Manager Config Path Override",
         .name = "patchcfgpath",
         .desc = "Sets a custom file path for patch manager config file. Can be used to manage 'profiles' for auto-patches. "
@@ -1599,16 +1601,16 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .category = "Path Overrides",
         .picker = OptionPickerType::FilePath,
         .file_extension = "JSON",
-    };
-    c[launcher::Options::IntelSDEFolder] = {
+    },
+    .IntelSDEFolder{
         .title = "Intel SDE",
         .name = "sde",
         .desc = "Path to Intel SDE kit path for automatic attaching.",
         .type = OptionType::Text,
         .category = "Development",
         .picker = OptionPickerType::DirectoryPath
-    };
-    c[launcher::Options::PathToEa3Config] = {
+    },
+    .PathToEa3Config{
         .title = "ea3-config.xml Override",
         .name = "e",
         .desc = "Sets a custom path to ea3-config.xml.",
@@ -1616,8 +1618,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .category = "Path Overrides",
         .picker = OptionPickerType::FilePath,
         .file_extension = "XML",
-    };
-    c[launcher::Options::PathToAppConfig] = {
+    },
+    .PathToAppConfig{
         .title = "app-config.xml Override",
         .name = "a",
         .desc = "Sets a custom path to app-config.xml.",
@@ -1625,8 +1627,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .category = "Path Overrides",
         .picker = OptionPickerType::FilePath,
         .file_extension = "XML",
-    };
-    c[launcher::Options::PathToAvsConfig] = {
+    },
+    .PathToAvsConfig{
         .title = "avs-config.xml Override",
         .name = "v",
         .desc = "Sets a custom path to avs-config.xml.",
@@ -1634,8 +1636,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .category = "Path Overrides",
         .picker = OptionPickerType::FilePath,
         .file_extension = "XML",
-    };
-    c[launcher::Options::PathToBootstrap] = {
+    },
+    .PathToBootstrap{
         .title = "bootstrap.xml Override",
         .name = "b",
         .desc = "Sets a custom path to bootstrap.xml.",
@@ -1643,8 +1645,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .category = "Path Overrides",
         .picker = OptionPickerType::FilePath,
         .file_extension = "XML",
-    };
-    c[launcher::Options::PathToLog] = {
+    },
+    .PathToLog{
         .title = "log.txt Override",
         .name = "y",
         .desc = "Sets a custom path to log.txt.",
@@ -1652,58 +1654,58 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .category = "Path Overrides",
         .picker = OptionPickerType::FilePath,
         .file_extension = "TXT",
-    };
-    c[launcher::Options::APITCPPort] = {
+    },
+    .APITCPPort{
         .title = "API TCP Port",
         .name = "api",
         .desc = "Port the API should be listening on.",
         .type = OptionType::Integer,
         .category = "Companion & API",
-    };
-    c[launcher::Options::APIPassword] = {
+    },
+    .APIPassword{
         .title = "API Password",
         .name = "apipass",
         .desc = "Set the custom user password needed to use the API.",
         .type = OptionType::Text,
         .category = "Companion & API",
         .sensitive = true,
-    };
-    c[launcher::Options::APIVerboseLogging] = {
+    },
+    .APIVerboseLogging{
         .title = "API Verbose Logging",
         .name = "apilogging",
         .desc = "Verbose logging of API activity.",
         .type = OptionType::Bool,
         .category = "API Dev",
-    };
-    c[launcher::Options::APISerialPort] = {
+    },
+    .APISerialPort{
         .title = "API Serial Port",
         .name = "apiserial",
         .desc = "Serial port the API should be listening on.",
         .type = OptionType::Text,
         .category = "Serial API",
-    };
-    c[launcher::Options::APISerialBaud] = {
+    },
+    .APISerialBaud{
         .title = "API Serial Baud",
         .name = "apiserialbaud",
         .desc = "Baud rate for the serial port.",
         .type = OptionType::Integer,
         .category = "Serial API",
-    };
-    c[launcher::Options::APIPretty] = {
+    },
+    .APIPretty{
         .title = "API Pretty",
         .name = "apipretty",
         .desc = "Slower, but pretty API output.",
         .type = OptionType::Bool,
         .category = "API Dev",
-    };
-    c[launcher::Options::APIDebugMode] = {
+    },
+    .APIDebugMode{
         .title = "API Debug Mode",
         .name = "apidebug",
         .desc = "Enables API debugging mode.",
         .type = OptionType::Bool,
         .category = "API Dev",
-    };
-    c[launcher::Options::APIScreenMirrorQuality] = {
+    },
+    .APIScreenMirrorQuality{
         .title = "API Screen Mirror Quality Override",
         .name = "apiscreenq",
         .desc = "JPEG compression level of mirrored images, overriding any client request. "
@@ -1711,8 +1713,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Integer,
         .setting_name = "(0-100)",
         .category = "API Dev",
-    };
-    c[launcher::Options::APIScreenMirrorDivide] = {
+    },
+    .APIScreenMirrorDivide{
         .title = "API Screen Mirror Divide Override",
         .name = "apiscreendiv",
         .desc = "Divide value of mirrored images, overriding any client request. "
@@ -1722,8 +1724,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Integer,
         .setting_name = "1",
         .category = "API Dev",
-    };
-    c[launcher::Options::APIStreamEnable] = {
+    },
+    .APIStreamEnable{
         .title = "API Video Stream Server Enable (EXPERIMENTAL)",
         .name = "apistream",
         .desc = "Allows companion apps to receive compressed video streams over the API. "
@@ -1733,64 +1735,64 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             "Developers: see the wiki page for more details.",
         .type = OptionType::Bool,
         .category = "Companion & API",
-    };
-    c[launcher::Options::EnableAllIOModules] = {
+    },
+    .EnableAllIOModules{
         .title = "Enable All IO Modules",
         .name = "io",
         .desc = "Manually enable ALL IO emulation.",
         .type = OptionType::Bool,
         .category = "I/O Modules",
-    };
-    c[launcher::Options::EnableACIOModule] = {
+    },
+    .EnableACIOModule{
         .title = "Enable ACIO Module",
         .name = "acio",
         .desc = "Manually enable ACIO emulation.",
         .type = OptionType::Bool,
         .category = "I/O Modules",
-    };
-    c[launcher::Options::EnableICCAModule] = {
+    },
+    .EnableICCAModule{
         .title = "Enable ICCA Module",
         .name = "icca",
         .desc = "Manually enable ICCA emulation.",
         .type = OptionType::Bool,
         .category = "I/O Modules",
-    };
-    c[launcher::Options::EnableDEVICEModule] = {
+    },
+    .EnableDEVICEModule{
         .title = "Enable DEVICE Module",
         .name = "device",
         .desc = "Manually enable DEVICE emulation.",
         .type = OptionType::Bool,
         .category = "I/O Modules",
-    };
-    c[launcher::Options::EnableEXTDEVModule] = {
+    },
+    .EnableEXTDEVModule{
         .title = "Enable EXTDEV Module",
         .name = "extdev",
         .desc = "Manually enable EXTDEV emulation.",
         .type = OptionType::Bool,
         .category = "I/O Modules",
-    };
-    c[launcher::Options::EnableAMI2000Module] = {
+    },
+    .EnableAMI2000Module{
         .title = "Enable AMI2000 Module",
         .name = "ami2000",
         .desc = "Manually enable AMI2000 emulation.",
         .type = OptionType::Bool,
         .category = "I/O Modules",
-    };
-    c[launcher::Options::EnableSCIUNITModule] = {
+    },
+    .EnableSCIUNITModule{
         .title = "Enable SCIUNIT Module",
         .name = "sciunit",
         .desc = "Manually enable SCIUNIT emulation.",
         .type = OptionType::Bool,
         .category = "I/O Modules",
-    };
-    c[launcher::Options::EnableDevicePassthrough] = {
+    },
+    .EnableDevicePassthrough{
         .title = "Enable device passthrough",
         .name = "devicehookdisable",
         .desc = "Disable I/O and serial device hooks.",
         .type = OptionType::Bool,
         .category = "I/O Modules",
-    };
-    c[launcher::Options::ForceWinTouch] = {
+    },
+    .ForceWinTouch{
         .title = "Touch Compatibility Mode (Disable Raw Input Touch)",
         .name = "wintouch",
         .desc = "For touch screen input, disable usage of Raw Input API and instead use "
@@ -1798,24 +1800,24 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
                 "touch screens, but may result in worse performance and higher latency.",
         .type = OptionType::Bool,
         .category = "Touch Parameters",
-    };
-    c[launcher::Options::ForceTouchEmulation] = {
+    },
+    .ForceTouchEmulation{
         .title = "Force Legacy Touch Emulation",
         .name = "touchemuforce",
         .desc = "Force enable hook for GetTouchInputInfo API and inject WM_TOUCH events. "
             "Do not enable this unless you have trouble with using a mouse to emulate touch input.",
         .type = OptionType::Bool,
         .category = "Touch Parameters",
-    };
-    c[launcher::Options::InvertTouchCoordinates] = {
+    },
+    .InvertTouchCoordinates{
         .title = "Invert Touch",
         .name = "touchinvert",
         .desc = "Inverts touch coordinates; only works for default raw input handler and IIDX/SDVX native touch handler, "
                 "and not Windows Touch API.",
         .type = OptionType::Bool,
         .category = "Touch Parameters",
-    };
-    c[launcher::Options::RawInputTouchAspectRatio] = {
+    },
+    .RawInputTouchAspectRatio{
         .title = "Raw Input Touch Fix Aspect Ratio",
         .name = "rawtouchaspect",
         .desc = "Compensate for letterboxing/pillarboxing when the game runs at a display mode with a "
@@ -1831,62 +1833,62 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"on", ""},
             {"off", ""},
         },
-    };
-    c[launcher::Options::DisableTouchCardInsert] = {
+    },
+    .DisableTouchCardInsert{
         .title = "Disable Touch Card Insert (DEPRECATED - use -touchcard instead)",
         .name = "touchnocard",
         .desc = "Disables touch overlay card insert button.",
         .type = OptionType::Bool,
         .hidden = true,
         .category = "Touch Parameters",
-    };
-    c[launcher::Options::spice2x_TouchCardInsert] = {
+    },
+    .spice2x_TouchCardInsert{
         .title = "Show Insert Card button (DEPRECATED)",
         .name = "sp2x-touchcard",
         .display_name = "touchcard",
-        .aliases= "touchcard",
+        .aliases = {"touchcard"},
         .desc = "Show Insert Card touch button on main display. "
             "DEPRECATED - only works in very specific situations (jubeat + wintouch)",
         .type = OptionType::Bool,
         .hidden = true,
         .category = "Touch Parameters",
-    };
-    c[launcher::Options::ICCAReaderPort] = {
+    },
+    .ICCAReaderPort{
         .title = "ICCA Reader Port",
         .name = "reader",
         .desc = "Connects to and uses a ICCA on a given COM port.",
         .type = OptionType::Text,
         .category = "NFC Card Readers",
-    };
-    c[launcher::Options::ICCAReaderPortToggle] = {
+    },
+    .ICCAReaderPortToggle{
         .title = "ICCA Reader Port (with toggle)",
         .name = "togglereader",
         .desc = "Connects to and uses a ICCA on a given COM port, and enabled NumLock toggling between P1/P2.",
         .type = OptionType::Text,
         .category = "NFC Card Readers",
-    };
-    c[launcher::Options::CardIOHIDReaderSupport] = {
+    },
+    .CardIOHIDReaderSupport{
         .title = "CardIO HID Reader Support",
         .name = "cardio",
         .desc = "Enables detection and support of cardio HID readers.",
         .type = OptionType::Bool,
         .category = "NFC Card Readers",
-    };
-    c[launcher::Options::CardIOHIDReaderOrderFlip] = {
+    },
+    .CardIOHIDReaderOrderFlip{
         .title = "CardIO HID Reader Order Flip",
         .name = "cardioflip",
         .desc = "Flips the order of detection for P1/P2.",
         .type = OptionType::Bool,
         .category = "NFC Card Readers",
-    };
-    c[launcher::Options::CardIOHIDReaderOrderToggle] = {
+    },
+    .CardIOHIDReaderOrderToggle{
         .title = "CardIO HID Reader Order Toggle",
         .name = "cardiotoggle",
         .desc = "Toggles reader between P1/P2 using the NumLock key state.",
         .type = OptionType::Bool,
         .category = "NFC Card Readers",
-    };
-    c[launcher::Options::HIDSmartCard] = {
+    },
+    .HIDSmartCard{
         .title = "HID SmartCard (ACR122U)",
         .name = "scard",
         .desc = "Detects and uses HID smart card readers for card input. Developed for ACR122U reader.",
@@ -1894,8 +1896,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .hidden = !WITH_SCARD,
         .category = "NFC Card Readers",
         .disabled = !WITH_SCARD,
-    };
-    c[launcher::Options::HIDSmartCardOrderFlip] = {
+    },
+    .HIDSmartCardOrderFlip{
         .title = "HID SmartCard Order Flip",
         .name = "scardflip",
         .desc = "Flips the order of detection for P1/P2.",
@@ -1903,8 +1905,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .hidden = !WITH_SCARD,
         .category = "NFC Card Readers",
         .disabled = !WITH_SCARD,
-    };
-    c[launcher::Options::HIDSmartCardOrderToggle] = {
+    },
+    .HIDSmartCardOrderToggle{
         .title = "HID SmartCard Order Toggle",
         .name = "scardtoggle",
         .desc = "Toggles reader between P1/P2 using the NumLock key state.",
@@ -1912,8 +1914,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .hidden = !WITH_SCARD,
         .category = "NFC Card Readers",
         .disabled = !WITH_SCARD,
-    };
-    c[launcher::Options::HIDSmartCardIdConvert] = {
+    },
+    .HIDSmartCardIdConvert{
         .title = "HID SmartCard Fix UID",
         .name = "scardfix",
         .desc = "Modify behavior of SmartCard UID logic.\n\n"
@@ -1932,34 +1934,34 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"all", "Force all cards"},
         },
         .disabled = !WITH_SCARD,
-    };
-    c[launcher::Options::SextetStreamPort] = {
+    },
+    .SextetStreamPort{
         .title = "SextetStream Port",
         .name = "sextet",
         .desc = "Use a SextetStream device on a given COM port.",
         .type = OptionType::Text,
         .category = "I/O Options",
-    };
-    c[launcher::Options::EnableBemaniTools5API] = {
+    },
+    .EnableBemaniTools5API{
         .title = "Enable BemaniTools 5 API",
         .name = "bt5api",
         .desc = "Enables partial BemaniTools 5 API compatibility layer.",
         .type = OptionType::Bool,
         .category = "BT5 API",
-    };
-    c[launcher::Options::RealtimeProcessPriority] = {
+    },
+    .RealtimeProcessPriority{
         .title = "Realtime Process Priority (DEPRECATED - use -processpriority instead)",
         .name = "realtime",
         .desc = "Sets the process priority to realtime; can help with odd lag spikes.",
         .type = OptionType::Bool,
         .hidden = true,
         .category = "Performance",
-    };
-    c[launcher::Options::spice2x_ProcessPriority] = {
+    },
+    .spice2x_ProcessPriority{
         .title = "Process Priority",
         .name = "sp2x-processpriority",
         .display_name = "processpriority",
-        .aliases= "processpriority",
+        .aliases = {"processpriority"},
         .desc = "Sets the process priority, which can help with odd lag spikes. Default: high.",
         .type = OptionType::Enum,
         .category = "Performance",
@@ -1970,23 +1972,23 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"high", ""},
             {"realtime", ""}
         },
-    };
-    c[launcher::Options::spice2x_ProcessAffinity] = {
+    },
+    .spice2x_ProcessAffinity{
         .title = "Process Affinity",
         .name = "sp2x-processaffinity",
         .display_name = "processaffinity",
-        .aliases= "processaffinity",
+        .aliases = {"processaffinity"},
         .desc = "Set process affinity by calling SetProcessAffinityMask. "
                 "Must provide a hexadecimal mask (e.g., 0x1ff00).",
         .type = OptionType::Hex,
         .category = "Performance",
         .picker = OptionPickerType::CpuAffinity,
-    };
-    c[launcher::Options::spice2x_ProcessorEfficiencyClass] = {
+    },
+    .spice2x_ProcessorEfficiencyClass{
         .title = "Process Efficiency Class",
         .name = "sp2x-processefficiency",
         .display_name = "processefficiency",
-        .aliases= "processefficiency",
+        .aliases = {"processefficiency"},
         .desc = "Has no effect if -processaffinity is set. Default: Use all cores.",
         .type = OptionType::Enum,
         .category = "Performance",
@@ -1995,8 +1997,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"pcores", "Performant cores only"},
             {"ecores", "Efficient cores only"},
         },
-    };
-    c[launcher::Options::HeapSize] = {
+    },
+    .HeapSize{
         .title = "Heap Size",
         .name = "h",
         .desc = "Custom heap size in bytes.",
@@ -2004,19 +2006,19 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .category = "Development",
     },
     // TODO: remove this and create an ignore list
-    c[launcher::Options::DisableGSyncDetection] = {
+    .DisableGSyncDetection{
         .title = "(REMOVED) Disable G-Sync Detection",
         .name = "keepgsync",
         .desc = "Broken feature that was not implemented correctly.",
         .type = OptionType::Bool,
         .hidden = true,
         .category = "Graphics",
-    };
-    c[launcher::Options::spice2x_NvapiProfile] = {
+    },
+    .spice2x_NvapiProfile{
         .title = "NVIDIA profile optimization",
         .name = "sp2x-nvprofile",
         .display_name = "nvprofile",
-        .aliases= "nvprofile",
+        .aliases = {"nvprofile"},
         .desc = "Creates an NVIDIA application profile for spice(64).exe and applies GPU tweaks.\n\n"
                 "Disables G-SYNC by setting the Monitor Technology to 'Fixed Refresh', "
                 "sets v-sync to 'Application Controlled', "
@@ -2026,8 +2028,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Bool,
         .category = "Graphics",
         .quick_setting_category = "Display",
-    };
-    c[launcher::Options::DisableAudioHooks] = {
+    },
+    .DisableAudioHooks{
         .title = "Disable All Spice Audio Hooks",
         .name = "audiohookdisable",
         .desc = "Disables all audio hooks, including device initialization and volume hooks.\n\n"
@@ -2036,19 +2038,19 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             "Check this to allow games to natively access your audio device.",
         .type = OptionType::Bool,
         .category = "Audio Hacks",
-    };
-    c[launcher::Options::spice2x_DisableVolumeHook] = {
+    },
+    .spice2x_DisableVolumeHook{
         .title = "Disable Audio Volume Hook",
         .name = "sp2x-volumehookdisable",
         .display_name = "volumehookdisable",
-        .aliases= "volumehookdisable",
+        .aliases = {"volumehookdisable"},
         .desc = "Disables audio volume hook.\n\n"
             "Default: off (prevent games from changing audio volume by hooking IAudioEndpointVolume).\n\n"
             "Check this to allow games to freely change your volume.",
         .type = OptionType::Bool,
         .category = "Audio Hacks",
-    };
-    c[launcher::Options::AudioShared] = {
+    },
+    .AudioShared{
         .title = "WASAPI Force Shared Mode & Auto-Resample (EXPERIMENTAL)",
         .name = "wasapishared",
         .desc = "This option converts all WASAPI exclusive mode requests to shared mode.\n\n"
@@ -2058,12 +2060,12 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Bool,
         .category = "Audio",
         .quick_setting_category = "Audio",
-    };
-    c[launcher::Options::spice2x_LowLatencySharedAudio] = {
+    },
+    .spice2x_LowLatencySharedAudio{
         .title = "Low Latency Shared Audio",
         .name = "sp2x-lowlatencysharedaudio",
         .display_name = "lowlatencysharedaudio",
-        .aliases= "lowlatencysharedaudio",
+        .aliases = {"lowlatencysharedaudio"},
         .desc = "Force the usage of smallest buffer size supported by the device when shared mode audio is used. "
             "Works for games using DirectSound or shared WASAPI; no effect for exclusive WASAPI and ASIO. "
             "For best results (under 10ms), use the default Windows inbox audio driver instead of manufacturer supplied driver. "
@@ -2071,8 +2073,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Bool,
         .category = "Audio",
         .quick_setting_category = "Audio",
-    };
-    c[launcher::Options::AudioBackend] = {
+    },
+    .AudioBackend{
         .title = "Spice Audio Hook Backend (DEPRECATED - use -asioconvert instead)",
         .name = "audiobackend",
         .desc = "Selects the audio backend to use when spice audio hook is enabled, overriding exclusive WASAPI. "
@@ -2084,16 +2086,16 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"asio", "ASIO"},
             {"waveout", "broken, do not use"}
         },
-    };
-    c[launcher::Options::AsioDriverId] = {
+    },
+    .AsioDriverId{
         .title = "Spice Audio Hook ASIO Driver ID (DEPRECATED - use -asioconvert instead)",
         .name = "asiodriverid",
         .desc = "Selects the ASIO driver id to use when Spice Audio Backend is set to ASIO.",
         .type = OptionType::Integer,
         .hidden = true,
         .category = "Audio Conversion",
-    };
-    c[launcher::Options::AsioDriverName] = {
+    },
+    .AsioDriverName{
         .title = "WASAPI Exclusive to ASIO Conversion",
         .name = "asioconvert",
         .desc = "Converts WASAPI Exclusive audio output to ASIO. Value here should match registry key under HKLM\\SOFTWARE\\ASIO\\\n\n"
@@ -2103,8 +2105,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Text,
         .category = "Audio Conversion",
         .picker = OptionPickerType::AsioDriver,
-    };
-    c[launcher::Options::AudioDummy] = {
+    },
+    .AudioDummy{
         .title = "WASAPI Dummy Context",
         .name = "audiodummy",
         .desc = "Uses a dummy `IAudioClient` context to maintain full audio control. "
@@ -2112,8 +2114,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Bool,
         .hidden = true,
         .category = "Audio Hacks",
-    };
-    c[launcher::Options::DownmixAudioToStereo] = {
+    },
+    .DownmixAudioToStereo{
         .title = "WASAPI Stereo Downmix",
         .name = "downmix",
         .desc = "Downmixes multi-channel (surround) audio output to stereo.\n\n"
@@ -2133,8 +2135,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"rear", "Rear channels only"},
             {"side", "Side channels only"},
         },
-    };
-    c[launcher::Options::VolumeBoost] = {
+    },
+    .VolumeBoost{
         .title = "WASAPI/ASIO Boost Audio Volume",
         .name = "volumeboost",
         .desc = "Artificially amplifies the hooked audio output by the selected amount, applied "
@@ -2153,8 +2155,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"25", "+25 dB"},
             {"30", "+30 dB"},
         },
-    };
-    c[launcher::Options::AudioResample] = {
+    },
+    .AudioResample{
         .title = "WASAPI Exclusive Mode Resampling",
         .name = "resample",
         .desc = "Resamples the hooked audio output to a fixed sample rate before it reaches the "
@@ -2172,8 +2174,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"176400", "176.4 kHz"},
             {"192000", "192 kHz"},
         },
-    };
-    c[launcher::Options::AudioExclusiveBuffer] = {
+    },
+    .AudioExclusiveBuffer{
         .title = "WASAPI Exclusive Buffer Size",
         .name = "exclusivebuffer",
         .desc = "Enlarges the WASAPI exclusive-mode device buffer to the specified duration in milliseconds.\n\n"
@@ -2182,8 +2184,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Integer,
         .setting_name = "16",
         .category = "Audio Conversion",
-    };
-    c[launcher::Options::AsioDownmixToStereo] = {
+    },
+    .AsioDownmixToStereo{
         .title = "ASIO 7.1 to Stereo Downmix",
         .name = "asiodownmix",
         .desc = "Extracts a single stereo channel pair from a multi-channel ASIO output, "
@@ -2201,32 +2203,32 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"rear", "Rear (ch 4/5)"},
             {"side", "Side (ch 6/7)"},
         },
-    };
-    c[launcher::Options::DelayBy5Seconds] = {
+    },
+    .DelayBy5Seconds{
         .title = "Delay by 5 Seconds (DEPRECATED - use -sleepduration instead)",
         .name = "sleep",
         .desc = "Waits five seconds before starting the game.",
         .type = OptionType::Bool,
         .hidden = true, // superseded by sp2x-sleep_duration
         .category = "Miscellaneous",
-    };
-    c[launcher::Options::spice2x_DelayByNSeconds] = {
+    },
+    .spice2x_DelayByNSeconds{
         .title = "Delay Game Launch",
         .name = "sp2x-sleepduration",
         .display_name = "sleepduration",
-        .aliases= "sleepduration",
+        .aliases = {"sleepduration"},
         .desc = "Wait for N seconds before starting the game.",
         .type = OptionType::Integer,
         .category = "Miscellaneous",
-    };
-    c[launcher::Options::LoadStubs] = {
+    },
+    .LoadStubs{
         .title = "Load KBT/KLD Stubs",
         .name = "stubs",
         .desc = "Enables loading kbt/kld stub files.",
         .type = OptionType::Bool,
         .category = "Development",
-    };
-    c[launcher::Options::AdjustOrientation] = {
+    },
+    .AdjustOrientation{
         .title = "Adjust Display Orientation (DEPRECATED - use -autoorientation instead)",
         .name = "adjustorientation",
         .desc = "Automatically adjust the orientation of your display in portrait games. "
@@ -2235,12 +2237,12 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Bool,
         .hidden = true, // superseded by sp2x-autoorientation
         .category = "Graphics",
-    };
-    c[launcher::Options::spice2x_AutoOrientation] = {
+    },
+    .spice2x_AutoOrientation{
         .title = "Rotate Monitor",
         .name = "sp2x-autoorientation",
         .display_name = "autoorientation",
-        .aliases= "autoorientation",
+        .aliases = {"autoorientation"},
         .desc = "Change the orientation of the primary display before launching the game. It will be restored on exit",
         .type = OptionType::Enum,
         .category = "Monitor",
@@ -2252,66 +2254,66 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"3", "Landscape, Flipped"}
         },
         .quick_setting_category = "Display",
-    };
-    c[launcher::Options::ChangeResolution] = {
+    },
+    .ChangeResolution{
         .title = "Change Monitor Resolution",
         .name = "changeres",
         .desc = "Changes monitor resolution before booting the game.",
         .type = OptionType::Text,
         .setting_name = "1280,720",
         .category = "Monitor"
-    };
-    c[launcher::Options::LogLevel] = {
+    },
+    .LogLevel{
         .title = "AVS Log Level",
         .name = "loglevel",
         .desc = "Set the level of detail for AVS log messages written to the log. Does not affect logging from spice.",
         .type = OptionType::Enum,
         .category = "Debug Log",
         .elements = {{"fatal", ""}, {"warning", ""}, {"info", ""}, {"misc", ""}, {"all", ""}, {"disable", ""}},
-    };
-    c[launcher::Options::EAAutomap] = {
+    },
+    .EAAutomap{
         .title = "EA Automap",
         .name = "automap",
         .desc = "Enable automap in patch configuration.",
         .type = OptionType::Bool,
         .category = "Network Dev",
-    };
-    c[launcher::Options::EANetdump] = {
+    },
+    .EANetdump{
         .title = "EA Netdump",
         .name = "netdump",
         .desc = "Enable automap in network dumping configuration.",
         .type = OptionType::Bool,
         .category = "Network Dev",
-    };
-    c[launcher::Options::BlockingLogger] = {
+    },
+    .BlockingLogger{
         .title = "Blocking Logger",
         .name = "logblock",
         .desc = "Slower but safer logging for debugging.",
         .type = OptionType::Bool,
         .category = "Debug Log",
-    };
-    c[launcher::Options::DebugCreateFile] = {
+    },
+    .DebugCreateFile{
         .title = "Debug CreateFile",
         .name = "createfiledebug",
         .desc = "Outputs CreateFile debug prints.",
         .type = OptionType::Bool,
         .category = "Debug Log",
-    };
-    c[launcher::Options::VerboseGraphicsLogging] = {
+    },
+    .VerboseGraphicsLogging{
         .title = "Verbose Graphics Logging",
         .name = "graphicsverbose",
         .desc = "Enable the verbose logging of graphics hook code.",
         .type = OptionType::Bool,
         .category = "Debug Log",
-    };
-    c[launcher::Options::VerboseAVSLogging] = {
+    },
+    .VerboseAVSLogging{
         .title = "Verbose AVS Logging",
         .name = "avsverbose",
         .desc = "Enable the verbose logging of AVS filesystem functions.",
         .type = OptionType::Bool,
         .category = "Debug Log",
-    };
-    c[launcher::Options::AllowEA3Verbose] = {
+    },
+    .AllowEA3Verbose{
         .title = "Allow EA3 Verbose Debug Logging",
         .name = "ea3verbose",
         .desc = "This option is only useful for network developers; leave this OFF.\n\n"
@@ -2319,57 +2321,57 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             "When this is enabled, ea3/debug/verbose node in the XML will be kept and exposed to the game.",
         .type = OptionType::Bool,
         .category = "Debug Log",
-    };
-    c[launcher::Options::DisableColoredOutput] = {
+    },
+    .DisableColoredOutput{
         .title = "Disable Colored Output",
         .name = "nocolor",
         .desc = "Disable terminal colors for log outputs to console.",
         .type = OptionType::Bool,
         .category = "Debug Log",
-    };
-    c[launcher::Options::DisableACPHook] = {
+    },
+    .DisableACPHook{
         .title = "Disable ACP Hook",
         .name = "acphookdisable",
         .desc = "Force disable advanced code pages hooks for encoding.",
         .type = OptionType::Bool,
         .category = "Development",
-    };
-    c[launcher::Options::DisableSignalHandling] = {
+    },
+    .DisableSignalHandling{
         .title = "Disable Signal Handling",
         .name = "signaldisable",
         .desc = "Force disable signal handling.",
         .type = OptionType::Bool,
         .category = "Development",
-    };
-    c[launcher::Options::DisableDebugHooks] = {
+    },
+    .DisableDebugHooks{
         .title = "Disable Debug Hooks",
         .name = "dbghookdisable",
         .desc = "Disable hooks for debug functions (e.g. OutputDebugString).",
         .type = OptionType::Bool,
         .category = "Development",
-    };
-    c[launcher::Options::DisableAvsVfsDriveMountRedirection] = {
+    },
+    .DisableAvsVfsDriveMountRedirection{
         .title = "Disable AVS VFS Drive Mount Redirection",
         .name = "avs-redirect-disable",
         .desc = "Disable D:/E:/F: AVS VFS mount redirection.",
         .type = OptionType::Bool,
         .category = "Development",
-    };
-    c[launcher::Options::DisableAvsCache] = {
+    },
+    .DisableAvsCache{
         .title = "Disable AVS Cache",
         .name = "avscachedisable",
         .desc = "Disable optimization used for some games to cache data file info (only for IIDX32+ for now).",
         .type = OptionType::Bool,
         .category = "Development",
-    };
-    c[launcher::Options::OutputPEB] = {
+    },
+    .OutputPEB{
         .title = "Output PEB",
         .name = "pebprint",
         .desc = "Prints PEB on startup to console.",
         .type = OptionType::Bool,
         .category = "Debug Log",
-    };
-    c[launcher::Options::DumpSystemInfo] = {
+    },
+    .DumpSystemInfo{
         .title = "Dump System Information",
         .name = "sysdump",
         .desc = "Print system information to the log on startup. Default: basic.",
@@ -2380,8 +2382,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"basic", "OS, CPU, SMBIOS, GPU"},
             {"all", "basic + HID devices"},
         },
-    };
-    c[launcher::Options::BCArgs] = {
+    },
+    .BCArgs{
         .title = "BC Arguments Override",
         .name = "bcargs",
         .desc = "Command line arguments passed to the game.",
@@ -2389,8 +2391,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "",
         .game_name = "Busou Shinki: Armored Princess Battle Conductor",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::QKSArgs] = {
+    },
+    .QKSArgs{
         .title = "QKS Arguments Override",
         .name = "qksargs",
         .desc = "Command line arguments passed to the game.",
@@ -2398,8 +2400,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "",
         .game_name = "QuizKnock STADIUM",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::CCJArgs] = {
+    },
+    .CCJArgs{
         .title = "CCJ Arguments Override",
         .name = "ccjargs",
         .desc = "Command line arguments passed to the game. "
@@ -2408,8 +2410,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "",
         .game_name = "Chase Chase Jokers",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::CCJMouseTrackball] = {
+    },
+    .CCJMouseTrackball{
         .title = "CCJ Mouse Trackball",
         .name = "ccjmousetb",
         .desc = "Use mouse for trackball input; disables any keyboard / joystick control for the trackball. "\
@@ -2418,16 +2420,16 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Chase Chase Jokers",
         .category = "Game Options",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::CCJMouseTrackballWithToggle] = {
+    },
+    .CCJMouseTrackballWithToggle{
         .title = "CCJ Mouse Trackball Toggle",
         .name = "ccjmousetbt",
         .desc = "Instead of holding RMB, click RMB to toggle trackball input.",
         .type = OptionType::Bool,
         .game_name = "Chase Chase Jokers",
         .category = "Game Options",
-    };
-    c[launcher::Options::CCJTrackballSensitivity] = {
+    },
+    .CCJTrackballSensitivity{
         .title = "CCJ Trackball Sensitivity",
         .name = "ccjtrackballsens",
         .desc = "Adjust sensitivity of trackball. Affects both digital and analog input. Default: 10.",
@@ -2435,8 +2437,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "(0-255)",
         .game_name = "Chase Chase Jokers",
         .category = "Game Options",
-    };
-    c[launcher::Options::MFGArgs] = {
+    },
+    .MFGArgs{
         .title = "MFG Arguments Override",
         .name = "mfgargs",
         .desc = "Command line arguments passed to the game.",
@@ -2444,8 +2446,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "",
         .game_name = "Mahjong Fight Girl",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::MFGCabType] = {
+    },
+    .MFGCabType{
         .title = "MFG Cabinet Type",
         .name = "mfgcabtype",
         .desc = "MFG Cabinet Type. Default is HG.",
@@ -2459,8 +2461,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"C", "C"},
             {"UKS", "UKS"},
         },
-    };
-    c[launcher::Options::MFGNoIO] = {
+    },
+    .MFGNoIO{
         .title = "MFG Disable IO Emulation",
         .name = "mfgnoio",
         .desc = "Disables BI2X hooks for MFG.",
@@ -2468,8 +2470,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "",
         .game_name = "Mahjong Fight Girl",
         .category = "Advanced Game Options"
-    };
-    c[launcher::Options::PCArgs] = {
+    },
+    .PCArgs{
         .title = "PC Arguments Override",
         .name = "pcargs",
         .desc = "Command line arguments passed to the game.",
@@ -2477,8 +2479,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "",
         .game_name = "Polaris Chord",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::PCNoIO] = {
+    },
+    .PCNoIO{
         .title = "PC Disable IO Emulation",
         .name = "pcnoio",
         .desc = "Disables BI2X hooks for PC.",
@@ -2486,16 +2488,16 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "",
         .game_name = "Polaris Chord",
         .category = "Advanced Game Options"
-    };
-    c[launcher::Options::PCKnobMode] = {
+    },
+    .PCKnobMode{
         .title = "PC Fader Knobs Mode",
         .name = "pcknobs",
         .desc = "Allows SDVX knobs and IIDX turntables to be bound as Polaris Chord faders.",
         .type = OptionType::Bool,
         .game_name = "Polaris Chord",
         .category = "Game Options",
-    };
-    c[launcher::Options::UDNArgs] = {
+    },
+    .UDNArgs{
         .title = "DANCE aROUND Arguments Override",
         .name = "udnargs",
         .desc = "Command line arguments passed to the game.",
@@ -2503,8 +2505,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "",
         .game_name = "DANCE aROUND",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::UDNNoIO] = {
+    },
+    .UDNNoIO{
         .title = "DANCE aROUND Disable IO Emulation",
         .name = "udnnoio",
         .desc = "Disables BI2X hooks for DANCE aROUND.",
@@ -2512,8 +2514,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "",
         .game_name = "DANCE aROUND",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::CardConnectArgs] = {
+    },
+    .CardConnectArgs{
         .title = "Card Connect Arguments Override",
         .name = "cardconnectargs",
         .desc = "Command line arguments passed to the game.",
@@ -2521,16 +2523,16 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "",
         .game_name = "Card Connect",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::CardConnectNoPrinter] = {
+    },
+    .CardConnectNoPrinter{
         .title = "Card Connect Disable Printer Emulation",
         .name = "cardconnectnoprinter",
         .desc = "Leave the native printer driver unhooked for use with a real printer.",
         .type = OptionType::Bool,
         .game_name = "Card Connect",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::CardConnectPrinterDelay] = {
+    },
+    .CardConnectPrinterDelay{
         .title = "Card Connect Simulate Printer Delay",
         .name = "cardconnectprinterdelay",
         .desc = "Simulate real printing time: 73 seconds per card, plus hologram and coating delays "
@@ -2538,8 +2540,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Bool,
         .game_name = "Card Connect",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::CardConnectPrinterOutputPath] = {
+    },
+    .CardConnectPrinterOutputPath{
         .title = "Card Connect Printer Output Path",
         .name = "cardconnectprinterpath",
         .desc = "Folder for front/back color images. Defaults to the working directory.",
@@ -2547,24 +2549,24 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Card Connect",
         .category = "Cab Peripherals",
         .picker = OptionPickerType::DirectoryPath,
-    };
-    c[launcher::Options::CardConnectPrinterOutputClear] = {
+    },
+    .CardConnectPrinterOutputClear{
         .title = "Card Connect Printer Output Clear",
         .name = "cardconnectprinterclear",
         .desc = "Delete saved front/back images in the output directory on startup.",
         .type = OptionType::Bool,
         .game_name = "Card Connect",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::CardConnectPrinterOutputOverwrite] = {
+    },
+    .CardConnectPrinterOutputOverwrite{
         .title = "Card Connect Printer Output Overwrite",
         .name = "cardconnectprinteroverwrite",
         .desc = "Always overwrite the same front/back image pair.",
         .type = OptionType::Bool,
         .game_name = "Card Connect",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::CardConnectPrinterOutputFormat] = {
+    },
+    .CardConnectPrinterOutputFormat{
         .title = "Card Connect Printer Output Format",
         .name = "cardconnectprinterformat",
         .desc = "File format for printer output. Defaults to PNG.",
@@ -2572,8 +2574,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "(png/bmp/tga/jpg)",
         .game_name = "Card Connect",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::CardConnectPrinterJPGQuality] = {
+    },
+    .CardConnectPrinterJPGQuality{
         .title = "Card Connect Printer JPG Quality",
         .name = "cardconnectprinterjpgquality",
         .desc = "Quality setting in percent if JPG format is used.",
@@ -2581,23 +2583,23 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "(1-100)",
         .game_name = "Card Connect",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::spice2x_LightsOverallBrightness] = {
+    },
+    .spice2x_LightsOverallBrightness{
         .title = "Lights Brightness Adjustment",
         .name = "sp2x-lights-brightness",
         .display_name = "lightsbrightness",
-        .aliases= "lightsbrightness",
+        .aliases = {"lightsbrightness"},
         .desc = "Modify HID output values, measured in %. Default is 100. "
                 "Requires compatible hardware, not just any LED.",
         .type = OptionType::Integer,
         .setting_name = "(0-100)",
         .category = "I/O Options",
-    };
-    c[launcher::Options::spice2x_WindowBorder] = {
+    },
+    .spice2x_WindowBorder{
         .title = "Window Border Style",
         .name = "sp2x-windowborder",
         .display_name = "windowborder",
-        .aliases= "windowborder",
+        .aliases = {"windowborder"},
         .desc = "For windowed mode: overrides window border style. "
             "Does not work for all games; can possibly make the game crash! "
             "Can also be changed in Screen Resize window (default F11).",
@@ -2609,55 +2611,55 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"1", "borderless"},
             {"2", "resizable window"},
         },
-    };
-    c[launcher::Options::spice2x_WindowSize] = {
+    },
+    .spice2x_WindowSize{
         .title = "Window Size",
         .name = "sp2x-windowsize",
         .display_name = "windowsize",
-        .aliases= "windowsize",
+        .aliases = {"windowsize"},
         .desc = "For windowed mode: override for window size, width and height separated by comma. "
             "Can also be changed in Screen Resize window (default F11).",
         .type = OptionType::Text,
         .setting_name = "1280,720",
         .category = "Windowed Settings",
-    };
-    c[launcher::Options::spice2x_WindowPosition] = {
+    },
+    .spice2x_WindowPosition{
         .title = "Window Position",
         .name = "sp2x-windowpos",
         .display_name = "windowpos",
-        .aliases= "windowpos",
+        .aliases = {"windowpos"},
         .desc = "For windowed mode: override for window position, x and y separated by comma. "
             "Can also be changed in Screen Resize window (default F11).",
         .type = OptionType::Text,
         .setting_name = "120,240",
         .category = "Windowed Settings",
-    };
-    c[launcher::Options::spice2x_WindowAlwaysOnTop] = {
+    },
+    .spice2x_WindowAlwaysOnTop{
         .title = "Window Always on Top",
         .name = "sp2x-windowalwaysontop",
         .display_name = "windowalwaysontop",
-        .aliases= "windowalwaysontop",
+        .aliases = {"windowalwaysontop"},
         .desc = "For windowed mode: make window to be always on top of other windows. "
             "Can also be changed in Screen Resize window (default F11).",
         .type = OptionType::Bool,
         .category = "Windowed Settings",
-    };
-    c[launcher::Options::WindowForceScaling] = {
+    },
+    .WindowForceScaling{
         .title = "Window Forced Render Scaling",
         .name = "windowscale",
         .desc = "For windowed mode: forcibly set DX9 back buffer dimensions to match window size. "
             "Reduces pixelated scaling artifacts. Works great for some games, but can COMPLETELY BREAK other games - YMMV!",
         .type = OptionType::Bool,
         .category = "Windowed Settings",
-    };
-    c[launcher::Options::WindowDisableRoundedCorners] = {
+    },
+    .WindowDisableRoundedCorners{
         .title = "Disable Round Window Corners",
         .name = "windownoroundcorners",
         .desc = "Windows 11 and above only: Disables rounded corners on the game window(s).",
         .type = OptionType::Bool,
         .category = "Windowed Settings",
-    };
-    c[launcher::Options::GitaDoraWindowedMainMonitor] = {
+    },
+    .GitaDoraWindowedMainMonitor{
         .title = "GitaDora Windowed Main Monitor",
         .name = "gdwmainmonitor",
         .desc = "For GITADORA Arena windowed mode: place and size the "
@@ -2667,8 +2669,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "GitaDora",
         .category = "Game Windowed Settings",
         .picker = OptionPickerType::Monitor,
-    };
-    c[launcher::Options::GitaDoraWindowedLeftMonitor] = {
+    },
+    .GitaDoraWindowedLeftMonitor{
         .title = "GitaDora Windowed LEFT Monitor",
         .name = "gdwleftmonitor",
         .desc = "For GITADORA Arena windowed mode: place and size the "
@@ -2678,8 +2680,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "GitaDora",
         .category = "Game Windowed Settings",
         .picker = OptionPickerType::Monitor,
-    };
-    c[launcher::Options::GitaDoraWindowedRightMonitor] = {
+    },
+    .GitaDoraWindowedRightMonitor{
         .title = "GitaDora Windowed RIGHT Monitor",
         .name = "gdwrightmonitor",
         .desc = "For GITADORA Arena windowed mode: place and size the "
@@ -2689,8 +2691,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "GitaDora",
         .category = "Game Windowed Settings",
         .picker = OptionPickerType::Monitor,
-    };
-    c[launcher::Options::GitaDoraWindowedSmallMonitor] = {
+    },
+    .GitaDoraWindowedSmallMonitor{
         .title = "GitaDora Windowed SMALL Monitor",
         .name = "gdwsmallmonitor",
         .desc = "For GITADORA Arena windowed mode: place and size the "
@@ -2700,8 +2702,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "GitaDora",
         .category = "Game Windowed Settings",
         .picker = OptionPickerType::Monitor,
-    };
-    c[launcher::Options::GitaDoraWindowedSmallSize] = {
+    },
+    .GitaDoraWindowedSmallSize{
         .title = "GitaDora Windowed SMALL Size",
         .name = "gdwsmallsize",
         .desc = "Size of the GITADORA Arena SMALL touch window. Defaults to (800,1280).",
@@ -2709,8 +2711,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "800,1280",
         .game_name = "GitaDora",
         .category = "Game Windowed Settings",
-    };
-    c[launcher::Options::GitaDoraWindowedSmallPosition] = {
+    },
+    .GitaDoraWindowedSmallPosition{
         .title = "GitaDora Windowed SMALL Position",
         .name = "gdwsmallpos",
         .desc = "Initial position of the GITADORA Arena SMALL touch window. Defaults to (0,0).",
@@ -2718,8 +2720,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "0,0",
         .game_name = "GitaDora",
         .category = "Game Windowed Settings",
-    };
-    c[launcher::Options::spice2x_IIDXWindowedSubscreenSize] = {
+    },
+    .spice2x_IIDXWindowedSubscreenSize{
         .title = "IIDX Windowed Subscreen Size",
         .name = "iidxwsubsize",
         .desc = "Size of the subscreen window. Defaults to (1280,720).",
@@ -2727,8 +2729,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "1280,720",
         .game_name = "Beatmania IIDX",
         .category = "Game Windowed Settings",
-    };
-    c[launcher::Options::spice2x_IIDXWindowedSubscreenPosition] = {
+    },
+    .spice2x_IIDXWindowedSubscreenPosition{
         .title = "IIDX Windowed Subscreen Position",
         .name = "iidxwsubpos",
         .desc = "Initial position of the subscreen window. Defaults to (0,0).",
@@ -2736,35 +2738,35 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "0,0",
         .game_name = "Beatmania IIDX",
         .category = "Game Windowed Settings",
-    };
-    c[launcher::Options::IIDXWindowedSubscreenBorderless] = {
+    },
+    .IIDXWindowedSubscreenBorderless{
         .title = "IIDX Windowed Subscreen Borderless",
         .name = "iidxwsubborderless",
         .desc = "Remove window decoration from windowed subscreen.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
         .category = "Game Windowed Settings",
-    };
-    c[launcher::Options::IIDXWindowedSubscreenAlwaysOnTop] = {
+    },
+    .IIDXWindowedSubscreenAlwaysOnTop{
         .title = "IIDX Windowed Subscreen Always On Top",
         .name = "iidxwsubtop",
         .desc = "Keep windowed subscreen on top.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
         .category = "Game Windowed Settings",
-    };
-    c[launcher::Options::spice2x_JubeatLegacyTouch] = {
+    },
+    .spice2x_JubeatLegacyTouch{
         .title = "JB Legacy Touch Targets (Deprecated - use -jubeattouchalgo instead)",
         .name = "sp2x-jubeatlegacytouch",
         .display_name = "jubeatlegacytouch",
-        .aliases= "jubeatlegacytouch",
+        .aliases = {"jubeatlegacytouch"},
         .desc = "Deprecated - use -jubeattouchalgo instead.",
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "Jubeat",
         .category = "Game Options",
-    };
-    c[launcher::Options::JubeatTouchAlgo] = {
+    },
+    .JubeatTouchAlgo{
         .title = "JB Touch Algorithm",
         .name = "jubeattouchalgo",
         .desc = "For touch screen players: choose the touch algorithm to use.\n\n"
@@ -2782,8 +2784,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"accurate", ""},
         },
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::JubeatTouchDebug] = {
+    },
+    .JubeatTouchDebug{
         .title = "JB Touch Debug Overlay",
         .name = "jubeattouchdebug",
         .desc = "For touch screen players: draw a debug overlay on the main display. "
@@ -2802,8 +2804,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"all", ""},
         },
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::JubeatTouchDebounce] = {
+    },
+    .JubeatTouchDebounce{
         .title = "JB Touch Debounce",
         .name = "jubeattouchdebounce",
         .desc = "For touch screen players: ignore extremely quick touches by requiring a "
@@ -2815,8 +2817,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Jubeat",
         .category = "Game Options",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::RBTouchDebug] = {
+    },
+    .RBTouchDebug{
         .title = "RB Touch Debug Overlay",
         .name = "rbtouchdebug",
         .desc = "Draw lines to show IR sensor emulation state.\n\n"
@@ -2826,19 +2828,19 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Reflec Beat",
         .category = "Game Options",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::spice2x_RBTouchScale] = {
+    },
+    .spice2x_RBTouchScale{
         .title = "RB Touch Emulation Scale",
         .name = "sp2x-rbscaletouch",
         .display_name = "rbscaletouch",
-        .aliases= "rbscaletouch",
+        .aliases = {"rbscaletouch"},
         .desc = "Apply scaling to make touch area smaller than the screen. "
             "Specify a number out of 1000 (e.g., 800 means 80%). Default: 1000.",
         .type = OptionType::Integer,
         .game_name = "Reflec Beat",
         .category = "Game Options",
-    };
-    c[launcher::Options::RBTouchSize] = {
+    },
+    .RBTouchSize{
         .title = "RB Touch Emulation Size (DEPRECATED - no longer has any effect)",
         .name = "rbtouchsize",
         .desc = "This option is deprecated and no longer has any effect. "
@@ -2850,8 +2852,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .elements = {
             {"3", "3x3"},
         },
-    };
-    c[launcher::Options::RBTouchPollRate] = {
+    },
+    .RBTouchPollRate{
         .title = "RB Touch Emulation Poll Hz",
         .name = "rbtouchhz",
         .desc = "By default, the game polls for touch at ~125Hz. "
@@ -2862,61 +2864,61 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "250",
         .game_name = "Reflec Beat",
         .category = "Game Options",
-    };
-    c[launcher::Options::spice2x_AsioForceUnload] = {
+    },
+    .spice2x_AsioForceUnload{
         .title = "ASIO Force Unload On Stop",
         .name = "sp2x-asioforceunload",
         .display_name = "asioforceunload",
-        .aliases= "asioforceunload",
+        .aliases = {"asioforceunload"},
         .desc = "For certain buggy ASIO drivers, force unload of ASIO driver when audio stream stops. "
             "Used for working around ASIO drivers that lock up after force quitting games.",
         .type = OptionType::Bool,
         .category = "Audio Hacks",
-    };
-    c[launcher::Options::spice2x_IIDXNoESpec] = {
+    },
+    .spice2x_IIDXNoESpec{
         .title = "IIDX Disable E-spec I/O",
         .name = "sp2x-iidxnoespec",
         .display_name = "iidxnoespec",
-        .aliases= "iidxnoespec",
+        .aliases = {"iidxnoespec"},
         .desc = "Disable I/O emulation for E-spec I/O upgrade (GELDJ-JX kit).",
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "Beatmania IIDX",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::spice2x_IIDXWindowedTDJ] = {
+    },
+    .spice2x_IIDXWindowedTDJ{
         .title = "IIDX TDJ Windowed Mode (DEPRECATED - just use -iidxtdj and -w together)",
         .name = "sp2x-iidxtdjw",
         .display_name = "iidxtdjw",
-        .aliases= "iidxtdjw",
+        .aliases = {"iidxtdjw"},
         .desc = "Enable TDJ, optimized for windowed mode. "
             "Press Toggle Subscreen button and use your mouse on the main window.",
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "Beatmania IIDX",
         .category = "Game Options",
-    };
-    c[launcher::Options::spice2x_DRSDisableTouch] = {
+    },
+    .spice2x_DRSDisableTouch{
         .title = "DRS Disable Touch Input",
         .name = "sp2x-drsdisabletouch",
         .display_name = "drsdisabletouch",
-        .aliases= "drsdisabletouch",
+        .aliases = {"drsdisabletouch"},
         .desc = "Disables multitouch input.",
         .type = OptionType::Bool,
         .game_name = "DANCERUSH",
         .category = "Game Options",
-    };
-    c[launcher::Options::spice2x_DRSTransposeTouch] = {
+    },
+    .spice2x_DRSTransposeTouch{
         .title = "DRS Transpose Touch Input",
         .name = "sp2x-drstransposetouch",
         .display_name = "drstransposetouch",
-        .aliases= "drstransposetouch",
+        .aliases = {"drstransposetouch"},
         .desc = "Swap x and y values of touch input.",
         .type = OptionType::Bool,
         .game_name = "DANCERUSH",
         .category = "Game Options",
-    };
-    c[launcher::Options::DRSRGBCameraHook] = {
+    },
+    .DRSRGBCameraHook{
         .title = "DRS RGB Camera Hook",
         .name = "drsrgbcamhook",
         .desc = "Hook into the RGB camera detection and attempt to use your own non-official webcam. "
@@ -2925,31 +2927,31 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Bool,
         .game_name = "DANCERUSH",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::spice2x_IIDXNativeTouch] = {
+    },
+    .spice2x_IIDXNativeTouch{
         .title = "IIDX Native Touch (DEPRECATED - no longer needed)",
         .name = "sp2x-iidxnativetouch",
         .display_name = "iidxnativetouch",
-        .aliases= "iidxnativetouch",
+        .aliases = {"iidxnativetouch"},
         .desc = "This option does nothing.\n\n"
             "Native touch handling is now enabled by default and this option is no longer needed.",
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "Beatmania IIDX",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::spice2x_IIDXNoSub] = {
+    },
+    .spice2x_IIDXNoSub{
         .title = "IIDX TDJ Subscreen Disable",
         .name = "sp2x-iidxnosub",
         .display_name = "iidxnosub",
-        .aliases= "iidxnosub",
+        .aliases = {"iidxnosub"},
         .desc = "Prevents TDJ subscreen from launching a separate window.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
         .category = "Game Options",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::IIDXSubMonitorOverride] = {
+    },
+    .IIDXSubMonitorOverride{
         .title = "IIDX TDJ Subscreen Monitor Override",
         .name = "iidxsubmonitor",
         .desc = "If you have three or more monitors, this option can be set to tell the game which monitor is the subscreen.",
@@ -2958,24 +2960,24 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Beatmania IIDX",
         .category = "Full Screen Settings",
         .picker = OptionPickerType::Monitor,
-    };
-    c[launcher::Options::spice2x_IIDXEmulateSubscreenKeypadTouch] = {
+    },
+    .spice2x_IIDXEmulateSubscreenKeypadTouch{
         .title = "IIDX TDJ Subscreen Keypad Touch Emulation",
         .name = "sp2x-iidxsubpoke",
         .display_name = "iidxsubpoke",
-        .aliases = "iidxsubpoke",
+        .aliases = {"iidxsubpoke"},
         .desc = "Emulates touches on TDJ subscreen when keypad input is received. "
             "Should be used along with 'Unscramble Touch Screen Keypad in TDJ' patch. "
             "00 is mapped to erase button, and Decimal shows/hides the keypad.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::spice2x_AutoCard] = {
+    },
+    .spice2x_AutoCard{
         .title = "Auto Card Insert",
         .name = "sp2x-autocard",
         .display_name = "autocard",
-        .aliases= "autocard",
+        .aliases = {"autocard"},
         .desc =
             "Periodically present virtual card(s) to the reader, removing the need to press Insert Card button. "
             "Only applies to local virtual cards (-card0, -card1, or card0/1.txt), "
@@ -2989,12 +2991,12 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"both", ""},
         },
         .quick_setting_category = "Network",
-    };
-    c[launcher::Options::spice2x_TapeLedAlgorithm] = {
+    },
+    .spice2x_TapeLedAlgorithm{
         .title = "Tape LED Avg Algorithm",
         .name = "sp2x-tapeledalgo",
         .display_name = "tapeledalgo",
-        .aliases= "tapeledalgo",
+        .aliases = {"tapeledalgo"},
         .desc = "For games with light arrays, determine the algorithm that is used to translate them into a single light binding in Lights tab. "
             "Default: mid.",
         .type = OptionType::Enum,
@@ -3006,42 +3008,42 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"last", "Last LED"},
             {"avg", "Average color"},
         },
-    };
-    c[launcher::Options::spice2x_NoNVAPI] = {
+    },
+    .spice2x_NoNVAPI{
         .title = "NVAPI Block",
         .name = "sp2x-nonvapi",
         .display_name = "nonvapi",
-        .aliases= "nonvapi",
+        .aliases = {"nonvapi"},
         .desc = "Completely block the game from accessing NVAPI. Can be used if NVAPI is returning undesirable "
             "results to the game (e.g., wrong values from NvDisplayConfig for SDVX). You may need to apply additional "
             "hex edits to boot the game correctly.",
         .type = OptionType::Bool,
         .category = "Graphics",
-    };
-    c[launcher::Options::spice2x_NoD3D9DeviceHook] = {
+    },
+    .spice2x_NoD3D9DeviceHook{
         .title = "Disable D3D9 Device Hook (DEPRECATED - no longer needed for TDJ recording)",
         .name = "sp2x-nod3d9devhook",
         .display_name = "nod3d9devhook",
-        .aliases= "nod3d9devhook",
+        .aliases = {"nod3d9devhook"},
         .desc = "This was previously required for TDJ play recording, but as of 2024-08-04, it is no longer needed. "
             "Completely disable all DXD9 device hook, preventing features like Spice overlay, subscreen window, "
             "screenshots, screen resize, touch emulation, streaming to Companion, etc.",
         .type = OptionType::Bool,
         .hidden = true,
         .category = "Graphics",
-    };
-    c[launcher::Options::spice2x_SDVXNoSub] = {
+    },
+    .spice2x_SDVXNoSub{
         .title = "SDVX Subscreen Disable",
         .name = "sp2x-sdvxnosub",
         .display_name = "sdvxnosub",
-        .aliases= "sdvxnosub",
+        .aliases = {"sdvxnosub"},
         .desc = "Prevents VM subscreen from launching a separate window.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
         .category = "Game Options",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::SDVXFullscreenLandscape] = {
+    },
+    .SDVXFullscreenLandscape{
         .title = "SDVX Full Screen Landscape Mode (SDVX5+, EXPERIMENTAL)",
         .name = "sdvxlandscape",
         .desc =
@@ -3053,28 +3055,28 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Sound Voltex",
         .category = "Game Options",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::spice2x_EnableSMXStage] = {
+    },
+    .spice2x_EnableSMXStage{
         .title = "StepManiaX Stage Lighting Support",
         .name = "sp2x-smx-stage",
         .display_name = "smxstage",
-        .aliases= "smxstage",
+        .aliases = {"smxstage"},
         .desc = "StepmaniaX stage will show up as a device that can receive lighting output. "
             "For configurator, restart spicecfg.exe after enabling this to have the device show up for binding.",
         .type = OptionType::Bool,
         .category = "I/O Options",
-    };
-    c[launcher::Options::spice2x_EnableSMXDedicab] = {
+    },
+    .spice2x_EnableSMXDedicab{
         .title = "StepManiaX Dedicated Cabinet Lighting Support",
         .name = "sp2x-smx-dedicab",
         .display_name = "smxdedicab",
-        .aliases = "smxdedicab",
+        .aliases = {"smxdedicab"},
         .desc = "StepManiaX Dedicated Cabinet will show up as a device that can receive lighting output. "
             "For configurator, restart spicecfg.exe after enabling this to have the device show up for binding.",
         .type = OptionType::Bool,
         .category = "I/O Options"
-    };
-    c[launcher::Options::IIDXRecQuality] = {
+    },
+    .IIDXRecQuality{
         .title = "IIDX Recording Quality",
         .name = "iidxreccqp",
         .desc = "WARNING: double check if your network allows this & your hardware supports it.\n\n"
@@ -3083,16 +3085,16 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Text,
         .game_name = "Beatmania IIDX",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::IIDXRecDisable] = {
+    },
+    .IIDXRecDisable{
         .title = "IIDX Recording Force Disable",
         .name = "iidxnorec",
         .desc = "When enabled, this prevents the play record feature from being used.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
         .category = "Advanced Game Options",
-    };
-    c[launcher::Options::MidiAlgoVer] = {
+    },
+    .MidiAlgoVer{
         .title = "MIDI Note Input Algorithm",
         .name = "midialgo",
         .desc =
@@ -3110,8 +3112,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"v2_drum", ""},
             {"legacy", ""},
         },
-    };
-    c[launcher::Options::MidiNoteSustain] = {
+    },
+    .MidiNoteSustain{
         .title = "MIDI Note Min. Sustain",
         .name = "midisustain",
         .desc =
@@ -3123,8 +3125,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Integer,
         .setting_name = "20",
         .category = "I/O Options",
-    };
-    c[launcher::Options::DDRP4IOBufferMode] = {
+    },
+    .DDRP4IOBufferMode{
         .title = "DDR P4IO Buffer Algorithm",
         .name = "ddrp4iobuffer",
         .desc =
@@ -3142,8 +3144,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"thread", ""},
             {"backfill", ""},
         },
-    };
-    c[launcher::Options::InputRequiresFocus] = {
+    },
+    .InputRequiresFocus{
         .title = "Input Requires Focus",
         .name = "inputfocus",
         .desc =
@@ -3158,8 +3160,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"naive", ""},
             {"always", ""},
         },
-    };
-    c[launcher::Options::NostalgiaPoke] = {
+    },
+    .NostalgiaPoke{
         .title = "Nost Screen Poke",
         .name = "nostpoke",
         .desc =
@@ -3171,8 +3173,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Nostalgia",
         .category = "Game Options",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::NostalgiaTouchMode] = {
+    },
+    .NostalgiaTouchMode{
         .title = "Nostalgia Touch Piano",
         .name = "nosttouch",
         .desc =
@@ -3184,8 +3186,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Nostalgia",
         .category = "Game Options",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::ForceBackBufferCount] = {
+    },
+    .ForceBackBufferCount{
         .title = "V-Sync Buffering",
         .name = "vsyncbuffer",
         .desc = "Using triple buffering may improve cases of micro-stuttering but increases input latency.",
@@ -3195,8 +3197,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"2", "double buffer"},
             {"3", "triple buffer"},
         },
-    };
-    c[launcher::Options::SDVXWindowedSubscreenSize] = {
+    },
+    .SDVXWindowedSubscreenSize{
         .title = "SDVX Windowed Subscreen Size",
         .name = "sdvxwsubsize",
         .desc = "Size of the subscreen window. Defaults to (1920,1080).",
@@ -3204,8 +3206,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "1920,1080",
         .game_name = "Sound Voltex",
         .category = "Game Windowed Settings",
-    };
-    c[launcher::Options::SDVXWindowedSubscreenPosition] = {
+    },
+    .SDVXWindowedSubscreenPosition{
         .title = "SDVX Windowed Subscreen Position",
         .name = "sdvxwsubpos",
         .desc = "Initial position of the subscreen window. Defaults to (0,0).",
@@ -3213,32 +3215,32 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "0,0",
         .game_name = "Sound Voltex",
         .category = "Game Windowed Settings",
-    };
-    c[launcher::Options::SDVXWindowedSubscreenBorderless] = {
+    },
+    .SDVXWindowedSubscreenBorderless{
         .title = "SDVX Windowed Subscreen Borderless",
         .name = "sdvxwsubborderless",
         .desc = "Remove window decoration from windowed subscreen.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
         .category = "Game Windowed Settings",
-    };
-    c[launcher::Options::SDVXWindowedSubscreenAlwaysOnTop] = {
+    },
+    .SDVXWindowedSubscreenAlwaysOnTop{
         .title = "SDVX Windowed Subscreen Always On Top",
         .name = "sdvxwsubtop",
         .desc = "Keep windowed subscreen on top.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
         .category = "Game Windowed Settings",
-    };
-    c[launcher::Options::LovePlusCamEnable] = {
+    },
+    .LovePlusCamEnable{
         .title = "LovePlus Camera Enable",
         .name = "lovepluscam",
         .desc = "Allow game to access camera; camera must be compatible with game.",
         .type = OptionType::Bool,
         .game_name = "LovePlus",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::LovePlusPrinterOutputPath] = {
+    },
+    .LovePlusPrinterOutputPath{
         .title = "LovePlus Printer Output Path",
         .name = "lpprinterpath",
         .desc = "Path to folder where images will be stored.",
@@ -3246,24 +3248,24 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "LovePlus",
         .category = "Cab Peripherals",
         .picker = OptionPickerType::DirectoryPath,
-    };
-    c[launcher::Options::LovePlusPrinterOutputClear] = {
+    },
+    .LovePlusPrinterOutputClear{
         .title = "LovePlus Printer Output Clear",
         .name = "lpprinterclear",
         .desc = "Clean up saved images in the output directory on startup.",
         .type = OptionType::Bool,
         .game_name = "LovePlus",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::LovePlusPrinterOutputOverwrite] = {
+    },
+    .LovePlusPrinterOutputOverwrite{
         .title = "LovePlus Printer Output Overwrite",
         .name = "lpprinteroverwrite",
         .desc = "Always overwrite the same file in output directory.",
         .type = OptionType::Bool,
         .game_name = "LovePlus",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::LovePlusPrinterOutputFormat] = {
+    },
+    .LovePlusPrinterOutputFormat{
         .title = "LovePlus Printer Output Format",
         .name = "lpprinterformat",
         .desc = "File format for printer output.",
@@ -3271,8 +3273,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "(png/bmp/tga/jpg)",
         .game_name = "LovePlus",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::LovePlusPrinterJPGQuality] = {
+    },
+    .LovePlusPrinterJPGQuality{
         .title = "LovePlus Printer JPG Quality",
         .name = "lpprinterjpgquality",
         .desc = "Quality setting in percent if JPG format is used.",
@@ -3280,8 +3282,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .setting_name = "(0-100)",
         .game_name = "LovePlus",
         .category = "Cab Peripherals",
-    };
-    c[launcher::Options::OptionConflictResolution] = {
+    },
+    .OptionConflictResolution{
         .title = "Command Line Args Override",
         .name = "cmdoverride",
         .desc = "By default, option values in spicecfg take precedence over command-line args, for legacy compat.\n"
@@ -3289,8 +3291,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Bool,
         .category = "Development",
         .disabled = true,
-    };
-    c[launcher::Options::OtocaCamHook] = {
+    },
+    .OtocaCamHook{
         .title = "Otoca Camera Check Bypass",
         .name = "otocacamhook",
         .desc =
@@ -3300,8 +3302,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Otoca D'or",
         .category = "Cab Peripherals",
         .quick_setting_category = "Game",
-    };
-    c[launcher::Options::DisableHighResTimer] = {
+    },
+    .DisableHighResTimer{
         .title = "Use Legacy Timers",
         .name = "notimerhacks",
         .desc = "Disables high resolution timers, reverting to legacy behavior. "
@@ -3309,16 +3311,16 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             "unless you're on a resource-constrained system (e.g., old cabinet PC)",
         .type = OptionType::Bool,
         .category = "Performance"
-    };
-    c[launcher::Options::EnableICMPHook] = {
+    },
+    .EnableICMPHook{
         .title = "Enable ICMP Emulation",
         .name = "icmphook",
         .desc = "Emulate keepalive ping replies in user mode, so the game does not need to "
             "open privileged raw ICMP sockets.",
         .type = OptionType::Bool,
         .category = "Network Dev",
-    };
-    c[launcher::Options::EnableNICSpoof] = {
+    },
+    .EnableNICSpoof{
         .title = "NIC Spoof",
         .name = "nicspoof",
         .desc =
@@ -3337,8 +3339,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"tunnelhost", ""},
             {"tunnelclient", ""},
         },
-    };
-    c[launcher::Options::NICSpoofIP] = {
+    },
+    .NICSpoofIP{
         .title = "NIC Spoof IP",
         .name = "nicspoofip",
         .desc =
@@ -3351,8 +3353,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Text,
         .setting_name = "10.100.100.10",
         .category = "Network Dev",
-    };
-    c[launcher::Options::NICSpoofHostRealIP] = {
+    },
+    .NICSpoofHostRealIP{
         .title = "NIC Spoof Tunnel Host",
         .name = "nicspoofhostrealip",
         .desc =
@@ -3361,8 +3363,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Text,
         .setting_name = "192.168.1.10",
         .category = "Network Dev",
-    };
-    c[launcher::Options::NICSpoofPort] = {
+    },
+    .NICSpoofPort{
         .title = "NIC Spoof Tunnel Port",
         .name = "nicspoofport",
         .desc =
@@ -3371,8 +3373,8 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Integer,
         .setting_name = "51820",
         .category = "Network Dev",
-    };
-    c[launcher::Options::AutoElevate] = {
+    },
+    .AutoElevate{
         .title = "Run as",
         .name = "runas",
         .desc = "Controls whether spice will automatically re-launch with administrator privileges at startup.\n\n"
@@ -3386,39 +3388,39 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
             {"admin", ""},
             {"user", ""},
         },
-    };
-    c[launcher::Options::CfgForceSoftwareRender] = {
+    },
+    .CfgForceSoftwareRender{
         .title = "Configurator Force Software Rendering",
         .name = "forcesoftware",
         .desc = "Forces the use of software rendering instead of hardware acceleration for "
             "the configurator.",
         .type = OptionType::Bool,
         .category = "Development",
-    };
-    c[launcher::Options::OBSWebSocketEnabled] = {
+    },
+    .OBSWebSocketEnabled{
         .title = "OBS WebSocket Enable",
         .name = "obsenable",
         .desc = "Enables the in-game OBS Control overlay and its connection to the OBS Studio "
             "obs-websocket (v5) server.",
         .type = OptionType::Bool,
         .category = "OBS Control",
-    };
-    c[launcher::Options::OBSWebSocketHost] = {
+    },
+    .OBSWebSocketHost{
         .title = "OBS WebSocket Host",
         .name = "obshost",
         .desc = "Host name or IP address of the OBS Studio obs-websocket (v5) server used by "
             "the in-game OBS Control overlay. Defaults to 127.0.0.1 when left empty.",
         .type = OptionType::Text,
         .category = "OBS Control",
-    };
-    c[launcher::Options::OBSWebSocketPort] = {
+    },
+    .OBSWebSocketPort{
         .title = "OBS WebSocket Port",
         .name = "obsport",
         .desc = "Port of the OBS Studio obs-websocket (v5) server. Defaults to 4455 when left empty.",
         .type = OptionType::Integer,
         .category = "OBS Control",
-    };
-    c[launcher::Options::OBSWebSocketPassword] = {
+    },
+    .OBSWebSocketPassword{
         .title = "OBS WebSocket Password",
         .name = "obspass",
         .desc = "Password for the OBS Studio obs-websocket (v5) server. Leave empty if "
@@ -3426,34 +3428,39 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Text,
         .category = "OBS Control",
         .sensitive = true,
-    };
-    c[launcher::Options::OBSWebSocketDebug] = {
+    },
+    .OBSWebSocketDebug{
         .title = "OBS WebSocket Debug",
         .name = "obsdebug",
         .desc = "Writes the OBS WebSocket client's internal connection diagnostics to the log. "
             "Only enable this when troubleshooting connection problems.",
         .type = OptionType::Bool,
         .category = "OBS Control",
-    };
-    c[launcher::Options::ScreenshotIncludeOverlay] = {
+    },
+    .ScreenshotIncludeOverlay{
         .title = "Include Overlay in Screenshots",
         .name = "screenshotoverlay",
         .desc = "Includes Spice overlay in screenshots.",
         .type = OptionType::Bool,
         .category = "General Overlay",
-    };
-    c[launcher::Options::ScreenshotSubscreens] = {
+    },
+    .ScreenshotSubscreens{
         .title = "Include Subscreens in Screenshots",
         .name = "screenshotsub",
         .desc = "Saves each subscreen as a separate PNG alongside the primary screenshot.",
         .type = OptionType::Bool,
         .category = "General Overlay",
-    };
+    },
+};
 
-    return c;
-});
+launcher::Options::Options() {
+    auto def = OPTION_DEFINITIONS.all().begin();
+    for (auto &option : all()) {
+        option.set_definition(*def++);
+    }
+}
 
-const std::vector<std::string> &launcher::get_categories(Options::OptionsCategory category) {
+std::span<const std::string_view> launcher::get_categories(Options::OptionsCategory category) {
     switch (category) {
         case Options::OptionsCategory::API:
             return CATEGORY_ORDER_API;
@@ -3477,12 +3484,21 @@ const std::vector<std::string> &launcher::get_categories(Options::OptionsCategor
     }
 }
 
-const std::vector<std::string> &launcher::get_quick_setting_categories() {
+std::span<const std::string_view> launcher::get_quick_setting_categories() {
     return CATEGORY_ORDER_QUICK;
 }
 
-const std::vector<OptionDefinition> &launcher::get_option_definitions() {
-    return OPTION_DEFINITIONS;
+Option *launcher::Options::find(std::string_view name) {
+    for (auto &option : this->all()) {
+        if (option.get_definition().name == name) {
+            return &option;
+        }
+    }
+    return nullptr;
+}
+
+const Option *launcher::Options::find(std::string_view name) const {
+    return const_cast<Options *>(this)->find(name);
 }
 
 void launcher::validate_option_categories() {
@@ -3499,7 +3515,7 @@ void launcher::validate_option_categories() {
         Options::OptionsCategory::Dev,
         Options::OptionsCategory::API,
     };
-    std::set<std::string> valid;
+    std::set<std::string_view> valid;
     for (auto group : groups) {
         for (const auto &category : get_categories(group)) {
             if (!category.empty()) {
@@ -3511,7 +3527,9 @@ void launcher::validate_option_categories() {
     // any definition whose category is not in a group list is orphaned: it only
     // shows up under Search, never in the grouped Options nav/content. treat this
     // as fatal so it is caught immediately during development.
-    for (const auto &definition : get_option_definitions()) {
+    const Options options;
+    for (const auto &option : options.all()) {
+        const auto &definition = option.get_definition();
         if (!valid.contains(definition.category)) {
             log_fatal("options", "option -{} has orphaned category \"{}\"",
                 definition.name, definition.category);
@@ -3519,89 +3537,88 @@ void launcher::validate_option_categories() {
     }
 }
 
-std::unique_ptr<std::vector<Option>> launcher::parse_options(int argc, char *argv[]) {
+static std::optional<std::string_view> match_flag(const OptionDefinition &definition, std::string_view argument) {
+    argument.remove_prefix(std::min(argument.find_first_not_of('-'), argument.size()));
+
+    const auto matches = [argument](std::string_view flag) {
+        return std::ranges::equal(flag, argument, [](unsigned char a, unsigned char b) {
+            return std::tolower(a) == std::tolower(b);
+        });
+    };
+
+    if (matches(definition.name)) {
+        return definition.name;
+    }
+    for (const auto alias : definition.aliases) {
+        if (matches(alias)) {
+            return alias;
+        }
+    }
+    return std::nullopt;
+}
+
+std::unique_ptr<launcher::Options> launcher::parse_options(int argc, char *argv[]) {
 
     // one-time sanity check that every option lands in a known nav category
     static std::once_flag validate_once;
     std::call_once(validate_once, validate_option_categories);
 
-    // generate options
-    auto &definitions = get_option_definitions();
-    auto options = std::make_unique<std::vector<Option>>();
+    auto options = std::make_unique<Options>();
 
-    options->reserve(definitions.size());
-
-    for (auto &definition : definitions) {
-
-        // create aliases
-        std::vector<std::string> aliases;
-        aliases.push_back(definition.name);
-        if (!definition.aliases.empty()) {
-            strsplit(definition.aliases, aliases, '/');
-        }
-
-        // create option
-        auto &option = options->emplace_back(definition, "");
+    for (auto &option : options->all()) {
+        const auto &definition = option.get_definition();
 
         // check if enabled
         for (int i = 1; i < argc; i++) {
-
-            // ignore leading '-' characters
-            auto argument = argv[i];
-            while (argument[0] == '-') {
-                argument++;
+            const auto alias = match_flag(definition, argv[i]);
+            if (!alias) {
+                continue;
             }
 
-            // check aliases
-            for (const auto &alias : aliases) {
-                if (_stricmp(alias.c_str(), argument) == 0) {
-                    switch (definition.type) {
-                        case OptionType::Bool: {
-                            option.value_add("/ENABLED");
-                            break;
-                        }
-                        case OptionType::Integer: {
-                            if (++i >= argc) {
-                                log_fatal("options", "missing parameter for -{}", alias);
-                            } else {
-                                // validate it is an integer
-                                char *p;
-                                strtol(argv[i], &p, 10);
-                                if (*p) {
-                                    log_fatal("options", "parameter for -{} is not a number: {}", alias, argv[i]);
-                                } else {
-                                    option.value_add(argv[i]);
-                                }
-                            }
-                            break;
-                        }
-                        case OptionType::Hex: {
-                            if (++i >= argc) {
-                                log_fatal("options", "missing parameter for -{}", alias);
-                            } else {
-                                // validate it is an integer
-                                try {
-                                    auto _ = std::stoull(argv[i], nullptr, 16);
-                                } catch (const std::exception &ex) {
-                                    log_fatal("options", "parameter for -{} is not a hex number: {}", alias, argv[i]);
-                                }
-                            }
-                            break;
-                        }
-                        case OptionType::Enum:
-                        case OptionType::Text: {
-                            if (++i >= argc) {
-                                log_fatal("options", "missing parameter for -{}", alias);
-                            } else {
-                                option.value_add(argv[i]);
-                            }
-                            break;
-                        }
-                        default: {
-                            log_warning("options", "unknown option type: {} (-{})", definition.type, alias);
-                            break;
+            switch (definition.type) {
+                case OptionType::Bool: {
+                    option.value_add("/ENABLED");
+                    break;
+                }
+                case OptionType::Integer: {
+                    if (++i >= argc) {
+                        log_fatal("options", "missing parameter for -{}", *alias);
+                    } else {
+                        // validate it is an integer
+                        char *p;
+                        strtol(argv[i], &p, 10);
+                        if (*p) {
+                            log_fatal("options", "parameter for -{} is not a number: {}", *alias, argv[i]);
+                        } else {
+                            option.value_add(argv[i]);
                         }
                     }
+                    break;
+                }
+                case OptionType::Hex: {
+                    if (++i >= argc) {
+                        log_fatal("options", "missing parameter for -{}", *alias);
+                    } else {
+                        // validate it is an integer
+                        try {
+                            auto _ = std::stoull(argv[i], nullptr, 16);
+                        } catch (const std::exception &ex) {
+                            log_fatal("options", "parameter for -{} is not a hex number: {}", *alias, argv[i]);
+                        }
+                    }
+                    break;
+                }
+                case OptionType::Enum:
+                case OptionType::Text: {
+                    if (++i >= argc) {
+                        log_fatal("options", "missing parameter for -{}", *alias);
+                    } else {
+                        option.value_add(argv[i]);
+                    }
+                    break;
+                }
+                default: {
+                    log_warning("options", "unknown option type: {} (-{})", definition.type, *alias);
                     break;
                 }
             }
@@ -3614,41 +3631,21 @@ std::unique_ptr<std::vector<Option>> launcher::parse_options(int argc, char *arg
 
         // check if enabled
         bool found = false;
-        for (auto &definition : definitions) {
+        for (const auto &option : options->all()) {
+            const auto &definition = option.get_definition();
 
-            // create aliases
-            std::vector<std::string> aliases;
-            aliases.push_back(definition.name);
-            if (!definition.aliases.empty()) {
-                strsplit(definition.aliases, aliases, '/');
-            }
-
-            // ignore leading '-' characters
-            auto argument = argv[i];
-            while (argument[0] == '-') {
-                argument++;
-            }
-
-            // check aliases
-            for (const auto &alias : aliases) {
-                if (_stricmp(alias.c_str(), argument) == 0) {
-                    found = true;
-                    switch (definition.type) {
-                        case OptionType::Bool:
-                            break;
-                        case OptionType::Integer:
-                        case OptionType::Hex:
-                        case OptionType::Text:
-                        case OptionType::Enum:
-                            i++;
-                            break;
-                    }
-                    break;
+            if (match_flag(definition, argv[i])) {
+                found = true;
+                switch (definition.type) {
+                    case OptionType::Bool:
+                        break;
+                    case OptionType::Integer:
+                    case OptionType::Hex:
+                    case OptionType::Text:
+                    case OptionType::Enum:
+                        i++;
+                        break;
                 }
-            }
-
-            // early quit
-            if (found) {
                 break;
             }
         }
@@ -3661,58 +3658,57 @@ std::unique_ptr<std::vector<Option>> launcher::parse_options(int argc, char *arg
 
     // game executable
     if (!positional.empty()) {
-        options->at(launcher::Options::GameExecutable).value = positional[0];
+        options->GameExecutable.value = positional[0];
     }
 
-    // return vector
     return options;
 }
 
-std::vector<Option> launcher::merge_options(
-        const std::vector<Option> &options,
-        const std::vector<Option> &overrides)
+std::unique_ptr<launcher::Options> launcher::merge_options(
+        const Options &options,
+        const Options &overrides)
 {
-    std::vector<Option> merged;
+    auto merged = std::make_unique<Options>();
 
-    for (const auto &option : options) {
-        for (const auto &override : overrides) {
-            if (option.get_definition().name == override.get_definition().name) {
-                if (override.is_active()) {
-                    if (option.is_active()) {
-                        auto &new_option = merged.emplace_back(option.get_definition(), "");
-                        new_option.disabled = true;
+    const auto option_list = options.all();
+    const auto override_list = overrides.all();
+    const auto merged_list = merged->all();
 
-                        if (USE_CMD_OVERRIDE) {
-                            // command-line arguments take precedence (opt-in)
-                            for (auto &value : override.values()) {
-                                new_option.value_add(value);
-                            }
-                            for (auto &value : option.values()) {
-                                new_option.value_add(value);
-                            }
-                        } else {
-                            // spicecfg options take precedence (default)
-                            // this sucks, but it's the default for legacy spicetools compat
-                            for (auto &value : option.values()) {
-                                new_option.value_add(value);
-                            }
-                            for (auto &value : override.values()) {
-                                new_option.value_add(value);
-                            }
-                        }
-                        new_option.conflicting = true;
-                    } else {
-                        auto &new_option = merged.emplace_back(override.get_definition(), "");
-                        new_option.disabled = true;
+    for (size_t i = 0; i < merged_list.size(); i++) {
+        const auto &option = option_list[i];
+        const auto &override = override_list[i];
+        auto &new_option = merged_list[i];
 
-                        for (auto &value : override.values()) {
-                            new_option.value_add(value);
-                        }
-                    }
-                } else {
-                    merged.push_back(option);
+        if (!override.is_active()) {
+            new_option = option;
+            continue;
+        }
+
+        new_option.disabled = true;
+
+        if (option.is_active()) {
+            if (USE_CMD_OVERRIDE) {
+                // command-line arguments take precedence (opt-in)
+                for (auto &value : override.values()) {
+                    new_option.value_add(value);
                 }
-                break;
+                for (auto &value : option.values()) {
+                    new_option.value_add(value);
+                }
+            } else {
+                // spicecfg options take precedence (default)
+                // this sucks, but it's the default for legacy spicetools compat
+                for (auto &value : option.values()) {
+                    new_option.value_add(value);
+                }
+                for (auto &value : override.values()) {
+                    new_option.value_add(value);
+                }
+            }
+            new_option.conflicting = true;
+        } else {
+            for (auto &value : override.values()) {
+                new_option.value_add(value);
             }
         }
     }

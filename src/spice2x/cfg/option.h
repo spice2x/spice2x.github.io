@@ -1,6 +1,8 @@
 #pragma once
 
+#include <initializer_list>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 #include <cstdint>
@@ -23,38 +25,49 @@ enum class OptionPickerType {
     Monitor,
 };
 
+// note: the abuse of std::initializer_list (which is technically a reference
+// type, and the compiler extends the lifetime for us due to constexpr) means
+// you shouldn't be creating these outside the global list in options.cpp
 struct OptionDefinition {
-    std::string title;
+    std::string_view title;
     // unique identifier used for flag matching but also stored in config files
     // (should not be changed once published for compat)
-    std::string name;
+    std::string_view name;
     // what's displayed in the UI/logs as the flag name
-    std::string display_name = "";
-    // slash-delimited list of strings that also work as flag
-    std::string aliases = "";
+    std::string_view display_name = "";
+    // other strings that also work as the flag
+    std::initializer_list<std::string_view> aliases
+#ifdef __GNUC__
+        = {}
+#endif
+    ;
     // what's displayed in the UI/logs as the tooltip
-    std::string desc;
+    std::string_view desc;
     OptionType type;
     bool hidden = false;
-    std::string setting_name = "";
-    std::string game_name = "";
-    std::string category = "Development";
+    std::string_view setting_name = "";
+    std::string_view game_name = "";
+    std::string_view category = "Development";
     bool sensitive = false;
-    std::vector<std::pair<std::string, std::string>> elements = {};
+    std::initializer_list<std::pair<std::string_view, std::string_view>> elements
+#ifdef __GNUC__
+        = {}
+#endif
+    ;
     bool disabled = false;
     OptionPickerType picker = OptionPickerType::None;
 
     // for OptionPickerType::FilePath
-    std::string file_extension = "";
+    std::string_view file_extension = "";
 
-    std::string quick_setting_category = "";
+    std::string_view quick_setting_category = "";
 
     bool trim_whitespace = false;
 };
 
 class Option {
 private:
-    OptionDefinition definition;
+    const OptionDefinition* definition = nullptr;
     std::string search_string;
 
 public:
@@ -63,15 +76,16 @@ public:
     bool disabled = false;
     bool conflicting = false;
 
-    explicit Option(OptionDefinition definition, std::string value = "") :
-        definition(std::move(definition)), value(std::move(value)) {
+    explicit Option(std::string value = "") :
+        value(std::move(value)) {
     };
 
     inline const OptionDefinition &get_definition() const {
-        return this->definition;
+        return *this->definition;
     }
-    inline void set_definition(OptionDefinition definition) {
-        this->definition = std::move(definition);
+
+    inline void set_definition(const OptionDefinition &definition) {
+        this->definition = &definition;
     }
 
     inline bool is_active() const {
