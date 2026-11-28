@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include "external/imgui/imgui.h"
 
 namespace ImGui {
@@ -8,8 +9,12 @@ namespace ImGui {
     constexpr ImGuiHoveredFlags TOOLTIP_FLAGS =
         (ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled);
 
-    void HelpTooltip(const char* desc);
-    void HelpMarker(const char* desc);
+    inline void TextUnformatted(std::string_view text) {
+        TextUnformatted(text.data(), text.data() + text.size());
+    }
+
+    void HelpTooltip(std::string_view desc);
+    void HelpMarker(std::string_view desc);
     void WarnTooltip(const char* desc, const char* warn);
     void WarnMarker(const char* desc, const char* warn);
     void DummyMarker();

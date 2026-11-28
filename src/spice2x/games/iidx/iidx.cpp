@@ -268,7 +268,7 @@ namespace games::iidx {
     static void* aioIob2Bi2x_CreateWriteFirmContext_hook(unsigned int a1, int a2) {
         if (aioIob2Bi2x_CreateWriteFirmContext_orig) {
             auto options = games::get_options(eamuse_get_game());
-            if (options->at(launcher::Options::IIDXBIO2FW).value_bool()) {
+            if (options->IIDXBIO2FW.value_bool()) {
                 log_info("iidx", "CreateWriteFirmContext({}, {} -> 2)", a1, a2);
                 return aioIob2Bi2x_CreateWriteFirmContext_orig(a1, 2);
             } else {
@@ -313,9 +313,8 @@ namespace games::iidx {
     void IIDXGame::attach() {
         Game::attach();
         auto options = games::get_options(eamuse_get_game());
-
         // IO boards
-        if (!options->at(launcher::Options::IIDXBIO2FW).value_bool()) {
+        if (!options->IIDXBIO2FW.value_bool()) {
 
             // reduce boot wait time
             hooks::sleep::init(1000, 1);
@@ -396,7 +395,7 @@ namespace games::iidx {
             devicehook_add(new acioemu::ACIOHandle(L"COM1"));
 
             // firmware upgrade hook
-            if (options->at(launcher::Options::IIDXBIO2FW).value_bool()) {
+            if (options->IIDXBIO2FW.value_bool()) {
                 aioIob2Bi2x_CreateWriteFirmContext_orig = detour::iat(
                         "aioIob2Bi2x_CreateWriteFirmContext",
                         aioIob2Bi2x_CreateWriteFirmContext_hook);
@@ -456,7 +455,7 @@ namespace games::iidx {
 
         // dxvk workaround for movie decoder
         init_dxva2_workaround(
-            options->at(launcher::Options::IIDXNoDxva2).value_text());
+            options->IIDXNoDxva2.value_text());
 
         if (TDJ_MODE) {
             sysutils::hook_EnumDisplayDevicesA();
@@ -486,7 +485,7 @@ namespace games::iidx {
         }
 
         // windowed subscreen, enabled by default, unless turned off by user
-        if (GRAPHICS_WINDOWED && !options->at(launcher::Options::spice2x_IIDXNoSub).value_bool() && TDJ_MODE) {
+        if (GRAPHICS_WINDOWED && !options->spice2x_IIDXNoSub.value_bool() && TDJ_MODE) {
             GRAPHICS_IIDX_WSUB = true;
         }
 
@@ -545,10 +544,10 @@ namespace games::iidx {
 
         // socd
         socd::ALGORITHM = socd::SocdAlgorithm::Neutral;
-        if (options->at(launcher::Options::IIDXDigitalTTSocd).is_active()) {
-            if (options->at(launcher::Options::IIDXDigitalTTSocd).value_text() == "last") {
+        if (options->IIDXDigitalTTSocd.is_active()) {
+            if (options->IIDXDigitalTTSocd.value_text() == "last") {
                 socd::ALGORITHM = socd::SocdAlgorithm::PreferRecent;
-            } else if (options->at(launcher::Options::IIDXDigitalTTSocd).value_text() == "first") {
+            } else if (options->IIDXDigitalTTSocd.value_text() == "first") {
                 socd::ALGORITHM = socd::SocdAlgorithm::PreferFirst;
             }
         }

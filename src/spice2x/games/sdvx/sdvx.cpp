@@ -433,10 +433,10 @@ namespace games::sdvx {
         // SOCD
         auto options = games::get_options(eamuse_get_game());
         socd::ALGORITHM = socd::SocdAlgorithm::PreferRecent;
-        if (options->at(launcher::Options::SDVXDigitalKnobSocd).is_active()) {
-            if (options->at(launcher::Options::SDVXDigitalKnobSocd).value_text() == "neutral") {
+        if (options->SDVXDigitalKnobSocd.is_active()) {
+            if (options->SDVXDigitalKnobSocd.value_text() == "neutral") {
                 socd::ALGORITHM = socd::SocdAlgorithm::Neutral;
-            } else if (options->at(launcher::Options::SDVXDigitalKnobSocd).value_text() == "last") {
+            } else if (options->SDVXDigitalKnobSocd.value_text() == "last") {
                 socd::ALGORITHM = socd::SocdAlgorithm::PreferRecent;
             }
         }

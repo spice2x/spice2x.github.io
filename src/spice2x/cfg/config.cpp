@@ -1,6 +1,9 @@
 #include "config.h"
+#include "launcher/options.h"
 #include "util/logging.h"
 #include "cfg/button.h"
+
+#include <unordered_set>
 
 /*
  * This code absolutely sucks.
@@ -381,51 +384,6 @@ bool Config::addGame(Game &game, bool save) {
                 gameLightsNode->InsertEndChild(gameLightNode);
             }
         }
-
-        // options list
-        tinyxml2::XMLElement *gameOptionsNode = gameNodes->FirstChildElement("options");
-        if (gameOptionsNode == nullptr) {
-            gameOptionsNode = this->configFile.NewElement("options");
-            gameNodes->InsertEndChild(gameOptionsNode);
-            gameOptionsNode = gameNodes->FirstChildElement("options");
-        }
-
-        for (auto &it : game.getOptions()) {
-            bool optionExist = false;
-
-            tinyxml2::XMLElement *gameOptionNode = gameOptionsNode->FirstChildElement("option");
-            while (gameOptionNode != nullptr) {
-                const char *optionName = gameOptionNode->Attribute("name");
-
-                if (optionName == nullptr) {
-                    gameOptionsNode->DeleteChild(gameOptionNode);
-                } else if (std::string(optionName) == it.get_definition().name) {
-                    optionExist = true;
-                    break;
-                }
-
-                gameOptionNode = gameOptionNode->NextSiblingElement("option");
-            }
-
-            if (optionExist) {
-                const char *name = gameOptionNode->Attribute("name");
-
-                if (name == nullptr) {
-                    gameOptionsNode->DeleteChild(gameOptionNode);
-                    gameOptionNode = this->configFile.NewElement("options");
-                    gameOptionNode->SetAttribute("name", it.get_definition().name.c_str());
-                    gameOptionNode->SetAttribute("value", it.value.c_str());
-                    gameOptionsNode->InsertEndChild(gameOptionNode);
-                } else {
-                    it.value = gameOptionNode->Attribute("value");
-                }
-            } else {
-                gameOptionNode = this->configFile.NewElement("option");
-                gameOptionNode->SetAttribute("name", it.get_definition().name.c_str());
-                gameOptionNode->SetAttribute("value", it.value.c_str());
-                gameOptionsNode->InsertEndChild(gameOptionNode);
-            }
-        }
     } else {
 
         // game does not exist, create it
@@ -477,16 +435,6 @@ bool Config::addGame(Game &game, bool save) {
             gameLightNode->SetAttribute("index", it.getIndex());
             gameLightNode->SetAttribute("devid", it.getDeviceIdentifier().c_str());
             gameLightsNode->InsertEndChild(gameLightNode);
-        }
-
-        // create options
-        tinyxml2::XMLElement *gameOptionsNode = this->configFile.NewElement("options");
-        gameNode->InsertEndChild(gameOptionsNode);
-        for (auto &it : game.getOptions()) {
-            tinyxml2::XMLElement *gameOptionNode = this->configFile.NewElement("option");
-            gameOptionNode->SetAttribute("name", it.get_definition().name.c_str());
-            gameOptionNode->SetAttribute("value", it.value.c_str());
-            gameOptionsNode->InsertEndChild(gameOptionNode);
         }
 
         rootNode->InsertEndChild(gameNode);
@@ -896,7 +844,8 @@ bool Config::updateBinding(const Game &game, const Option &option) {
     // update options
     tinyxml2::XMLElement *gameOptionsNode = gameNodes->FirstChildElement("options");
     if (gameOptionsNode == nullptr) {
-        return false;
+        gameOptionsNode = this->configFile.NewElement("options");
+        gameNodes->InsertEndChild(gameOptionsNode);
     }
     bool optionExists = false;
 
@@ -918,7 +867,7 @@ bool Config::updateBinding(const Game &game, const Option &option) {
         gameOptionNode->SetAttribute("value", option.value.c_str());
     } else {
         gameOptionNode = this->configFile.NewElement("option");
-        gameOptionNode->SetAttribute("name", option.get_definition().name.c_str());
+        gameOptionNode->SetAttribute("name", std::string(option.get_definition().name).c_str());
         gameOptionNode->SetAttribute("value", option.value.c_str());
         gameOptionsNode->InsertEndChild(gameOptionNode);
     }
@@ -1254,8 +1203,11 @@ ConfigKeypadBindings Config::getKeypadBindings(Game *game) {
     return this->getKeypadBindings(game->getGameName());
 }
 
-std::vector<Option> Config::getOptions(const std::string &gameName) {
-    std::vector<Option> options;
+std::unique_ptr<launcher::Options> Config::getOptions(const std::string &gameName) {
+    auto options = std::make_unique<launcher::Options>();
+    // note: preserving old behaviour for the first option in a config to "win"
+    // over subsequent entries
+    std::unordered_set<const Option *> seen;
 
     tinyxml2::XMLNode *rootNode = this->configFile.LastChild();
     tinyxml2::XMLElement *gameNodes = rootNode->FirstChildElement("game");
@@ -1263,6 +1215,7 @@ std::vector<Option> Config::getOptions(const std::string &gameName) {
     // find game
     bool gameExists = false;
     while (gameNodes != nullptr) {
+        auto nextGameNodes = gameNodes->NextSiblingElement("game");
         const char *gameNodeName = gameNodes->Attribute("name");
 
         if (gameNodeName == nullptr) {
@@ -1272,7 +1225,7 @@ std::vector<Option> Config::getOptions(const std::string &gameName) {
             break;
         }
 
-        gameNodes = gameNodes->NextSiblingElement("game");
+        gameNodes = nextGameNodes;
     }
 
     // check if game exists
@@ -1287,29 +1240,24 @@ std::vector<Option> Config::getOptions(const std::string &gameName) {
         // iterate options
         auto gameOptionNode = gameOptionsNode->FirstChildElement("option");
         while (gameOptionNode != nullptr) {
+            auto nextGameOptionNode = gameOptionNode->NextSiblingElement("option");
             const char *optionNodeName = gameOptionNode->Attribute("name");
 
             if (optionNodeName == nullptr) {
-                gameOptionNode->DeleteChild(gameOptionNode);
-            } else {
+                gameOptionsNode->DeleteChild(gameOptionNode);
+            } else if (auto option = options->find(optionNodeName); option && seen.insert(option).second) {
                 const char *value = gameOptionNode->Attribute("value");
-
-                options.emplace_back(OptionDefinition {
-                    .title = optionNodeName,
-                    .name = optionNodeName,
-                    .desc = "",
-                    .type = OptionType::Text,
-                }, value);
+                option->value = value ? value : "";
             }
 
-            gameOptionNode = gameOptionNode->NextSiblingElement("option");
+            gameOptionNode = nextGameOptionNode;
         }
     }
 
     return options;
 }
 
-std::vector<Option> Config::getOptions(Game *game) {
+std::unique_ptr<launcher::Options> Config::getOptions(Game *game) {
     return this->getOptions(game->getGameName());
 }
 
