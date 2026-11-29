@@ -745,21 +745,6 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .category = "Game Options",
         .quick_setting_category = "Game",
     };
-    c[launcher::Options::IIDXNoDxva2] = {
-        .title = "IIDX Disable DXVA2 Decoder",
-        .name = "iidxnodxva2",
-        .desc =
-            "Forcibly disables the DXVA2 decoder, causing the game to use the software decoder instead "
-            "on some versions of IIDX",
-        .type = OptionType::Enum,
-        .game_name = "Beatmania IIDX",
-        .category = "Advanced Game Options",
-        .elements = {
-            {"auto", ""},
-            {"on", ""},
-            {"off", ""},
-        },
-    };
     c[launcher::Options::spice2x_IIDXDigitalTTSensitivity] = {
         .title = "IIDX Digital TT Sensitivity",
         .name = "sp2x-iidxdigitalttsens",
@@ -860,6 +845,21 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
         .category = "Game Overlay",
+    };
+    c[launcher::Options::IIDXNoDxva2] = {
+        .title = "IIDX Disable DXVA2 Decoder",
+        .name = "iidxnodxva2",
+        .desc =
+            "Forcibly disables the DXVA2 decoder, causing the game to use the software decoder instead "
+            "on some versions of IIDX",
+        .type = OptionType::Enum,
+        .game_name = "Beatmania IIDX",
+        .category = "Advanced Game Options",
+        .elements = {
+            {"auto", ""},
+            {"on", ""},
+            {"off", ""},
+        },
     };
     c[launcher::Options::LoadSoundVoltexModule] = {
         .title = "Force Load Sound Voltex Module",
