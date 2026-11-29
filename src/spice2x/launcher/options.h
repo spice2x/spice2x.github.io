@@ -388,9 +388,8 @@ namespace launcher {
 
     extern bool USE_CMD_OVERRIDE;
 
-    std::span<const std::string_view> get_categories(Options::OptionsCategory category);
-    std::span<const std::string_view> get_quick_setting_categories();
-    void validate_option_categories();
+    std::span<const OptionCategory> get_categories(Options::OptionsCategory group);
+    std::span<const QuickSettingCategory> get_quick_setting_categories();
     std::unique_ptr<Options> parse_options(int argc, char *argv[]);
     std::unique_ptr<Options> merge_options(const Options &options, const Options &overrides);
 

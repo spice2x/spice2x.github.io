@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <optional>
+#include <variant>
 
 #include "cfg/game.h"
 #include "overlay/window.h"
@@ -220,8 +221,9 @@ namespace overlay::windows {
         std::string build_option_value_picker_title(const OptionDefinition& option);
         void build_option_value_picker(Option& option);
         void build_options(
-            launcher::Options *options, std::string_view category, const std::string *filter=nullptr,
-            bool quick_only=false, bool active_only=false);
+            launcher::Options *options,
+            std::variant<std::monostate, OptionCategory, QuickSettingCategory> section,
+            const std::string *filter=nullptr, bool active_only=false);
         void build_options_tab(float page_offset);
         void build_controller_tab(float page_offset, ControllerPage *page_selected_new);
         bool build_nav_header(const char *label, bool active);

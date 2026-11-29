@@ -303,8 +303,8 @@ namespace overlay::windows {
         // in the nav exactly when "Show Hidden" is enabled. quick_categories tracks the
         // distinct quick_setting_category names (quick settings group under their own
         // categories, separate from the regular option categories).
-        std::set<std::string_view> visible_categories;
-        std::set<std::string_view> quick_categories;
+        std::set<OptionCategory> visible_categories;
+        std::set<QuickSettingCategory> quick_categories;
         if (options) {
             for (auto &option : options->all()) {
                 auto &definition = option.get_definition();
@@ -315,8 +315,8 @@ namespace overlay::windows {
                     continue;
                 }
                 visible_categories.insert(definition.category);
-                if (!definition.quick_setting_category.empty()) {
-                    quick_categories.insert(definition.quick_setting_category);
+                if (definition.quick_setting_category) {
+                    quick_categories.insert(*definition.quick_setting_category);
                 }
             }
         }
@@ -375,7 +375,7 @@ namespace overlay::windows {
             ImGui::PushID(OPTIONS_TAB_QUICK);
             for (const auto &category : launcher::get_quick_setting_categories()) {
                 if (quick_categories.contains(category)) {
-                    nav_category(OPTIONS_TAB_QUICK, category);
+                    nav_category(OPTIONS_TAB_QUICK, to_string(category));
                 }
             }
             ImGui::PopID();
@@ -391,8 +391,8 @@ namespace overlay::windows {
 
             ImGui::PushID(group.first);
             for (const auto &category : launcher::get_categories(group.second)) {
-                if (!category.empty() && visible_categories.contains(category)) {
-                    nav_category(group.first, category);
+                if (visible_categories.contains(category)) {
+                    nav_category(group.first, to_string(category));
                 }
             }
             ImGui::PopID();
@@ -468,22 +468,19 @@ namespace overlay::windows {
 
             // draw matching options
             if (!this->search_filter.empty() || this->search_active_only) {
-                for (auto category : launcher::get_categories(launcher::Options::OptionsCategory::Everything)) {
-                    this->build_options(
-                        options,
-                        category,
-                        const_cast<std::string *>(&this->search_filter_in_lower_case),
-                        false,
-                        this->search_active_only);
-                }
+                this->build_options(
+                    options,
+                    std::monostate{},
+                    &this->search_filter_in_lower_case,
+                    this->search_active_only);
             }
         } else if (this->options_group_selected == OPTIONS_TAB_QUICK) {
             for (const auto &category : launcher::get_quick_setting_categories()) {
                 if (!quick_categories.contains(category)) {
                     continue;
                 }
-                scroll_anchor(category);
-                this->build_options(options, category, nullptr, true);
+                scroll_anchor(to_string(category));
+                this->build_options(options, category);
             }
 
         } else {
@@ -492,10 +489,7 @@ namespace overlay::windows {
                     continue;
                 }
                 for (const auto &category : launcher::get_categories(group.second)) {
-                    if (category.empty()) {
-                        continue;
-                    }
-                    scroll_anchor(category);
+                    scroll_anchor(to_string(category));
                     this->build_options(options, category);
                 }
             }
@@ -5050,8 +5044,9 @@ namespace overlay::windows {
     }
 
     void Config::build_options(
-        launcher::Options *options, std::string_view category, const std::string *filter,
-        bool quick_only, bool active_only) {
+        launcher::Options *options,
+        std::variant<std::monostate, OptionCategory, QuickSettingCategory> section,
+        const std::string *filter, bool active_only) {
 
         // collect the options that match the current filters. doing this once lets us
         // skip rendering an empty header + table for categories with no matches, and
@@ -5059,15 +5054,12 @@ namespace overlay::windows {
         std::vector<Option *> matching;
         for (auto &option : options->all()) {
             auto &definition = option.get_definition();
-            if (quick_only) {
-                // quick settings group under quick_setting_category, not the regular category
-                if (definition.quick_setting_category.empty()) {
-                    continue;
-                }
-                if (!category.empty() && definition.quick_setting_category != category) {
-                    continue;
-                }
-            } else if (!category.empty() && definition.category != category) {
+            if (auto category = std::get_if<OptionCategory>(&section);
+                    category && definition.category != *category) {
+                continue;
+            }
+            if (auto category = std::get_if<QuickSettingCategory>(&section);
+                    category && definition.quick_setting_category != *category) {
                 continue;
             }
             if (!this->options_show_hidden && option.value.empty() && definition.hidden) {
@@ -5094,16 +5086,14 @@ namespace overlay::windows {
             return;
         }
 
-        // category name
-        std::string cat = "Options";
-        if (!category.empty()) {
-            cat = category;
-        } else if (quick_only) {
-            cat = "Quick Settings";
-        } else if (filter != nullptr) {
-            cat = "Search results";
-        }
-        ImGui::TextColored(ImVec4(1.f, 0.7f, 0, 1), "%s", cat.c_str());
+        const std::string_view title = std::visit([](auto category) -> std::string_view {
+            if constexpr (std::is_same_v<decltype(category), std::monostate>) {
+                return "Search results";
+            } else {
+                return to_string(category);
+            }
+        }, section);
+        ImGui::TextColored(ImVec4(1.f, 0.7f, 0, 1), "%.*s", static_cast<int>(title.size()), title.data());
         ImGui::Separator();
 
         // render table
