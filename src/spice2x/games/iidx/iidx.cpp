@@ -454,12 +454,12 @@ namespace games::iidx {
 
 #if SPICE64
 
+        // dxvk workaround for movie decoder
+        init_dxva2_workaround(
+            options->at(launcher::Options::IIDXNoDxva2).value_text());
+
         if (TDJ_MODE) {
             sysutils::hook_EnumDisplayDevicesA();
-
-            // dxvk workaround for movie decoder
-            init_dxva2_workaround(
-                options->at(launcher::Options::IIDXNoDxva2).value_text());
         }
 
 #endif
