@@ -286,8 +286,37 @@ static bool is_dx9_on_12_enabled() {
     return result;
 }
 
+static bool detect_dxvk(HMODULE d3d9) {
+    // **mostly** reliable detection for dxvk; these are used internally for debugging
+    constexpr WORD register_annotation = 28257;
+    constexpr WORD unregister_annotation = 28258;
+    if (!d3d9 ||
+        !GetProcAddress(d3d9, MAKEINTRESOURCEA(register_annotation)) ||
+        !GetProcAddress(d3d9, MAKEINTRESOURCEA(unregister_annotation))) {
+        return false;
+    }
+
+    // log once
+    static std::atomic_bool logged = false;
+    if (!logged.exchange(true, std::memory_order_relaxed)) {
+        log_info("graphics::d3d9", "DXVK detected");
+        deferredlogs::defer_error_messages({
+            "dxvk detected",
+            "    Vulkan-based renderer may cause graphical issues or crashes",
+            "    it should only be used if necessary on your PC",
+        });
+    }
+
+    return true;
+}
+
+bool graphics_d3d9_is_dxvk() {
+    return detect_dxvk(libutils::try_module("d3d9.dll"));
+}
+
 static IDirect3D9 *WINAPI Direct3DCreate9_hook(UINT SDKVersion) {
     log_misc("graphics::d3d9", "Direct3DCreate9 hook hit");
+    graphics_d3d9_is_dxvk();
 
     // remove hook
     if (D3D9_DIRECT3D_CREATE9_ADR) {
@@ -330,6 +359,7 @@ static IDirect3D9 *WINAPI Direct3DCreate9_hook(UINT SDKVersion) {
 
 static HRESULT WINAPI Direct3DCreate9Ex_hook(UINT SDKVersion, IDirect3D9Ex **d3d9ex) {
     log_misc("graphics::d3d9", "Direct3DCreate9Ex hook hit");
+    graphics_d3d9_is_dxvk();
 
     // call original
     HRESULT result;
@@ -366,6 +396,7 @@ void graphics_d3d9_init() {
     if (!d3d9) {
         log_info("graphics::d3d9", "skipping inline hooks");
     } else {
+        detect_dxvk(d3d9);
 
         // 9 on 12
         Direct3DCreate9On12_orig = (Direct3DCreate9On12_t) libutils::try_proc(d3d9, "Direct3DCreate9On12");

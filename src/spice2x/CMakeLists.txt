@@ -453,6 +453,7 @@ set(SOURCE_FILES ${SOURCE_FILES}
         games/hpm/hpm.cpp
         games/hpm/io.cpp
         games/iidx/iidx.cpp
+        games/iidx/dxva2.cpp
         games/iidx/io.cpp
         games/iidx/poke.cpp
         games/iidx/bi2a.cpp

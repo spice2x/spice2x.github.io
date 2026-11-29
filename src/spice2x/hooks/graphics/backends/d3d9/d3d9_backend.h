@@ -12,6 +12,7 @@ static const GUID IID_WrappedIDirect3D9 = {
 };
 
 void graphics_d3d9_init();
+bool graphics_d3d9_is_dxvk();
 void graphics_d3d9_on_present(
     HWND hFocusWindow,
     IDirect3DDevice9 *device,

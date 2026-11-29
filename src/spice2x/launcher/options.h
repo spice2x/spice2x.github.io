@@ -83,6 +83,7 @@ namespace launcher {
             spice2x_IIDXLEDColor,
             spice2x_IIDXLEDPos,
             IIDXLEDBorderless,
+            IIDXNoDxva2,
             LoadSoundVoltexModule,
             SDVXForce720p,
             SDVXPrinterEmulation,

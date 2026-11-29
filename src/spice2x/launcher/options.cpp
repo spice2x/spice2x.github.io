@@ -846,6 +846,21 @@ static const std::vector<OptionDefinition> OPTION_DEFINITIONS = std::invoke([]()
         .game_name = "Beatmania IIDX",
         .category = "Game Overlay",
     };
+    c[launcher::Options::IIDXNoDxva2] = {
+        .title = "IIDX Disable DXVA2 Decoder",
+        .name = "iidxnodxva2",
+        .desc =
+            "Forcibly disables the DXVA2 decoder, causing the game to use the software decoder instead "
+            "on some versions of IIDX",
+        .type = OptionType::Enum,
+        .game_name = "Beatmania IIDX",
+        .category = "Advanced Game Options",
+        .elements = {
+            {"auto", ""},
+            {"on", ""},
+            {"off", ""},
+        },
+    };
     c[launcher::Options::LoadSoundVoltexModule] = {
         .title = "Force Load Sound Voltex Module",
         .name = "sdvx",
