@@ -7,84 +7,13 @@
 #include <algorithm>
 #include <array>
 #include <fstream>
-#include <mutex>
 #include <optional>
-#include <set>
 
 #ifdef NO_SCARD
 #define WITH_SCARD 0
 #else
 #define WITH_SCARD 1
 #endif
-
-static constexpr auto CATEGORY_ORDER_API = std::to_array<std::string_view>({
-    "Companion & API",
-    "Serial API",
-    "API Dev",
-    "BT5 API",
-});
-
-static constexpr auto CATEGORY_ORDER_GAME_OPTIONS = std::to_array<std::string_view>({
-    "DLL Hooks",
-    "Game Options",
-    "Advanced Game Options",
-    "Cab Peripherals",
-});
-
-static constexpr auto CATEGORY_ORDER_DISPLAY = std::to_array<std::string_view>({
-    "Monitor",
-    "Graphics",
-    "Full Screen Settings",
-    "Windowed Settings",
-    "Game Windowed Settings",
-});
-
-static constexpr auto CATEGORY_ORDER_AUDIO = std::to_array<std::string_view>({
-    "Audio",
-    "Audio Conversion",
-    "Audio Hacks",
-});
-
-static constexpr auto CATEGORY_ORDER_NETWORK = std::to_array<std::string_view>({
-    "Network",
-    "Auto PIN",
-    "Advanced Network",
-    "Network Dev",
-});
-
-static constexpr auto CATEGORY_ORDER_OVERLAY = std::to_array<std::string_view>({
-    "General Overlay",
-    "Game Overlay",
-    "OBS Control",
-});
-
-static constexpr auto CATEGORY_ORDER_ADVANCED = std::to_array<std::string_view>({
-    "Performance",
-    "Miscellaneous",
-    "Mouse",
-    "Touch Parameters",
-    "I/O Options",
-    "NFC Card Readers",
-});
-static constexpr auto CATEGORY_ORDER_DEV = std::to_array<std::string_view>({
-    "Path Overrides",
-    "I/O Modules",
-    "Development",
-    "Debug Log",
-});
-static constexpr auto CATEGORY_ORDER_NONE = std::to_array<std::string_view>({
-    ""
-});
-
-// display order for the quick_setting_category names used by the Options tab's
-// "Quick Settings" view (these are independent of the regular option categories)
-static constexpr auto CATEGORY_ORDER_QUICK = std::to_array<std::string_view>({
-    "Game",
-    "Common",
-    "Network",
-    "Display",
-    "Audio",
-});
 
 static auto format_as(OptionType f) {
     return fmt::underlying(f);
@@ -104,7 +33,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "WARNING: this option also disables all game-specific hooks and turns off most I/O modules!",
         .type = OptionType::Text,
         .setting_name = "*.dll",
-        .category = "Path Overrides",
+        .category = OptionCategory::PathOverrides,
         // intentionally not setting a file picker here to discourage people setting this without a good reason
     },
     .OpenConfigurator{
@@ -129,8 +58,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "ea",
         .desc = "Enables the integrated local EA server, just enough to boot the game; no card in, no data saving.",
         .type = OptionType::Bool,
-        .category = "Network",
-        .quick_setting_category = "Network",
+        .category = OptionCategory::Network,
+        .quick_setting_category = QuickSettingCategory::Network,
     },
     .ServiceURL{
         .title = "EA Service URL",
@@ -138,8 +67,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Sets a custom service URL override.",
         .type = OptionType::Text,
         .setting_name = "example.com:8083",
-        .category = "Network",
-        .quick_setting_category = "Network",
+        .category = OptionCategory::Network,
+        .quick_setting_category = QuickSettingCategory::Network,
         .trim_whitespace = true,
     },
     .PCBID{
@@ -148,9 +77,9 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Sets a custom PCBID override.",
         .type = OptionType::Text,
         .setting_name = "01201000000000010101",
-        .category = "Network",
+        .category = OptionCategory::Network,
         .sensitive = true,
-        .quick_setting_category = "Network",
+        .quick_setting_category = QuickSettingCategory::Network,
         .trim_whitespace = true,
     },
     .Player1Card{
@@ -159,10 +88,10 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Set a card number for reader 1. Overrides the selected card file.",
         .type = OptionType::Text,
         .setting_name = "E0040100FFFFFFFF",
-        .category = "Network",
+        .category = OptionCategory::Network,
         .sensitive = true,
         .picker = OptionPickerType::EACard,
-        .quick_setting_category = "Network",
+        .quick_setting_category = QuickSettingCategory::Network,
         .trim_whitespace = true,
     },
     .Player2Card{
@@ -171,10 +100,10 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Set a card number for reader 2. Overrides the selected card file.",
         .type = OptionType::Text,
         .setting_name = "E0040100FFFFFFFF",
-        .category = "Network",
+        .category = OptionCategory::Network,
         .sensitive = true,
         .picker = OptionPickerType::EACard,
-        .quick_setting_category = "Network",
+        .quick_setting_category = QuickSettingCategory::Network,
         .trim_whitespace = true,
     },
     .Player1PinMacro{
@@ -183,7 +112,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Set a PIN for Player 1 that will cause the PIN to be automatically typed when Player 1 PIN Macro overlay key is pressed.",
         .type = OptionType::Text,
         .setting_name = "1234",
-        .category = "Auto PIN",
+        .category = OptionCategory::AutoPIN,
         .sensitive = true,
     },
     .Player2PinMacro{
@@ -192,7 +121,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Set a PIN for Player 2 that will cause the PIN to be automatically typed when Player 2 PIN Macro overlay key is pressed.",
         .type = OptionType::Text,
         .setting_name = "5678",
-        .category = "Auto PIN",
+        .category = OptionCategory::AutoPIN,
         .sensitive = true,
     },
     .AutoPinMacroTrigger0{
@@ -203,7 +132,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "screen is ready. When the substring appears in any log line, the PIN macro is "
             "typed for Player 1 only. Leave blank to disable auto-trigger for P1.",
         .type = OptionType::Text,
-        .category = "Auto PIN",
+        .category = OptionCategory::AutoPIN,
     },
     .AutoPinMacroTrigger1{
         .title = "Player 2 PIN Macro Auto Trigger on Log",
@@ -213,15 +142,15 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "screen is ready. When the substring appears in any log line, the PIN macro is "
             "typed for Player 2 only. Leave blank to disable auto-trigger for P2.",
         .type = OptionType::Text,
-        .category = "Auto PIN",
+        .category = OptionCategory::AutoPIN,
     },
     .WindowedMode{
         .title = "Windowed Mode",
         .name = "w",
         .desc = "Enables windowed mode.",
         .type = OptionType::Bool,
-        .category = "Windowed Settings",
-        .quick_setting_category = "Display",
+        .category = OptionCategory::WindowedSettings,
+        .quick_setting_category = QuickSettingCategory::Display,
     },
     .InjectHook{
         .title = "Inject DLL Hooks",
@@ -231,8 +160,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
                 "specified file before running the main game code.",
         .type = OptionType::Text,
         .setting_name = "a.dll b.dll c.dll",
-        .category = "DLL Hooks",
-        .quick_setting_category = "Common",
+        .category = OptionCategory::DLLHooks,
+        .quick_setting_category = QuickSettingCategory::Common,
     },
     .EarlyInjectHook{
         .title = "Inject Early DLL Hooks",
@@ -241,7 +170,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
                 "the game module has been loaded into the process.",
         .type = OptionType::Text,
         .setting_name = "a.dll b.dll c.dll",
-        .category = "DLL Hooks",
+        .category = OptionCategory::DLLHooks,
     },
     .ExecuteScript{
         .title = "(REMOVED) Execute Lua Script",
@@ -249,7 +178,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "This feature has been removed.",
         .type = OptionType::Text,
         .hidden = true,
-        .category = "Miscellaneous",
+        .category = OptionCategory::Miscellaneous,
         .disabled = true,
     },
     .CaptureCursor{
@@ -257,15 +186,15 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "c",
         .desc = "Confines the cursor to be within the game window.",
         .type = OptionType::Bool,
-        .category = "Mouse",
+        .category = OptionCategory::Mouse,
     },
     .ShowCursor{
         .title = "Show Cursor & Touch Emulation Enable",
         .name = "s",
         .desc = "Shows the cursor in the game window; also turns on touch emulation. Do not enable this if you have a real touch screen.",
         .type = OptionType::Bool,
-        .category = "Mouse",
-        .quick_setting_category = "Common",
+        .category = OptionCategory::Mouse,
+        .quick_setting_category = QuickSettingCategory::Common,
     },
     .PrimaryMonitor{
         .title = "Change Main Monitor",
@@ -274,7 +203,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "This may fail to work properly on hybrid laptops with iGPU + dGPU.",
         .type = OptionType::Text,
         .setting_name = "\\\\.\\DISPLAY2",
-        .category = "Monitor",
+        .category = OptionCategory::Monitor,
         .picker = OptionPickerType::Monitor,
     },
     .DXDisplayAdapter{
@@ -288,7 +217,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Not all games will respect this. Not recommended for multi-monitor games like Lightning Model / Valkyrie Model modes. "
             "Disable Full Screen Optimizations for best results.",
         .type = OptionType::Integer,
-        .category = "Full Screen Settings",
+        .category = OptionCategory::FullScreenSettings,
     },
     .GraphicsForceSingleAdapter{
         .title = "Only Use Main Monitor For Full Screen",
@@ -296,16 +225,16 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Force the graphics device to be opened utilizing only one adapter in multi-monitor systems.\n\n"
             "May cause unstable framerate and desyncs, especially if monitors have different refresh rates!",
         .type = OptionType::Bool,
-        .category = "Full Screen Settings",
-        .quick_setting_category = "Display",
+        .category = OptionCategory::FullScreenSettings,
+        .quick_setting_category = QuickSettingCategory::Display,
     },
     .GraphicsForceRefresh{
         .title = "Monitor Refresh Rate",
         .name = "graphics-force-refresh",
         .desc = "Change the refresh rate for the primary monitor before launching the game. It will be restored on exit.",
         .type = OptionType::Integer,
-        .category = "Monitor",
-        .quick_setting_category = "Display",
+        .category = OptionCategory::Monitor,
+        .quick_setting_category = QuickSettingCategory::Display,
     },
     .FullscreenResolution{
         .title = "Force Full Screen Resolution",
@@ -317,7 +246,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "This should only be used as last resort if your GPU/monitor can't display the resolution required by the game.",
         .type = OptionType::Text,
         .setting_name = "1280,720",
-        .category = "Full Screen Settings"
+        .category = OptionCategory::FullScreenSettings
     },
     .FullscreenOrientationFlip{
         .title = "Full Screen Orientation Swap (EXPERIMENTAL)",
@@ -329,7 +258,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "For SDVX, use the dedicated -sdvxlandscape option.",
         .type = OptionType::Bool,
         .hidden = true,
-        .category = "Full Screen Settings"
+        .category = OptionCategory::FullScreenSettings
     },
     .FullscreenSubResolution{
         .title = "Force FS Subscreen Resolution (EXPERIMENTAL)",
@@ -340,7 +269,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "WARNING: experimental as we have not done extensive testing to see if this causes desyncs.",
         .type = OptionType::Text,
         .setting_name = "1280,720",
-        .category = "Full Screen Settings"
+        .category = OptionCategory::FullScreenSettings
     },
     .FullscreenSubRefreshRate{
         .title = "Force FS Subscreen Refresh Rate (EXPERIMENTAL)",
@@ -350,7 +279,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "useful if you have a sub monitor that is not quite exactly 60Hz.\n\n"
             "WARNING: experimental as we have not done extensive testing to see if this causes desyncs.",
         .type = OptionType::Integer,
-        .category = "Full Screen Settings"
+        .category = OptionCategory::FullScreenSettings
     },
     .Graphics9On12{
         .title = "DirectX 9 on 12 (DEPRECATED - use -dx9on12 instead)",
@@ -358,7 +287,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Use D3D9On12 wrapper library, requires Windows 10. Deprecated - use -dx9on12 instead.",
         .type = OptionType::Bool,
         .hidden = true,
-        .category = "Graphics",
+        .category = OptionCategory::Graphics,
     },
     .spice2x_Dx9On12{
         .title = "DirectX 9 on 12",
@@ -368,7 +297,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Use D3D9On12 wrapper library, requires Windows 10. Has no effect on games that don't use DX9. Can cause some games to crash.\n\n"
             "Default: auto (use DX9 for most games, but turn on 9on12 for games that require it on non-NVIDIA GPUs).",
         .type = OptionType::Enum,
-        .category = "Graphics",
+        .category = OptionCategory::Graphics,
         .elements = {
             {"auto", "Automatic"},
             {"0", "Use DX9"},
@@ -380,28 +309,28 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "nolegacy",
         .desc = "Disables legacy key activation in-game.",
         .type = OptionType::Bool,
-        .category = "I/O Options",
+        .category = OptionCategory::IOOptions,
     },
     .RichPresence{
         .title = "Discord Rich Presence",
         .name = "richpresence",
         .desc = "Enables Discord Rich Presence support.",
         .type = OptionType::Bool,
-        .category = "Miscellaneous",
+        .category = OptionCategory::Miscellaneous,
     },
     .DiscordAppID{
         .title = "Discord RPC AppID Override",
         .name = "discordappid",
         .desc = "Set the discord RPC AppID override.",
         .type = OptionType::Text,
-        .category = "Miscellaneous",
+        .category = OptionCategory::Miscellaneous,
     },
     .SmartEAmusement{
         .title = "Smart Local EA",
         .name = "smartea",
         .desc = "Automatically enables -ea when server is offline.",
         .type = OptionType::Bool,
-        .category = "Advanced Network",
+        .category = OptionCategory::AdvancedNetwork,
     },
     .EAmusementMaintenance{
         .title = "EA Maintenance (DEPRECATED - use -forceeamaint instead)",
@@ -409,7 +338,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Enables EA Maintenance, 1 for on, 0 for off.",
         .type = OptionType::Enum,
         .hidden = true,
-        .category = "Advanced Network",
+        .category = OptionCategory::AdvancedNetwork,
         .elements = {{"0", "Off"}, {"1", "On"}},
     },
     .spice2x_EAmusementMaintenance{
@@ -419,7 +348,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .aliases = {"forceeamaint"},
         .desc = "Causes local EA to start in maintenance mode. Must be used with -ea or -smartea.",
         .type = OptionType::Bool,
-        .category = "Advanced Network",
+        .category = OptionCategory::AdvancedNetwork,
     },
     .AdapterNetwork{
         .title = "Preferred Network Adapter's IP",
@@ -429,7 +358,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Instead of using the default network adapter, force the usage of another network adapter "
             "with the specified IP address. You must also set -netadaptersubnet.",
         .type = OptionType::Text,
-        .category = "Advanced Network",
+        .category = OptionCategory::AdvancedNetwork,
         .sensitive = true,
     },
     .AdapterSubnet{
@@ -440,21 +369,21 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Instead of using the default network adapter, force the usage of another network adapter "
             "with the specified subnet. You must also set -netadapterip.",
         .type = OptionType::Text,
-        .category = "Advanced Network",
+        .category = OptionCategory::AdvancedNetwork,
     },
     .DisableNetworkFixes{
         .title = "Disable Network Fixes",
         .name = "netfixdisable",
         .desc = "Force disables network fixes.",
         .type = OptionType::Bool,
-        .category = "Network Dev",
+        .category = OptionCategory::NetworkDev,
     },
     .HTTP11{
         .title = "HTTP/1.1",
         .name = "http11",
         .desc = "Sets EA3 http11 value.",
         .type = OptionType::Enum,
-        .category = "Network Dev",
+        .category = OptionCategory::NetworkDev,
         .elements = {{"0", "Off"}, {"1", "On"}},
     },
     .DisableSSL{
@@ -462,14 +391,14 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "ssldisable",
         .desc = "Prevents the SSL protocol from being registered.",
         .type = OptionType::Bool,
-        .category = "Network Dev",
+        .category = OptionCategory::NetworkDev,
     },
     .URLSlash{
         .title = "URL Slash",
         .name = "urlslash",
         .desc = "Sets EA3 urlslash value.",
         .type = OptionType::Enum,
-        .category = "Advanced Network",
+        .category = OptionCategory::AdvancedNetwork,
         .elements = {{"0", "Off"}, {"1", "On"}},
     },
     .SOFTID{
@@ -477,7 +406,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "r",
         .desc = "Set custom SOFTID override.",
         .type = OptionType::Text,
-        .category = "Development",
+        .category = OptionCategory::Development,
         .sensitive = true,
     },
     .VREnable{
@@ -487,7 +416,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "DANCERUSH",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
         .disabled = true,
     },
     .DisableOverlay{
@@ -495,14 +424,14 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "overlaydisable",
         .desc = "Disables the in-game overlay.",
         .type = OptionType::Bool,
-        .category = "General Overlay",
+        .category = OptionCategory::GeneralOverlay,
     },
     .OverlayKeyboardNavigation{
         .title = "Overlay Keyboard Navigation",
         .name = "keyboardnav",
         .desc = "Enables keyboard navigation in the in-game overlay.",
         .type = OptionType::Bool,
-        .category = "General Overlay",
+        .category = OptionCategory::GeneralOverlay,
     },
     .OverlayScaling{
         .title = "Spice Overlay UI Scale %",
@@ -512,14 +441,14 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Enter value in percentage, between 10-400, inclusive.",
         .type = OptionType::Integer,
         .setting_name = "200",
-        .category = "General Overlay",
+        .category = OptionCategory::GeneralOverlay,
     },
     .NotificationPosition{
         .title = "Notifications",
         .name = "toast",
         .desc = "Select where notifications will appear on the screen.",
         .type = OptionType::Enum,
-        .category = "General Overlay",
+        .category = OptionCategory::GeneralOverlay,
         .elements = {
             {"off", ""},
             {"topleft", ""},
@@ -535,7 +464,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .aliases = {"autofps"},
         .desc = "Automatically show FPS / clock / timer overlay window when the game starts.",
         .type = OptionType::Bool,
-        .category = "General Overlay",
+        .category = OptionCategory::GeneralOverlay,
     },
     .spice2x_FpsOpposite{
         .title = "Show FPS/Clock top-left (DEPRECATED - use -fpslocation instead)",
@@ -544,14 +473,14 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Deprecated - use -fpslocation instead.",
         .type = OptionType::Bool,
         .hidden = true,
-        .category = "General Overlay",
+        .category = OptionCategory::GeneralOverlay,
     },
     .FpsLocation{
         .title = "FPS/Clock Location",
         .name = "fpslocation",
         .desc = "Select which corner of the screen the FPS / clock / timer overlay appears in.",
         .type = OptionType::Enum,
-        .category = "General Overlay",
+        .category = OptionCategory::GeneralOverlay,
         .elements = {
             {"topright", ""},
             {"topleft", ""},
@@ -566,7 +495,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .aliases = {"autosubscreen"},
         .desc = "Automatically show the subscreen overlay when the game starts, if the game has one.",
         .type = OptionType::Bool,
-        .category = "General Overlay",
+        .category = OptionCategory::GeneralOverlay,
     },
     .spice2x_IOPanelAutoShow{
         .title = "Auto Show IO Panel",
@@ -575,7 +504,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .aliases = {"autoiopanel"},
         .desc = "Automatically show I/O panel window when the game starts.",
         .type = OptionType::Bool,
-        .category = "General Overlay",
+        .category = OptionCategory::GeneralOverlay,
     },
     .spice2x_KeypadAutoShow{
         .title = "Auto Show Keypad",
@@ -584,7 +513,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .aliases = {"autokeypad"},
         .desc = "Automatically show virtual keypad window when the game starts.",
         .type = OptionType::Enum,
-        .category = "General Overlay",
+        .category = OptionCategory::GeneralOverlay,
         .elements = {
             {"0", "Off"},
             {"1", "P1"},
@@ -598,7 +527,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Beatmania IIDX module.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .IIDXCameraOrderFlip{
         .title = "IIDX Camera Order Flip",
@@ -606,7 +535,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Flip the camera order.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .IIDXDisableCameras{
         .title = "IIDX Disable Cameras (DEPRECATED - no longer needed)",
@@ -615,7 +544,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "Beatmania IIDX",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .IIDXCabCamAccess{
         .title = "IIDX Official AC Camera Access",
@@ -627,7 +556,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "off: prevent game from accessing USB cameras.",
         .type = OptionType::Enum,
         .game_name = "Beatmania IIDX",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
         .elements = {
             {"auto", ""},
             {"on", ""},
@@ -643,7 +572,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Experimental camera support for IIDX 27+ via texture hooking. Requires camera(s) that support YUY2 or NV12 encoding.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .IIDXCamHookRatio{
         .title = "IIDX Cam Hook Aspect Ratio",
@@ -654,7 +583,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Enum,
         .hidden = true,
         .game_name = "Beatmania IIDX",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
         .elements = {
             {"43", "4:3"},
             {"169", "16:9"},
@@ -671,7 +600,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "0x5817a0,0x6fffbd8,0xbbae40,0xe0,0x30",
         .game_name = "Beatmania IIDX",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .IIDXCamHookTopId{
         .title = "IIDX Cam Hook Top ID",
@@ -685,7 +614,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "vid_1234&pid_5678",
         .game_name = "Beatmania IIDX",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .IIDXCamHookFrontId{
         .title = "IIDX Cam Hook Front ID",
@@ -699,7 +628,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "vid_90ab&pid_cdef",
         .game_name = "Beatmania IIDX",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .IIDXSoundOutputDevice{
         .title = "IIDX Sound Output Device",
@@ -709,13 +638,13 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Auto will use WASAPI, unless -iidxasio is set or if XONAR SOUND CARD is present, then ASIO is used.",
         .type = OptionType::Enum,
         .game_name = "Beatmania IIDX",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
         .elements = {
             {"auto", "Automatic"},
             {"wasapi", "Windows Audio"},
             {"asio", "ASIO"},
         },
-        .quick_setting_category = "Game",
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .IIDXAsioDriver{
         .title = "IIDX ASIO Driver",
@@ -725,9 +654,9 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "IIDX is very picky about ASIO devices it can support, YMMV.",
         .type = OptionType::Text,
         .game_name = "Beatmania IIDX",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
         .picker = OptionPickerType::AsioDriver,
-        .quick_setting_category = "Game",
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .IIDXBIO2FW{
         .title = "IIDX BIO2 Firmware Update",
@@ -736,7 +665,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "Beatmania IIDX",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .IIDXTDJMode{
         .title = "IIDX TDJ Mode (Lightning Model)",
@@ -744,8 +673,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Enables TDJ mode (Lightning Model cabinet).",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
-        .category = "Game Options",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::GameOptions,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .spice2x_IIDXDigitalTTSensitivity{
         .title = "IIDX Digital TT Sensitivity",
@@ -756,7 +685,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Integer,
         .setting_name = "(0-255)",
         .game_name = "Beatmania IIDX",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .IIDXDigitalTTSocd{
         .title = "IIDX Digital TT SOCD Cleaner",
@@ -767,7 +696,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "neutral (default): TT does not move when both directions are pressed, recommended to avoid excessive POORs.",
         .type = OptionType::Enum,
         .game_name = "Beatmania IIDX",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
         .elements = {
             {"last", ""},
             {"first", ""},
@@ -782,7 +711,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Force Definition Type HD (720p) mode instead of FHD (1080p) for IIDX30+. Only for LDJ! TDJ is always FHD in IIDX30+.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .spice2x_IIDXTDJSubSize{
         .title = "IIDX TDJ Subscreen Size",
@@ -792,7 +721,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Default size of the subscreen overlay. Default: medium.",
         .type = OptionType::Enum,
         .game_name = "Beatmania IIDX",
-        .category = "Game Overlay",
+        .category = OptionCategory::GameOverlay,
         .elements = {
             {"small", ""},
             {"medium", ""},
@@ -808,7 +737,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Configure the font size of the segment display, in pixels. Default: 64 (px).",
         .type = OptionType::Integer,
         .game_name = "Beatmania IIDX",
-        .category = "Game Overlay",
+        .category = OptionCategory::GameOverlay,
     },
     .spice2x_IIDXLEDColor{
         .title = "IIDX LED Ticker Color",
@@ -819,7 +748,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
                 "Default: 0xff0000 (red).",
         .type = OptionType::Hex,
         .game_name = "Beatmania IIDX",
-        .category = "Game Overlay",
+        .category = OptionCategory::GameOverlay,
     },
     .spice2x_IIDXLEDPos{
         .title = "IIDX LED Ticker Position",
@@ -829,7 +758,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Initial position of the segment display. Default: bottom.",
         .type = OptionType::Enum,
         .game_name = "Beatmania IIDX",
-        .category = "Game Overlay",
+        .category = OptionCategory::GameOverlay,
         .elements = {
             {"topleft", ""},
             {"top", ""},
@@ -846,7 +775,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Make LED ticker overlay window borderless (remove window decoration).",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
-        .category = "Game Overlay",
+        .category = OptionCategory::GameOverlay,
     },
     .IIDXNoDxva2{
         .title = "IIDX Disable DXVA2 Decoder",
@@ -856,7 +785,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "on some versions of IIDX",
         .type = OptionType::Enum,
         .game_name = "Beatmania IIDX",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
         .elements = {
             {"auto", ""},
             {"on", ""},
@@ -869,7 +798,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Sound Voltex Module.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .SDVXForce720p{
         .title = "SDVX Vivid Wave Force 720p Window (DEPRECATED - use -windowsize instead)",
@@ -878,7 +807,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "Sound Voltex",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .SDVXPrinterEmulation{
         .title = "SDVX Printer Emulation",
@@ -886,7 +815,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Enable Sound Voltex printer emulation.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .SDVXPrinterOutputPath{
         .title = "SDVX Printer Output Path",
@@ -894,7 +823,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Path to folder where images will be stored.",
         .type = OptionType::Text,
         .game_name = "Sound Voltex",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
         .picker = OptionPickerType::DirectoryPath,
     },
     .SDVXPrinterOutputClear{
@@ -903,7 +832,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Clean up saved images in the output directory on startup.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .SDVXPrinterOutputOverwrite{
         .title = "SDVX Printer Output Overwrite",
@@ -911,7 +840,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Always overwrite the same file in output directory.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .SDVXPrinterOutputFormat{
         .title = "SDVX Printer Output Format",
@@ -920,7 +849,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "(png/bmp/tga/jpg)",
         .game_name = "Sound Voltex",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .SDVXPrinterJPGQuality{
         .title = "SDVX Printer JPG Quality",
@@ -929,7 +858,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Integer,
         .setting_name = "(0-100)",
         .game_name = "Sound Voltex",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .SDVXDisableCameras{
         .title = "SDVX Disable Cameras (DEPRECATED - no longer needed)",
@@ -940,7 +869,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "Sound Voltex",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .SDVXNativeTouch{
         .title = "SDVX Native Touch (DEPRECATED - no longer needed)",
@@ -950,7 +879,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "Sound Voltex",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .spice2x_SDVXSubRedraw{
         .title = "SDVX FS Subscreen Force Redraw",
@@ -961,7 +890,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "this option presents the subscreen when the game does not.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .spice2x_SDVXDigitalKnobSensitivity{
         .title = "SDVX Digital Knob Sensitivity",
@@ -972,7 +901,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Integer,
         .setting_name = "(0-255)",
         .game_name = "Sound Voltex",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .SDVXDigitalKnobSocd{
         .title = "SDVX Digital Knob SOCD Cleaner",
@@ -983,7 +912,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "neutral: knob does not move when both directions are pressed.",
         .type = OptionType::Enum,
         .game_name = "Sound Voltex",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
         .elements = {
             {"last", ""},
             {"first", ""},
@@ -1000,9 +929,9 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "SDVX is EXTREMELY picky about ASIO devices it can support!",
         .type = OptionType::Text,
         .game_name = "Sound Voltex",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
         .picker = OptionPickerType::AsioDriver,
-        .quick_setting_category = "Game",
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .SDVXAsioTwoChannel{
         .title = "SDVX ASIO Two Channel Audio",
@@ -1010,8 +939,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Force the game to use two channels for ASIO output.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
-        .category = "Game Options",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::GameOptions,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .SDVXDisableLive2D{
         .title = "SDVX Disable Live2D (EXPERIMENTAL)",
@@ -1022,13 +951,13 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
                 "ingame: only hide Live2D during a song; keeps the menu navigator. Scene detection relies on game logging.",
         .type = OptionType::Enum,
         .game_name = "Sound Voltex",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
         .elements = {
             {"off", "Show Live2D"},
             {"always", "Hide Live2D"},
             {"ingame", "Hide during songs"},
         },
-        .quick_setting_category = "Game",
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .spice2x_SDVXSubPos{
         .title = "SDVX Subscreen Overlay Position",
@@ -1038,7 +967,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Location for the subscreen overlay. Default: bottom.",
         .type = OptionType::Enum,
         .game_name = "Sound Voltex",
-        .category = "Game Overlay",
+        .category = OptionCategory::GameOverlay,
         .elements = {
             {"top", ""},
             {"center", ""},
@@ -1054,7 +983,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "\\\\.\\DISPLAY3",
         .game_name = "Sound Voltex",
-        .category = "Full Screen Settings",
+        .category = OptionCategory::FullScreenSettings,
         .picker = OptionPickerType::Monitor,
     },
     .LoadDDRModule{
@@ -1063,7 +992,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Dance Dance Revolution module.",
         .type = OptionType::Bool,
         .game_name = "Dance Dance Revolution",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .DDR43Mode{
         .title = "DDR 4:3 Mode",
@@ -1071,7 +1000,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Enable DDR 4:3 (SD) mode.",
         .type = OptionType::Bool,
         .game_name = "Dance Dance Revolution",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
     },
     .DDRSkipCodecRegisteration{
         .title = "DDR Skip Codec Registration",
@@ -1079,7 +1008,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Prevent automatic registration of codecs in the com folder.",
         .type = OptionType::Bool,
         .game_name = "Dance Dance Revolution",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadPopnMusicModule{
         .title = "Force Load Pop'n Music Module",
@@ -1087,7 +1016,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Pop'n Music module.",
         .type = OptionType::Bool,
         .game_name = "Pop'n Music",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .PopnMusicForceHDMode{
         .title = "Pop'n Music Force HD Mode",
@@ -1095,8 +1024,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Force enable Pop'n Music HD mode.",
         .type = OptionType::Bool,
         .game_name = "Pop'n Music",
-        .category = "Game Options",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::GameOptions,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .PopnMusicForceSDMode{
         .title = "Pop'n Music Force SD Mode",
@@ -1104,8 +1033,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Force enable Pop'n Music SD mode.",
         .type = OptionType::Bool,
         .game_name = "Pop'n Music",
-        .category = "Game Options",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::GameOptions,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .PopnNoSub{
         .title = "Pop'n Music PikaPika Subscreen Disable",
@@ -1113,8 +1042,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Prevents PikaPika model subscreen from launching a separate window.",
         .type = OptionType::Bool,
         .game_name = "Pop'n Music",
-        .category = "Game Options",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::GameOptions,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .PopnSubMonitorOverride{
         .title = "Pop'n Music PikaPika Subscreen Monitor Override",
@@ -1123,7 +1052,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "\\\\.\\DISPLAY3",
         .game_name = "Pop'n Music",
-        .category = "Full Screen Settings",
+        .category = OptionCategory::FullScreenSettings,
         .picker = OptionPickerType::Monitor,
     },
     .PopnNativeTouch{
@@ -1134,7 +1063,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "Pop'n Music",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .PopnSubRedraw{
         .title = "Pop'n Music PikaPika Subscreen Force Redraw",
@@ -1143,8 +1072,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "this option presents the subscreen when the game does not.",
         .type = OptionType::Bool,
         .game_name = "Pop'n Music",
-        .category = "Advanced Game Options",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::AdvancedGameOptions,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .LoadHelloPopnMusicModule{
         .title = "Force Load HELLO! Pop'n Music Module",
@@ -1152,7 +1081,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable HELLO! Pop'n Music module.",
         .type = OptionType::Bool,
         .game_name = "HELLO! Pop'n Music",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadGitaDoraModule{
         .title = "Force Load GitaDora Module",
@@ -1160,7 +1089,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable GitaDora module.",
         .type = OptionType::Bool,
         .game_name = "GitaDora",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .GitaDoraTwoChannelAudio{
         .title = "GitaDora Two Channel Audio",
@@ -1168,8 +1097,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Attempt to reduce audio channels down to just two channels.",
         .type = OptionType::Bool,
         .game_name = "GitaDora",
-        .category = "Game Options",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::GameOptions,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .GitaDoraDisableFrameLimiter{
         .title = "GitaDora Disable Frame Limiter (EXPERIMENTAL)",
@@ -1181,8 +1110,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Ensure your monitors are set to 60Hz.",
         .type = OptionType::Bool,
         .game_name = "GitaDora",
-        .category = "Game Options",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::GameOptions,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .GitaDoraCabinetType{
         .title = "GitaDora Cabinet Type",
@@ -1190,9 +1119,9 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Select cabinet type. DX has more input and lights. Pick SD2 for single player guitar mode on white cab.",
         .type = OptionType::Enum,
         .game_name = "GitaDora",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
         .elements = {{"1", "DX"}, {"2", "SD"}, {"3", "SD2 - white cab"}},
-        .quick_setting_category = "Game",
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .GitaDoraLefty{
         .title = "GitaDora Lefty Guitar (for Digital Wailing)",
@@ -1204,14 +1133,14 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "use the I/O panel overlay window.",
         .type = OptionType::Enum,
         .game_name = "GitaDora",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
         .elements = {
             {"off", "both righty"},
             {"p1", "p1 is lefty"},
             {"p2", "p2 is lefty"},
             {"both", "both lefty"},
         },
-        .quick_setting_category = "Game",
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .GitaDoraWailHold{
         .title = "GitaDora Digital Wail Hold",
@@ -1223,7 +1152,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "default value of 100ms will cause the game to trigger wail even on a light tap of the button.",
         .type = OptionType::Integer,
         .game_name = "GitaDora",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
     },
     .GitaDoraPickAlgo{
         .title = "GitaDora Picking Algorithm",
@@ -1235,7 +1164,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "raw: no filtering done by spice; game receives both input as-is, possible to input both up and down at the same time",
         .type = OptionType::Enum,
         .game_name = "GitaDora",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
         .elements = {
             {"recent", ""},
             {"legacy", ""},
@@ -1249,7 +1178,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Default size of the subscreen overlay. Default: medium.",
         .type = OptionType::Enum,
         .game_name = "GitaDora",
-        .category = "Game Overlay",
+        .category = OptionCategory::GameOverlay,
         .elements = {
             {"small", ""},
             {"medium", ""},
@@ -1267,7 +1196,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "GitaDora",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
     },
     .GitaDoraArenaWindowLayout{
         .title = "GitaDora Arena Layout (EXPERIMENTAL)",
@@ -1281,13 +1210,13 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "right resolution; see wiki for details.",
         .type = OptionType::Enum,
         .game_name = "GitaDora",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
         .elements = {
             {"1", "1 window"},
             {"2", "2 windows"},
             {"4", "4 windows"}
         },
-        .quick_setting_category = "Game",
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .GitaDoraArenaSubLayout{
         .title = "GitaDora Arena Subscreen Layout (EXPERIMENTAL)",
@@ -1299,13 +1228,13 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "For landscape and combine, -forceressub can be used to override the resolution.",
         .type = OptionType::Enum,
         .game_name = "GitaDora",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
         .elements = {
             {"portrait", ""},
             {"landscape", ""},
             {"combine", ""}
         },
-        .quick_setting_category = "Game",
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .GitaDoraArenaAsioDriver{
         .title = "GitaDora Arena ASIO driver",
@@ -1317,9 +1246,9 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "If the game crashes after successful ASIO init, try enabling -gdafakerealtek.",
         .type = OptionType::Text,
         .game_name = "GitaDora",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
         .picker = OptionPickerType::AsioDriver,
-        .quick_setting_category = "Game",
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .GitaDoraArenaRealtekAccess{
         .title = "GitaDora Arena ASIO Allow Headphones",
@@ -1330,7 +1259,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "this option will allow the game to access the Realtek audio device again.",
         .type = OptionType::Bool,
         .game_name = "GitaDora",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
     },
     .LoadJubeatModule{
         .title = "Force Load Jubeat Module",
@@ -1338,7 +1267,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Jubeat module.",
         .type = OptionType::Bool,
         .game_name = "Jubeat",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadReflecBeatModule{
         .title = "Force Load Reflec Beat Module",
@@ -1346,7 +1275,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Reflec Beat module.",
         .type = OptionType::Bool,
         .game_name = "Reflec Beat",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadShogikaiModule{
         .title = "Force Load Tenkaichi Shogikai Module",
@@ -1354,7 +1283,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Tenkaichi Shogikai module.",
         .type = OptionType::Bool,
         .game_name = "Tenkaichi Shogikai",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadBeatstreamModule{
         .title = "Force Load Beatstream Module",
@@ -1362,7 +1291,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Beatstream module.",
         .type = OptionType::Bool,
         .game_name = "Beatstream",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadNostalgiaModule{
         .title = "Force Load Nostalgia Module",
@@ -1370,7 +1299,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Nostalgia module.",
         .type = OptionType::Bool,
         .game_name = "Nostalgia",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadDanceEvolutionModule{
         .title = "Force Load Dance Evolution Module",
@@ -1378,7 +1307,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Dance Evolution module.",
         .type = OptionType::Bool,
         .game_name = "Dance Evolution",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadFutureTomTomModule{
         .title = "Force Load FutureTomTom Module",
@@ -1386,7 +1315,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable FutureTomTom module.",
         .type = OptionType::Bool,
         .game_name = "FutureTomTom",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadBBCModule{
         .title = "Force Load BBC Module",
@@ -1394,7 +1323,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Bishi Bashi Channel module.",
         .type = OptionType::Bool,
         .game_name = "Bishi Bashi Channel",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadMetalGearArcadeModule{
         .title = "Force Load Metal Gear Arcade Module",
@@ -1402,7 +1331,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Metal Gear Arcade module.",
         .type = OptionType::Bool,
         .game_name = "Metal Gear",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadQuizMagicAcademyModule{
         .title = "Force Load Quiz Magic Academy Module",
@@ -1410,7 +1339,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Quiz Magic Academy module.",
         .type = OptionType::Bool,
         .game_name = "Quiz Magic Academy",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadRoadFighters3DModule{
         .title = "Force Load Road Fighters 3D Module",
@@ -1418,7 +1347,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Road Fighters 3D module.",
         .type = OptionType::Bool,
         .game_name = "Road Fighters 3D",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadSteelChronicleModule{
         .title = "Force Load Steel Chronicle Module",
@@ -1426,7 +1355,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Steel Chronicle module.",
         .type = OptionType::Bool,
         .game_name = "Steel Chronicle",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadMahjongFightClubModule{
         .title = "Force Load Mahjong Fight Club Module",
@@ -1434,7 +1363,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Mahjong Fight Club module.",
         .type = OptionType::Bool,
         .game_name = "Mahjong Fight Club",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadScottoModule{
         .title = "Force Load Scotto Module",
@@ -1442,7 +1371,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Scotto module.",
         .type = OptionType::Bool,
         .game_name = "Scotto",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadDanceRushModule{
         .title = "Force Load Dance Rush Module",
@@ -1450,7 +1379,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Dance Rush module.",
         .type = OptionType::Bool,
         .game_name = "DANCERUSH",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadWinningElevenModule{
         .title = "Force Load Winning Eleven Module",
@@ -1458,7 +1387,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Winning Eleven module.",
         .type = OptionType::Bool,
         .game_name = "Winning Eleven",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadOtocaModule{
         .title = "Force Load Otoca D'or Module",
@@ -1466,7 +1395,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Otoca D'or module.",
         .type = OptionType::Bool,
         .game_name = "Otoca D'or",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadLovePlusModule{
         .title = "Force Load LovePlus Module",
@@ -1474,7 +1403,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable LovePlus module.",
         .type = OptionType::Bool,
         .game_name = "LovePlus",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadChargeMachineModule{
         .title = "Force Load Charge Machine Module",
@@ -1482,7 +1411,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Charge Machine module.",
         .type = OptionType::Bool,
         .game_name = "Charge Machine",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadOngakuParadiseModule{
         .title = "Force Load Ongaku Paradise Module",
@@ -1490,7 +1419,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Ongaku Paradise module.",
         .type = OptionType::Bool,
         .game_name = "Ongaku Paradise",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadBusouShinkiModule{
         .title = "Force Load Busou Shinki Module",
@@ -1498,7 +1427,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Busou Shinki module.",
         .type = OptionType::Bool,
         .game_name = "Busou Shinki: Armored Princess Battle Conductor",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadCCJModule{
         .title = "Force Load Chase Chase Jokers Module",
@@ -1506,7 +1435,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Chase Chase Jokers module.",
         .type = OptionType::Bool,
         .game_name = "Chase Chase Jokers",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadQKSModule{
         .title = "Force Load QuizKnock STADIUM Module",
@@ -1514,7 +1443,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable QuizKnock STADIUM module.",
         .type = OptionType::Bool,
         .game_name = "QuizKnock STADIUM",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadMFGModule{
         .title = "Force Load Mahjong Fight Girl Module",
@@ -1522,7 +1451,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Mahjong Fight Girl module.",
         .type = OptionType::Bool,
         .game_name = "Mahjong Fight Girl",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadPCModule{
         .title = "Force Load Polaris Chord Module",
@@ -1530,7 +1459,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Polaris Chord module.",
         .type = OptionType::Bool,
         .game_name = "Polaris Chord",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadUDNModule{
         .title = "Force Load DANCE aROUND Module",
@@ -1538,7 +1467,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable DANCE aROUND module.",
         .type = OptionType::Bool,
         .game_name = "DANCE aROUND",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadCardConnectModule{
         .title = "Force Load Card Connect Module",
@@ -1546,7 +1475,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Card Connect module.",
         .type = OptionType::Bool,
         .game_name = "Card Connect",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .LoadMusecaModule{
         .title = "Force Load Museca Module",
@@ -1554,14 +1483,14 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Manually enable Museca module.",
         .type = OptionType::Bool,
         .game_name = "Museca",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .PathToModules{
         .title = "Modules Folder Override",
         .name = "modules",
         .desc = "Sets a custom path to the modules folder.",
         .type = OptionType::Text,
-        .category = "Path Overrides",
+        .category = OptionCategory::PathOverrides,
         // intentionally not setting a folder picker here to discourage people setting this without a good reason
     },
     .ScreenshotFolder{
@@ -1569,7 +1498,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "screenshotpath",
         .desc = "Sets a custom path to the screenshots folder.",
         .type = OptionType::Text,
-        .category = "Path Overrides",
+        .category = OptionCategory::PathOverrides,
         .picker = OptionPickerType::DirectoryPath,
     },
     .ConfigurationPath{
@@ -1579,7 +1508,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "If left empty, %appdata%\\spicetools.xml will be used.",
         .type = OptionType::Text,
         .setting_name = "(default)",
-        .category = "Path Overrides",
+        .category = OptionCategory::PathOverrides,
         .disabled = true,
     },
     .ScreenResizeConfigPath{
@@ -1588,7 +1517,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Sets a custom file path for screen resize config file. "
             "If left empty, %appdata%\\spice2x\\spicetools_screen_resize.json will be used.",
         .type = OptionType::Text,
-        .category = "Path Overrides",
+        .category = OptionCategory::PathOverrides,
         .picker = OptionPickerType::FilePath,
         .file_extension = "JSON",
     },
@@ -1598,7 +1527,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Sets a custom file path for patch manager config file. Can be used to manage 'profiles' for auto-patches. "
             "If left empty, %appdata%\\spice2x\\spicetools_patch_manager.json will be used.",
         .type = OptionType::Text,
-        .category = "Path Overrides",
+        .category = OptionCategory::PathOverrides,
         .picker = OptionPickerType::FilePath,
         .file_extension = "JSON",
     },
@@ -1607,7 +1536,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "sde",
         .desc = "Path to Intel SDE kit path for automatic attaching.",
         .type = OptionType::Text,
-        .category = "Development",
+        .category = OptionCategory::Development,
         .picker = OptionPickerType::DirectoryPath
     },
     .PathToEa3Config{
@@ -1615,7 +1544,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "e",
         .desc = "Sets a custom path to ea3-config.xml.",
         .type = OptionType::Text,
-        .category = "Path Overrides",
+        .category = OptionCategory::PathOverrides,
         .picker = OptionPickerType::FilePath,
         .file_extension = "XML",
     },
@@ -1624,7 +1553,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "a",
         .desc = "Sets a custom path to app-config.xml.",
         .type = OptionType::Text,
-        .category = "Path Overrides",
+        .category = OptionCategory::PathOverrides,
         .picker = OptionPickerType::FilePath,
         .file_extension = "XML",
     },
@@ -1633,7 +1562,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "v",
         .desc = "Sets a custom path to avs-config.xml.",
         .type = OptionType::Text,
-        .category = "Path Overrides",
+        .category = OptionCategory::PathOverrides,
         .picker = OptionPickerType::FilePath,
         .file_extension = "XML",
     },
@@ -1642,7 +1571,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "b",
         .desc = "Sets a custom path to bootstrap.xml.",
         .type = OptionType::Text,
-        .category = "Path Overrides",
+        .category = OptionCategory::PathOverrides,
         .picker = OptionPickerType::FilePath,
         .file_extension = "XML",
     },
@@ -1651,7 +1580,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "y",
         .desc = "Sets a custom path to log.txt.",
         .type = OptionType::Text,
-        .category = "Path Overrides",
+        .category = OptionCategory::PathOverrides,
         .picker = OptionPickerType::FilePath,
         .file_extension = "TXT",
     },
@@ -1660,14 +1589,14 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "api",
         .desc = "Port the API should be listening on.",
         .type = OptionType::Integer,
-        .category = "Companion & API",
+        .category = OptionCategory::CompanionAPI,
     },
     .APIPassword{
         .title = "API Password",
         .name = "apipass",
         .desc = "Set the custom user password needed to use the API.",
         .type = OptionType::Text,
-        .category = "Companion & API",
+        .category = OptionCategory::CompanionAPI,
         .sensitive = true,
     },
     .APIVerboseLogging{
@@ -1675,35 +1604,35 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "apilogging",
         .desc = "Verbose logging of API activity.",
         .type = OptionType::Bool,
-        .category = "API Dev",
+        .category = OptionCategory::APIDev,
     },
     .APISerialPort{
         .title = "API Serial Port",
         .name = "apiserial",
         .desc = "Serial port the API should be listening on.",
         .type = OptionType::Text,
-        .category = "Serial API",
+        .category = OptionCategory::SerialAPI,
     },
     .APISerialBaud{
         .title = "API Serial Baud",
         .name = "apiserialbaud",
         .desc = "Baud rate for the serial port.",
         .type = OptionType::Integer,
-        .category = "Serial API",
+        .category = OptionCategory::SerialAPI,
     },
     .APIPretty{
         .title = "API Pretty",
         .name = "apipretty",
         .desc = "Slower, but pretty API output.",
         .type = OptionType::Bool,
-        .category = "API Dev",
+        .category = OptionCategory::APIDev,
     },
     .APIDebugMode{
         .title = "API Debug Mode",
         .name = "apidebug",
         .desc = "Enables API debugging mode.",
         .type = OptionType::Bool,
-        .category = "API Dev",
+        .category = OptionCategory::APIDev,
     },
     .APIScreenMirrorQuality{
         .title = "API Screen Mirror Quality Override",
@@ -1712,7 +1641,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Value must be between 0 (poor quality) and 100 (best quality), inclusive. Default: 70.",
         .type = OptionType::Integer,
         .setting_name = "(0-100)",
-        .category = "API Dev",
+        .category = OptionCategory::APIDev,
     },
     .APIScreenMirrorDivide{
         .title = "API Screen Mirror Divide Override",
@@ -1723,7 +1652,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Value must be 1 or greater. Default: 1.",
         .type = OptionType::Integer,
         .setting_name = "1",
-        .category = "API Dev",
+        .category = OptionCategory::APIDev,
     },
     .APIStreamEnable{
         .title = "API Video Stream Server Enable (EXPERIMENTAL)",
@@ -1734,63 +1663,63 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "May cause older games to hang and crash.\n\n"
             "Developers: see the wiki page for more details.",
         .type = OptionType::Bool,
-        .category = "Companion & API",
+        .category = OptionCategory::CompanionAPI,
     },
     .EnableAllIOModules{
         .title = "Enable All IO Modules",
         .name = "io",
         .desc = "Manually enable ALL IO emulation.",
         .type = OptionType::Bool,
-        .category = "I/O Modules",
+        .category = OptionCategory::IOModules,
     },
     .EnableACIOModule{
         .title = "Enable ACIO Module",
         .name = "acio",
         .desc = "Manually enable ACIO emulation.",
         .type = OptionType::Bool,
-        .category = "I/O Modules",
+        .category = OptionCategory::IOModules,
     },
     .EnableICCAModule{
         .title = "Enable ICCA Module",
         .name = "icca",
         .desc = "Manually enable ICCA emulation.",
         .type = OptionType::Bool,
-        .category = "I/O Modules",
+        .category = OptionCategory::IOModules,
     },
     .EnableDEVICEModule{
         .title = "Enable DEVICE Module",
         .name = "device",
         .desc = "Manually enable DEVICE emulation.",
         .type = OptionType::Bool,
-        .category = "I/O Modules",
+        .category = OptionCategory::IOModules,
     },
     .EnableEXTDEVModule{
         .title = "Enable EXTDEV Module",
         .name = "extdev",
         .desc = "Manually enable EXTDEV emulation.",
         .type = OptionType::Bool,
-        .category = "I/O Modules",
+        .category = OptionCategory::IOModules,
     },
     .EnableAMI2000Module{
         .title = "Enable AMI2000 Module",
         .name = "ami2000",
         .desc = "Manually enable AMI2000 emulation.",
         .type = OptionType::Bool,
-        .category = "I/O Modules",
+        .category = OptionCategory::IOModules,
     },
     .EnableSCIUNITModule{
         .title = "Enable SCIUNIT Module",
         .name = "sciunit",
         .desc = "Manually enable SCIUNIT emulation.",
         .type = OptionType::Bool,
-        .category = "I/O Modules",
+        .category = OptionCategory::IOModules,
     },
     .EnableDevicePassthrough{
         .title = "Enable device passthrough",
         .name = "devicehookdisable",
         .desc = "Disable I/O and serial device hooks.",
         .type = OptionType::Bool,
-        .category = "I/O Modules",
+        .category = OptionCategory::IOModules,
     },
     .ForceWinTouch{
         .title = "Touch Compatibility Mode (Disable Raw Input Touch)",
@@ -1799,7 +1728,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
                 "Win8 Pointer API or Win7 Touch API. Results in better compatibility with some "
                 "touch screens, but may result in worse performance and higher latency.",
         .type = OptionType::Bool,
-        .category = "Touch Parameters",
+        .category = OptionCategory::TouchParameters,
     },
     .ForceTouchEmulation{
         .title = "Force Legacy Touch Emulation",
@@ -1807,7 +1736,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Force enable hook for GetTouchInputInfo API and inject WM_TOUCH events. "
             "Do not enable this unless you have trouble with using a mouse to emulate touch input.",
         .type = OptionType::Bool,
-        .category = "Touch Parameters",
+        .category = OptionCategory::TouchParameters,
     },
     .InvertTouchCoordinates{
         .title = "Invert Touch",
@@ -1815,7 +1744,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Inverts touch coordinates; only works for default raw input handler and IIDX/SDVX native touch handler, "
                 "and not Windows Touch API.",
         .type = OptionType::Bool,
-        .category = "Touch Parameters",
+        .category = OptionCategory::TouchParameters,
     },
     .RawInputTouchAspectRatio{
         .title = "Raw Input Touch Fix Aspect Ratio",
@@ -1827,7 +1756,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
                 "on: forced on\n"
                 "off: forced off",
         .type = OptionType::Enum,
-        .category = "Touch Parameters",
+        .category = OptionCategory::TouchParameters,
         .elements = {
             {"auto", ""},
             {"on", ""},
@@ -1840,7 +1769,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Disables touch overlay card insert button.",
         .type = OptionType::Bool,
         .hidden = true,
-        .category = "Touch Parameters",
+        .category = OptionCategory::TouchParameters,
     },
     .spice2x_TouchCardInsert{
         .title = "Show Insert Card button (DEPRECATED)",
@@ -1851,42 +1780,42 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "DEPRECATED - only works in very specific situations (jubeat + wintouch)",
         .type = OptionType::Bool,
         .hidden = true,
-        .category = "Touch Parameters",
+        .category = OptionCategory::TouchParameters,
     },
     .ICCAReaderPort{
         .title = "ICCA Reader Port",
         .name = "reader",
         .desc = "Connects to and uses a ICCA on a given COM port.",
         .type = OptionType::Text,
-        .category = "NFC Card Readers",
+        .category = OptionCategory::NFCCardReaders,
     },
     .ICCAReaderPortToggle{
         .title = "ICCA Reader Port (with toggle)",
         .name = "togglereader",
         .desc = "Connects to and uses a ICCA on a given COM port, and enabled NumLock toggling between P1/P2.",
         .type = OptionType::Text,
-        .category = "NFC Card Readers",
+        .category = OptionCategory::NFCCardReaders,
     },
     .CardIOHIDReaderSupport{
         .title = "CardIO HID Reader Support",
         .name = "cardio",
         .desc = "Enables detection and support of cardio HID readers.",
         .type = OptionType::Bool,
-        .category = "NFC Card Readers",
+        .category = OptionCategory::NFCCardReaders,
     },
     .CardIOHIDReaderOrderFlip{
         .title = "CardIO HID Reader Order Flip",
         .name = "cardioflip",
         .desc = "Flips the order of detection for P1/P2.",
         .type = OptionType::Bool,
-        .category = "NFC Card Readers",
+        .category = OptionCategory::NFCCardReaders,
     },
     .CardIOHIDReaderOrderToggle{
         .title = "CardIO HID Reader Order Toggle",
         .name = "cardiotoggle",
         .desc = "Toggles reader between P1/P2 using the NumLock key state.",
         .type = OptionType::Bool,
-        .category = "NFC Card Readers",
+        .category = OptionCategory::NFCCardReaders,
     },
     .HIDSmartCard{
         .title = "HID SmartCard (ACR122U)",
@@ -1894,7 +1823,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Detects and uses HID smart card readers for card input. Developed for ACR122U reader.",
         .type = OptionType::Bool,
         .hidden = !WITH_SCARD,
-        .category = "NFC Card Readers",
+        .category = OptionCategory::NFCCardReaders,
         .disabled = !WITH_SCARD,
     },
     .HIDSmartCardOrderFlip{
@@ -1903,7 +1832,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Flips the order of detection for P1/P2.",
         .type = OptionType::Bool,
         .hidden = !WITH_SCARD,
-        .category = "NFC Card Readers",
+        .category = OptionCategory::NFCCardReaders,
         .disabled = !WITH_SCARD,
     },
     .HIDSmartCardOrderToggle{
@@ -1912,7 +1841,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Toggles reader between P1/P2 using the NumLock key state.",
         .type = OptionType::Bool,
         .hidden = !WITH_SCARD,
-        .category = "NFC Card Readers",
+        .category = OptionCategory::NFCCardReaders,
         .disabled = !WITH_SCARD,
     },
     .HIDSmartCardIdConvert{
@@ -1927,7 +1856,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "be careful when connecting to servers!",
         .type = OptionType::Enum,
         .hidden = !WITH_SCARD,
-        .category = "NFC Card Readers",
+        .category = OptionCategory::NFCCardReaders,
         .elements = {
             {"legacy", "Use cards as-is"},
             {"fix", "Fix bad cards only"},
@@ -1940,14 +1869,14 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "sextet",
         .desc = "Use a SextetStream device on a given COM port.",
         .type = OptionType::Text,
-        .category = "I/O Options",
+        .category = OptionCategory::IOOptions,
     },
     .EnableBemaniTools5API{
         .title = "Enable BemaniTools 5 API",
         .name = "bt5api",
         .desc = "Enables partial BemaniTools 5 API compatibility layer.",
         .type = OptionType::Bool,
-        .category = "BT5 API",
+        .category = OptionCategory::BT5API,
     },
     .RealtimeProcessPriority{
         .title = "Realtime Process Priority (DEPRECATED - use -processpriority instead)",
@@ -1955,7 +1884,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Sets the process priority to realtime; can help with odd lag spikes.",
         .type = OptionType::Bool,
         .hidden = true,
-        .category = "Performance",
+        .category = OptionCategory::Performance,
     },
     .spice2x_ProcessPriority{
         .title = "Process Priority",
@@ -1964,7 +1893,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .aliases = {"processpriority"},
         .desc = "Sets the process priority, which can help with odd lag spikes. Default: high.",
         .type = OptionType::Enum,
-        .category = "Performance",
+        .category = OptionCategory::Performance,
         .elements = {
             {"belownormal", ""},
             {"normal", ""},
@@ -1981,7 +1910,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Set process affinity by calling SetProcessAffinityMask. "
                 "Must provide a hexadecimal mask (e.g., 0x1ff00).",
         .type = OptionType::Hex,
-        .category = "Performance",
+        .category = OptionCategory::Performance,
         .picker = OptionPickerType::CpuAffinity,
     },
     .spice2x_ProcessorEfficiencyClass{
@@ -1991,7 +1920,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .aliases = {"processefficiency"},
         .desc = "Has no effect if -processaffinity is set. Default: Use all cores.",
         .type = OptionType::Enum,
-        .category = "Performance",
+        .category = OptionCategory::Performance,
         .elements = {
             {"all", "Use all cores"},
             {"pcores", "Performant cores only"},
@@ -2003,7 +1932,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "h",
         .desc = "Custom heap size in bytes.",
         .type = OptionType::Integer,
-        .category = "Development",
+        .category = OptionCategory::Development,
     },
     // TODO: remove this and create an ignore list
     .DisableGSyncDetection{
@@ -2012,7 +1941,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Broken feature that was not implemented correctly.",
         .type = OptionType::Bool,
         .hidden = true,
-        .category = "Graphics",
+        .category = OptionCategory::Graphics,
     },
     .spice2x_NvapiProfile{
         .title = "NVIDIA profile optimization",
@@ -2026,8 +1955,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
                 "G-SYNC may fail to disable properly; try enabling full-screen optimizations (FSO) for spice(64).exe.\n\n"
                 "May not work as expected for some games; namely G-SYNC and SDVX.",
         .type = OptionType::Bool,
-        .category = "Graphics",
-        .quick_setting_category = "Display",
+        .category = OptionCategory::Graphics,
+        .quick_setting_category = QuickSettingCategory::Display,
     },
     .DisableAudioHooks{
         .title = "Disable All Spice Audio Hooks",
@@ -2037,7 +1966,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
                 "you use a different backend instead of exclusive WASAPI).\n\n"
             "Check this to allow games to natively access your audio device.",
         .type = OptionType::Bool,
-        .category = "Audio Hacks",
+        .category = OptionCategory::AudioHacks,
     },
     .spice2x_DisableVolumeHook{
         .title = "Disable Audio Volume Hook",
@@ -2048,7 +1977,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Default: off (prevent games from changing audio volume by hooking IAudioEndpointVolume).\n\n"
             "Check this to allow games to freely change your volume.",
         .type = OptionType::Bool,
-        .category = "Audio Hacks",
+        .category = OptionCategory::AudioHacks,
     },
     .AudioShared{
         .title = "WASAPI Force Shared Mode & Auto-Resample (EXPERIMENTAL)",
@@ -2058,8 +1987,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Windows will automatically perform sample rate conversion - "
             "you do not need to manually set the sample rate of your audio device before launching the game.",
         .type = OptionType::Bool,
-        .category = "Audio",
-        .quick_setting_category = "Audio",
+        .category = OptionCategory::Audio,
+        .quick_setting_category = QuickSettingCategory::Audio,
     },
     .spice2x_LowLatencySharedAudio{
         .title = "Low Latency Shared Audio",
@@ -2071,8 +2000,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "For best results (under 10ms), use the default Windows inbox audio driver instead of manufacturer supplied driver. "
             "Requires Windows 10 and above.",
         .type = OptionType::Bool,
-        .category = "Audio",
-        .quick_setting_category = "Audio",
+        .category = OptionCategory::Audio,
+        .quick_setting_category = QuickSettingCategory::Audio,
     },
     .AudioBackend{
         .title = "Spice Audio Hook Backend (DEPRECATED - use -asioconvert instead)",
@@ -2081,7 +2010,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Does nothing for games that do not output to exclusive WASAPI.",
         .type = OptionType::Enum,
         .hidden = true,
-        .category = "Audio Conversion",
+        .category = OptionCategory::AudioConversion,
         .elements = {
             {"asio", "ASIO"},
             {"waveout", "broken, do not use"}
@@ -2093,7 +2022,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Selects the ASIO driver id to use when Spice Audio Backend is set to ASIO.",
         .type = OptionType::Integer,
         .hidden = true,
-        .category = "Audio Conversion",
+        .category = OptionCategory::AudioConversion,
     },
     .AsioDriverName{
         .title = "WASAPI Exclusive to ASIO Conversion",
@@ -2103,7 +2032,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "This should only be used as last resort if your audio device does not support WASAPI Exclusive.\n\n"
             "Does nothing for games that do not output to exclusive WASAPI.",
         .type = OptionType::Text,
-        .category = "Audio Conversion",
+        .category = OptionCategory::AudioConversion,
         .picker = OptionPickerType::AsioDriver,
     },
     .AudioDummy{
@@ -2113,7 +2042,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "This is automatically enabled when required and not normally needed.",
         .type = OptionType::Bool,
         .hidden = true,
-        .category = "Audio Hacks",
+        .category = OptionCategory::AudioHacks,
     },
     .DownmixAudioToStereo{
         .title = "WASAPI Stereo Downmix",
@@ -2127,7 +2056,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "rear: rear channels only.\n\n"
             "side: side channels only.",
         .type = OptionType::Enum,
-        .category = "Audio Conversion",
+        .category = OptionCategory::AudioConversion,
         .elements = {
             {"ac4", "AC-4 downmix"},
             {"normalize", "All channels"},
@@ -2144,7 +2073,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "downmixing.\n\n"
             "Louder settings may cause clipping/distortion, use caution.",
         .type = OptionType::Enum,
-        .category = "Audio",
+        .category = OptionCategory::Audio,
         .elements = {
             {"3", "+3 dB"},
             {"6", "+6 dB"},
@@ -2165,7 +2094,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Select the TARGET sample rate (one that your audio card supports).\n\n"
             "Will result in couple milliseconds of latency and increased CPU usage when active.",
         .type = OptionType::Enum,
-        .category = "Audio Conversion",
+        .category = OptionCategory::AudioConversion,
         .elements = {
             {"44100", "44.1 kHz"},
             {"48000", "48 kHz"},
@@ -2183,7 +2112,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "(at the cost of slightly increased latency).",
         .type = OptionType::Integer,
         .setting_name = "16",
-        .category = "Audio Conversion",
+        .category = OptionCategory::AudioConversion,
     },
     .AsioDownmixToStereo{
         .title = "ASIO 7.1 to Stereo Downmix",
@@ -2196,7 +2125,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "rear: channels 4/5 (rear left/right).\n\n"
             "side: channels 6/7 (side left/right).",
         .type = OptionType::Enum,
-        .category = "Audio Conversion",
+        .category = OptionCategory::AudioConversion,
         .elements = {
             {"front", "Front (ch 0/1)"},
             {"center", "Center (ch 2)"},
@@ -2210,7 +2139,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Waits five seconds before starting the game.",
         .type = OptionType::Bool,
         .hidden = true, // superseded by sp2x-sleep_duration
-        .category = "Miscellaneous",
+        .category = OptionCategory::Miscellaneous,
     },
     .spice2x_DelayByNSeconds{
         .title = "Delay Game Launch",
@@ -2219,14 +2148,14 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .aliases = {"sleepduration"},
         .desc = "Wait for N seconds before starting the game.",
         .type = OptionType::Integer,
-        .category = "Miscellaneous",
+        .category = OptionCategory::Miscellaneous,
     },
     .LoadStubs{
         .title = "Load KBT/KLD Stubs",
         .name = "stubs",
         .desc = "Enables loading kbt/kld stub files.",
         .type = OptionType::Bool,
-        .category = "Development",
+        .category = OptionCategory::Development,
     },
     .AdjustOrientation{
         .title = "Adjust Display Orientation (DEPRECATED - use -autoorientation instead)",
@@ -2236,7 +2165,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
                 "-graphics-force-refresh flag to fix.",
         .type = OptionType::Bool,
         .hidden = true, // superseded by sp2x-autoorientation
-        .category = "Graphics",
+        .category = OptionCategory::Graphics,
     },
     .spice2x_AutoOrientation{
         .title = "Rotate Monitor",
@@ -2245,7 +2174,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .aliases = {"autoorientation"},
         .desc = "Change the orientation of the primary display before launching the game. It will be restored on exit",
         .type = OptionType::Enum,
-        .category = "Monitor",
+        .category = OptionCategory::Monitor,
         // match graphics_orientation enum
         .elements = {
             {"0", "Portrait"},
@@ -2253,7 +2182,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             {"2", "Landscape"},
             {"3", "Landscape, Flipped"}
         },
-        .quick_setting_category = "Display",
+        .quick_setting_category = QuickSettingCategory::Display,
     },
     .ChangeResolution{
         .title = "Change Monitor Resolution",
@@ -2261,14 +2190,14 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Changes monitor resolution before booting the game.",
         .type = OptionType::Text,
         .setting_name = "1280,720",
-        .category = "Monitor"
+        .category = OptionCategory::Monitor
     },
     .LogLevel{
         .title = "AVS Log Level",
         .name = "loglevel",
         .desc = "Set the level of detail for AVS log messages written to the log. Does not affect logging from spice.",
         .type = OptionType::Enum,
-        .category = "Debug Log",
+        .category = OptionCategory::DebugLog,
         .elements = {{"fatal", ""}, {"warning", ""}, {"info", ""}, {"misc", ""}, {"all", ""}, {"disable", ""}},
     },
     .EAAutomap{
@@ -2276,42 +2205,42 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "automap",
         .desc = "Enable automap in patch configuration.",
         .type = OptionType::Bool,
-        .category = "Network Dev",
+        .category = OptionCategory::NetworkDev,
     },
     .EANetdump{
         .title = "EA Netdump",
         .name = "netdump",
         .desc = "Enable automap in network dumping configuration.",
         .type = OptionType::Bool,
-        .category = "Network Dev",
+        .category = OptionCategory::NetworkDev,
     },
     .BlockingLogger{
         .title = "Blocking Logger",
         .name = "logblock",
         .desc = "Slower but safer logging for debugging.",
         .type = OptionType::Bool,
-        .category = "Debug Log",
+        .category = OptionCategory::DebugLog,
     },
     .DebugCreateFile{
         .title = "Debug CreateFile",
         .name = "createfiledebug",
         .desc = "Outputs CreateFile debug prints.",
         .type = OptionType::Bool,
-        .category = "Debug Log",
+        .category = OptionCategory::DebugLog,
     },
     .VerboseGraphicsLogging{
         .title = "Verbose Graphics Logging",
         .name = "graphicsverbose",
         .desc = "Enable the verbose logging of graphics hook code.",
         .type = OptionType::Bool,
-        .category = "Debug Log",
+        .category = OptionCategory::DebugLog,
     },
     .VerboseAVSLogging{
         .title = "Verbose AVS Logging",
         .name = "avsverbose",
         .desc = "Enable the verbose logging of AVS filesystem functions.",
         .type = OptionType::Bool,
-        .category = "Debug Log",
+        .category = OptionCategory::DebugLog,
     },
     .AllowEA3Verbose{
         .title = "Allow EA3 Verbose Debug Logging",
@@ -2320,63 +2249,63 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "By default, ea3/debug/verbose node is removed by spice to prevent exposing PCBID in the logs. "
             "When this is enabled, ea3/debug/verbose node in the XML will be kept and exposed to the game.",
         .type = OptionType::Bool,
-        .category = "Debug Log",
+        .category = OptionCategory::DebugLog,
     },
     .DisableColoredOutput{
         .title = "Disable Colored Output",
         .name = "nocolor",
         .desc = "Disable terminal colors for log outputs to console.",
         .type = OptionType::Bool,
-        .category = "Debug Log",
+        .category = OptionCategory::DebugLog,
     },
     .DisableACPHook{
         .title = "Disable ACP Hook",
         .name = "acphookdisable",
         .desc = "Force disable advanced code pages hooks for encoding.",
         .type = OptionType::Bool,
-        .category = "Development",
+        .category = OptionCategory::Development,
     },
     .DisableSignalHandling{
         .title = "Disable Signal Handling",
         .name = "signaldisable",
         .desc = "Force disable signal handling.",
         .type = OptionType::Bool,
-        .category = "Development",
+        .category = OptionCategory::Development,
     },
     .DisableDebugHooks{
         .title = "Disable Debug Hooks",
         .name = "dbghookdisable",
         .desc = "Disable hooks for debug functions (e.g. OutputDebugString).",
         .type = OptionType::Bool,
-        .category = "Development",
+        .category = OptionCategory::Development,
     },
     .DisableAvsVfsDriveMountRedirection{
         .title = "Disable AVS VFS Drive Mount Redirection",
         .name = "avs-redirect-disable",
         .desc = "Disable D:/E:/F: AVS VFS mount redirection.",
         .type = OptionType::Bool,
-        .category = "Development",
+        .category = OptionCategory::Development,
     },
     .DisableAvsCache{
         .title = "Disable AVS Cache",
         .name = "avscachedisable",
         .desc = "Disable optimization used for some games to cache data file info (only for IIDX32+ for now).",
         .type = OptionType::Bool,
-        .category = "Development",
+        .category = OptionCategory::Development,
     },
     .OutputPEB{
         .title = "Output PEB",
         .name = "pebprint",
         .desc = "Prints PEB on startup to console.",
         .type = OptionType::Bool,
-        .category = "Debug Log",
+        .category = OptionCategory::DebugLog,
     },
     .DumpSystemInfo{
         .title = "Dump System Information",
         .name = "sysdump",
         .desc = "Print system information to the log on startup. Default: basic.",
         .type = OptionType::Enum,
-        .category = "Debug Log",
+        .category = OptionCategory::DebugLog,
         .elements = {
             {"none", "Nothing"},
             {"basic", "OS, CPU, SMBIOS, GPU"},
@@ -2390,7 +2319,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "",
         .game_name = "Busou Shinki: Armored Princess Battle Conductor",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .QKSArgs{
         .title = "QKS Arguments Override",
@@ -2399,7 +2328,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "",
         .game_name = "QuizKnock STADIUM",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .CCJArgs{
         .title = "CCJ Arguments Override",
@@ -2409,7 +2338,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "",
         .game_name = "Chase Chase Jokers",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .CCJMouseTrackball{
         .title = "CCJ Mouse Trackball",
@@ -2418,8 +2347,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Hold RMB and move the cursor to control the trackball.",
         .type = OptionType::Bool,
         .game_name = "Chase Chase Jokers",
-        .category = "Game Options",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::GameOptions,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .CCJMouseTrackballWithToggle{
         .title = "CCJ Mouse Trackball Toggle",
@@ -2427,7 +2356,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Instead of holding RMB, click RMB to toggle trackball input.",
         .type = OptionType::Bool,
         .game_name = "Chase Chase Jokers",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
     },
     .CCJTrackballSensitivity{
         .title = "CCJ Trackball Sensitivity",
@@ -2436,7 +2365,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Integer,
         .setting_name = "(0-255)",
         .game_name = "Chase Chase Jokers",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
     },
     .MFGArgs{
         .title = "MFG Arguments Override",
@@ -2445,7 +2374,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "",
         .game_name = "Mahjong Fight Girl",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .MFGCabType{
         .title = "MFG Cabinet Type",
@@ -2454,7 +2383,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Enum,
         .setting_name = "",
         .game_name = "Mahjong Fight Girl",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
         .elements = {
             {"HG", "HG"},
             {"B", "B"},
@@ -2469,7 +2398,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Bool,
         .setting_name = "",
         .game_name = "Mahjong Fight Girl",
-        .category = "Advanced Game Options"
+        .category = OptionCategory::AdvancedGameOptions
     },
     .PCArgs{
         .title = "PC Arguments Override",
@@ -2478,7 +2407,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "",
         .game_name = "Polaris Chord",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .PCNoIO{
         .title = "PC Disable IO Emulation",
@@ -2487,7 +2416,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Bool,
         .setting_name = "",
         .game_name = "Polaris Chord",
-        .category = "Advanced Game Options"
+        .category = OptionCategory::AdvancedGameOptions
     },
     .PCKnobMode{
         .title = "PC Fader Knobs Mode",
@@ -2495,7 +2424,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Allows SDVX knobs and IIDX turntables to be bound as Polaris Chord faders.",
         .type = OptionType::Bool,
         .game_name = "Polaris Chord",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
     },
     .UDNArgs{
         .title = "DANCE aROUND Arguments Override",
@@ -2504,7 +2433,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "",
         .game_name = "DANCE aROUND",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .UDNNoIO{
         .title = "DANCE aROUND Disable IO Emulation",
@@ -2513,7 +2442,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Bool,
         .setting_name = "",
         .game_name = "DANCE aROUND",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .CardConnectArgs{
         .title = "Card Connect Arguments Override",
@@ -2522,7 +2451,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "",
         .game_name = "Card Connect",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .CardConnectNoPrinter{
         .title = "Card Connect Disable Printer Emulation",
@@ -2530,7 +2459,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Leave the native printer driver unhooked for use with a real printer.",
         .type = OptionType::Bool,
         .game_name = "Card Connect",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .CardConnectPrinterDelay{
         .title = "Card Connect Simulate Printer Delay",
@@ -2539,7 +2468,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
                 "(up to 99 seconds). Off by default (5 seconds per card).",
         .type = OptionType::Bool,
         .game_name = "Card Connect",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .CardConnectPrinterOutputPath{
         .title = "Card Connect Printer Output Path",
@@ -2547,7 +2476,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Folder for front/back color images. Defaults to the working directory.",
         .type = OptionType::Text,
         .game_name = "Card Connect",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
         .picker = OptionPickerType::DirectoryPath,
     },
     .CardConnectPrinterOutputClear{
@@ -2556,7 +2485,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Delete saved front/back images in the output directory on startup.",
         .type = OptionType::Bool,
         .game_name = "Card Connect",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .CardConnectPrinterOutputOverwrite{
         .title = "Card Connect Printer Output Overwrite",
@@ -2564,7 +2493,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Always overwrite the same front/back image pair.",
         .type = OptionType::Bool,
         .game_name = "Card Connect",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .CardConnectPrinterOutputFormat{
         .title = "Card Connect Printer Output Format",
@@ -2573,7 +2502,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "(png/bmp/tga/jpg)",
         .game_name = "Card Connect",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .CardConnectPrinterJPGQuality{
         .title = "Card Connect Printer JPG Quality",
@@ -2582,7 +2511,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Integer,
         .setting_name = "(1-100)",
         .game_name = "Card Connect",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .spice2x_LightsOverallBrightness{
         .title = "Lights Brightness Adjustment",
@@ -2593,7 +2522,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
                 "Requires compatible hardware, not just any LED.",
         .type = OptionType::Integer,
         .setting_name = "(0-100)",
-        .category = "I/O Options",
+        .category = OptionCategory::IOOptions,
     },
     .spice2x_WindowBorder{
         .title = "Window Border Style",
@@ -2604,7 +2533,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Does not work for all games; can possibly make the game crash! "
             "Can also be changed in Screen Resize window (default F11).",
         .type = OptionType::Enum,
-        .category = "Windowed Settings",
+        .category = OptionCategory::WindowedSettings,
         // match cfg::WindowDecorationMode
         .elements = {
             {"0", "default"},
@@ -2621,7 +2550,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Can also be changed in Screen Resize window (default F11).",
         .type = OptionType::Text,
         .setting_name = "1280,720",
-        .category = "Windowed Settings",
+        .category = OptionCategory::WindowedSettings,
     },
     .spice2x_WindowPosition{
         .title = "Window Position",
@@ -2632,7 +2561,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Can also be changed in Screen Resize window (default F11).",
         .type = OptionType::Text,
         .setting_name = "120,240",
-        .category = "Windowed Settings",
+        .category = OptionCategory::WindowedSettings,
     },
     .spice2x_WindowAlwaysOnTop{
         .title = "Window Always on Top",
@@ -2642,7 +2571,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "For windowed mode: make window to be always on top of other windows. "
             "Can also be changed in Screen Resize window (default F11).",
         .type = OptionType::Bool,
-        .category = "Windowed Settings",
+        .category = OptionCategory::WindowedSettings,
     },
     .WindowForceScaling{
         .title = "Window Forced Render Scaling",
@@ -2650,14 +2579,14 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "For windowed mode: forcibly set DX9 back buffer dimensions to match window size. "
             "Reduces pixelated scaling artifacts. Works great for some games, but can COMPLETELY BREAK other games - YMMV!",
         .type = OptionType::Bool,
-        .category = "Windowed Settings",
+        .category = OptionCategory::WindowedSettings,
     },
     .WindowDisableRoundedCorners{
         .title = "Disable Round Window Corners",
         .name = "windownoroundcorners",
         .desc = "Windows 11 and above only: Disables rounded corners on the game window(s).",
         .type = OptionType::Bool,
-        .category = "Windowed Settings",
+        .category = OptionCategory::WindowedSettings,
     },
     .GitaDoraWindowedMainMonitor{
         .title = "GitaDora Windowed Main Monitor",
@@ -2667,7 +2596,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "\\\\.\\DISPLAY1",
         .game_name = "GitaDora",
-        .category = "Game Windowed Settings",
+        .category = OptionCategory::GameWindowedSettings,
         .picker = OptionPickerType::Monitor,
     },
     .GitaDoraWindowedLeftMonitor{
@@ -2678,7 +2607,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "\\\\.\\DISPLAY2",
         .game_name = "GitaDora",
-        .category = "Game Windowed Settings",
+        .category = OptionCategory::GameWindowedSettings,
         .picker = OptionPickerType::Monitor,
     },
     .GitaDoraWindowedRightMonitor{
@@ -2689,7 +2618,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "\\\\.\\DISPLAY3",
         .game_name = "GitaDora",
-        .category = "Game Windowed Settings",
+        .category = OptionCategory::GameWindowedSettings,
         .picker = OptionPickerType::Monitor,
     },
     .GitaDoraWindowedSmallMonitor{
@@ -2700,7 +2629,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "\\\\.\\DISPLAY4",
         .game_name = "GitaDora",
-        .category = "Game Windowed Settings",
+        .category = OptionCategory::GameWindowedSettings,
         .picker = OptionPickerType::Monitor,
     },
     .GitaDoraWindowedSmallSize{
@@ -2710,7 +2639,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "800,1280",
         .game_name = "GitaDora",
-        .category = "Game Windowed Settings",
+        .category = OptionCategory::GameWindowedSettings,
     },
     .GitaDoraWindowedSmallPosition{
         .title = "GitaDora Windowed SMALL Position",
@@ -2719,7 +2648,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "0,0",
         .game_name = "GitaDora",
-        .category = "Game Windowed Settings",
+        .category = OptionCategory::GameWindowedSettings,
     },
     .spice2x_IIDXWindowedSubscreenSize{
         .title = "IIDX Windowed Subscreen Size",
@@ -2728,7 +2657,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "1280,720",
         .game_name = "Beatmania IIDX",
-        .category = "Game Windowed Settings",
+        .category = OptionCategory::GameWindowedSettings,
     },
     .spice2x_IIDXWindowedSubscreenPosition{
         .title = "IIDX Windowed Subscreen Position",
@@ -2737,7 +2666,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "0,0",
         .game_name = "Beatmania IIDX",
-        .category = "Game Windowed Settings",
+        .category = OptionCategory::GameWindowedSettings,
     },
     .IIDXWindowedSubscreenBorderless{
         .title = "IIDX Windowed Subscreen Borderless",
@@ -2745,7 +2674,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Remove window decoration from windowed subscreen.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
-        .category = "Game Windowed Settings",
+        .category = OptionCategory::GameWindowedSettings,
     },
     .IIDXWindowedSubscreenAlwaysOnTop{
         .title = "IIDX Windowed Subscreen Always On Top",
@@ -2753,7 +2682,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Keep windowed subscreen on top.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
-        .category = "Game Windowed Settings",
+        .category = OptionCategory::GameWindowedSettings,
     },
     .spice2x_JubeatLegacyTouch{
         .title = "JB Legacy Touch Targets (Deprecated - use -jubeattouchalgo instead)",
@@ -2764,7 +2693,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "Jubeat",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
     },
     .JubeatTouchAlgo{
         .title = "JB Touch Algorithm",
@@ -2776,14 +2705,14 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "accurate - only touches within squares will trigger; gaps do nothing (for AC size touch screens)",
         .type = OptionType::Enum,
         .game_name = "Jubeat",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
         .elements = {
             {"legacy", ""},
             {"improved", ""},
             {"plus", ""},
             {"accurate", ""},
         },
-        .quick_setting_category = "Game",
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .JubeatTouchDebug{
         .title = "JB Touch Debug Overlay",
@@ -2796,14 +2725,14 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "all - show both the boxes and the touch circles",
         .type = OptionType::Enum,
         .game_name = "Jubeat",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
         .elements = {
             {"auto", ""},
             {"none", ""},
             {"box", ""},
             {"all", ""},
         },
-        .quick_setting_category = "Game",
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .JubeatTouchDebounce{
         .title = "JB Touch Debounce",
@@ -2815,8 +2744,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Integer,
         .setting_name = "8",
         .game_name = "Jubeat",
-        .category = "Game Options",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::GameOptions,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .RBTouchDebug{
         .title = "RB Touch Debug Overlay",
@@ -2826,8 +2755,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "IR sensor state, before the game applies its own touch detection algorithm.",
         .type = OptionType::Bool,
         .game_name = "Reflec Beat",
-        .category = "Game Options",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::GameOptions,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .spice2x_RBTouchScale{
         .title = "RB Touch Emulation Scale",
@@ -2838,7 +2767,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Specify a number out of 1000 (e.g., 800 means 80%). Default: 1000.",
         .type = OptionType::Integer,
         .game_name = "Reflec Beat",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
     },
     .RBTouchSize{
         .title = "RB Touch Emulation Size (DEPRECATED - no longer has any effect)",
@@ -2848,7 +2777,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Enum,
         .hidden = true,
         .game_name = "Reflec Beat",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
         .elements = {
             {"3", "3x3"},
         },
@@ -2863,7 +2792,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Integer,
         .setting_name = "250",
         .game_name = "Reflec Beat",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
     },
     .spice2x_AsioForceUnload{
         .title = "ASIO Force Unload On Stop",
@@ -2873,7 +2802,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "For certain buggy ASIO drivers, force unload of ASIO driver when audio stream stops. "
             "Used for working around ASIO drivers that lock up after force quitting games.",
         .type = OptionType::Bool,
-        .category = "Audio Hacks",
+        .category = OptionCategory::AudioHacks,
     },
     .spice2x_IIDXNoESpec{
         .title = "IIDX Disable E-spec I/O",
@@ -2884,7 +2813,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "Beatmania IIDX",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .spice2x_IIDXWindowedTDJ{
         .title = "IIDX TDJ Windowed Mode (DEPRECATED - just use -iidxtdj and -w together)",
@@ -2896,7 +2825,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "Beatmania IIDX",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
     },
     .spice2x_DRSDisableTouch{
         .title = "DRS Disable Touch Input",
@@ -2906,7 +2835,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Disables multitouch input.",
         .type = OptionType::Bool,
         .game_name = "DANCERUSH",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
     },
     .spice2x_DRSTransposeTouch{
         .title = "DRS Transpose Touch Input",
@@ -2916,7 +2845,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Swap x and y values of touch input.",
         .type = OptionType::Bool,
         .game_name = "DANCERUSH",
-        .category = "Game Options",
+        .category = OptionCategory::GameOptions,
     },
     .DRSRGBCameraHook{
         .title = "DRS RGB Camera Hook",
@@ -2926,7 +2855,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Note: this is NOT for the motion camera - you still need a real RealSense camera for that!",
         .type = OptionType::Bool,
         .game_name = "DANCERUSH",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .spice2x_IIDXNativeTouch{
         .title = "IIDX Native Touch (DEPRECATED - no longer needed)",
@@ -2938,7 +2867,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "Beatmania IIDX",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .spice2x_IIDXNoSub{
         .title = "IIDX TDJ Subscreen Disable",
@@ -2948,8 +2877,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Prevents TDJ subscreen from launching a separate window.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
-        .category = "Game Options",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::GameOptions,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .IIDXSubMonitorOverride{
         .title = "IIDX TDJ Subscreen Monitor Override",
@@ -2958,7 +2887,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "\\\\.\\DISPLAY3",
         .game_name = "Beatmania IIDX",
-        .category = "Full Screen Settings",
+        .category = OptionCategory::FullScreenSettings,
         .picker = OptionPickerType::Monitor,
     },
     .spice2x_IIDXEmulateSubscreenKeypadTouch{
@@ -2971,7 +2900,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "00 is mapped to erase button, and Decimal shows/hides the keypad.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .spice2x_AutoCard{
         .title = "Auto Card Insert",
@@ -2983,14 +2912,14 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Only applies to local virtual cards (-card0, -card1, or card0/1.txt), "
             "do not use with physical card reader or API.",
         .type = OptionType::Enum,
-        .category = "Network",
+        .category = OptionCategory::Network,
         .elements = {
             {"off", ""},
             {"p1", ""},
             {"p2", ""},
             {"both", ""},
         },
-        .quick_setting_category = "Network",
+        .quick_setting_category = QuickSettingCategory::Network,
     },
     .spice2x_TapeLedAlgorithm{
         .title = "Tape LED Avg Algorithm",
@@ -3000,7 +2929,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "For games with light arrays, determine the algorithm that is used to translate them into a single light binding in Lights tab. "
             "Default: mid.",
         .type = OptionType::Enum,
-        .category = "I/O Options",
+        .category = OptionCategory::IOOptions,
         .elements = {
             {"off", "Off"},
             {"first", "First LED"},
@@ -3018,7 +2947,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "results to the game (e.g., wrong values from NvDisplayConfig for SDVX). You may need to apply additional "
             "hex edits to boot the game correctly.",
         .type = OptionType::Bool,
-        .category = "Graphics",
+        .category = OptionCategory::Graphics,
     },
     .spice2x_NoD3D9DeviceHook{
         .title = "Disable D3D9 Device Hook (DEPRECATED - no longer needed for TDJ recording)",
@@ -3030,7 +2959,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "screenshots, screen resize, touch emulation, streaming to Companion, etc.",
         .type = OptionType::Bool,
         .hidden = true,
-        .category = "Graphics",
+        .category = OptionCategory::Graphics,
     },
     .spice2x_SDVXNoSub{
         .title = "SDVX Subscreen Disable",
@@ -3040,8 +2969,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Prevents VM subscreen from launching a separate window.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
-        .category = "Game Options",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::GameOptions,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .SDVXFullscreenLandscape{
         .title = "SDVX Full Screen Landscape Mode (SDVX5+, EXPERIMENTAL)",
@@ -3053,8 +2982,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Will launch at 1080p by default; strongly consider combining this with -forceres option to render at monitor native resolution.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
-        .category = "Game Options",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::GameOptions,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .spice2x_EnableSMXStage{
         .title = "StepManiaX Stage Lighting Support",
@@ -3064,7 +2993,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "StepmaniaX stage will show up as a device that can receive lighting output. "
             "For configurator, restart spicecfg.exe after enabling this to have the device show up for binding.",
         .type = OptionType::Bool,
-        .category = "I/O Options",
+        .category = OptionCategory::IOOptions,
     },
     .spice2x_EnableSMXDedicab{
         .title = "StepManiaX Dedicated Cabinet Lighting Support",
@@ -3074,7 +3003,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "StepManiaX Dedicated Cabinet will show up as a device that can receive lighting output. "
             "For configurator, restart spicecfg.exe after enabling this to have the device show up for binding.",
         .type = OptionType::Bool,
-        .category = "I/O Options"
+        .category = OptionCategory::IOOptions
     },
     .IIDXRecQuality{
         .title = "IIDX Recording Quality",
@@ -3084,7 +3013,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Two options: specify a single number (20) to set CQ Level, or specify comma-separated numbers (23,25,20) to set P, B, I levels.",
         .type = OptionType::Text,
         .game_name = "Beatmania IIDX",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .IIDXRecDisable{
         .title = "IIDX Recording Force Disable",
@@ -3092,7 +3021,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "When enabled, this prevents the play record feature from being used.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
     },
     .MidiAlgoVer{
         .title = "MIDI Note Input Algorithm",
@@ -3105,7 +3034,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "v2_drum: same as v2, but disable holds; better for some drum kits\n\n"
             "legacy: legacy poll-based spicetools logic, may behave incorrectly when the same input is mapped to multiple buttons, no support for velocity threshold.",
         .type = OptionType::Enum,
-        .category = "I/O Options",
+        .category = OptionCategory::IOOptions,
         .elements = {
             {"auto", ""},
             {"v2", ""},
@@ -3124,7 +3053,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Recommended to keep at default of 20ms unless you have issues.",
         .type = OptionType::Integer,
         .setting_name = "20",
-        .category = "I/O Options",
+        .category = OptionCategory::IOOptions,
     },
     .DDRP4IOBufferMode{
         .title = "DDR P4IO Buffer Algorithm",
@@ -3138,7 +3067,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Only has an effect when emulating P4IO (arkmdxp4.dll).",
         .type = OptionType::Enum,
         .game_name = "Dance Dance Revolution",
-        .category = "Advanced Game Options",
+        .category = OptionCategory::AdvancedGameOptions,
         .elements = {
             {"auto", ""},
             {"thread", ""},
@@ -3154,7 +3083,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "naive (default): only naive bindings check for window focus, rawinput binds are always allowed\n"
             "always: only process input when window is in focus.",
         .type = OptionType::Enum,
-        .category = "I/O Options",
+        .category = OptionCategory::IOOptions,
         .elements = {
             {"never", ""},
             {"naive", ""},
@@ -3171,8 +3100,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "  2. PIN pad bindings (make sure Unscramble Keypad patch is applied).",
         .type = OptionType::Bool,
         .game_name = "Nostalgia",
-        .category = "Game Options",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::GameOptions,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .NostalgiaTouchMode{
         .title = "Nostalgia Touch Piano",
@@ -3184,15 +3113,15 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "judgement line, key beams, and notes.",
         .type = OptionType::Bool,
         .game_name = "Nostalgia",
-        .category = "Game Options",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::GameOptions,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .ForceBackBufferCount{
         .title = "V-Sync Buffering",
         .name = "vsyncbuffer",
         .desc = "Using triple buffering may improve cases of micro-stuttering but increases input latency.",
         .type = OptionType::Enum,
-        .category = "Graphics",
+        .category = OptionCategory::Graphics,
         .elements = {
             {"2", "double buffer"},
             {"3", "triple buffer"},
@@ -3205,7 +3134,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "1920,1080",
         .game_name = "Sound Voltex",
-        .category = "Game Windowed Settings",
+        .category = OptionCategory::GameWindowedSettings,
     },
     .SDVXWindowedSubscreenPosition{
         .title = "SDVX Windowed Subscreen Position",
@@ -3214,7 +3143,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "0,0",
         .game_name = "Sound Voltex",
-        .category = "Game Windowed Settings",
+        .category = OptionCategory::GameWindowedSettings,
     },
     .SDVXWindowedSubscreenBorderless{
         .title = "SDVX Windowed Subscreen Borderless",
@@ -3222,7 +3151,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Remove window decoration from windowed subscreen.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
-        .category = "Game Windowed Settings",
+        .category = OptionCategory::GameWindowedSettings,
     },
     .SDVXWindowedSubscreenAlwaysOnTop{
         .title = "SDVX Windowed Subscreen Always On Top",
@@ -3230,7 +3159,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Keep windowed subscreen on top.",
         .type = OptionType::Bool,
         .game_name = "Sound Voltex",
-        .category = "Game Windowed Settings",
+        .category = OptionCategory::GameWindowedSettings,
     },
     .LovePlusCamEnable{
         .title = "LovePlus Camera Enable",
@@ -3238,7 +3167,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Allow game to access camera; camera must be compatible with game.",
         .type = OptionType::Bool,
         .game_name = "LovePlus",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .LovePlusPrinterOutputPath{
         .title = "LovePlus Printer Output Path",
@@ -3246,7 +3175,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Path to folder where images will be stored.",
         .type = OptionType::Text,
         .game_name = "LovePlus",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
         .picker = OptionPickerType::DirectoryPath,
     },
     .LovePlusPrinterOutputClear{
@@ -3255,7 +3184,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Clean up saved images in the output directory on startup.",
         .type = OptionType::Bool,
         .game_name = "LovePlus",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .LovePlusPrinterOutputOverwrite{
         .title = "LovePlus Printer Output Overwrite",
@@ -3263,7 +3192,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Always overwrite the same file in output directory.",
         .type = OptionType::Bool,
         .game_name = "LovePlus",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .LovePlusPrinterOutputFormat{
         .title = "LovePlus Printer Output Format",
@@ -3272,7 +3201,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Text,
         .setting_name = "(png/bmp/tga/jpg)",
         .game_name = "LovePlus",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .LovePlusPrinterJPGQuality{
         .title = "LovePlus Printer JPG Quality",
@@ -3281,7 +3210,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .type = OptionType::Integer,
         .setting_name = "(0-100)",
         .game_name = "LovePlus",
-        .category = "Cab Peripherals",
+        .category = OptionCategory::CabPeripherals,
     },
     .OptionConflictResolution{
         .title = "Command Line Args Override",
@@ -3289,7 +3218,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "By default, option values in spicecfg take precedence over command-line args, for legacy compat.\n"
             "When this is specified in command line, command-line args take precedence instead.",
         .type = OptionType::Bool,
-        .category = "Development",
+        .category = OptionCategory::Development,
         .disabled = true,
     },
     .OtocaCamHook{
@@ -3300,8 +3229,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "option to bypass camera error during boot, allowing you to try out the game.",
         .type = OptionType::Bool,
         .game_name = "Otoca D'or",
-        .category = "Cab Peripherals",
-        .quick_setting_category = "Game",
+        .category = OptionCategory::CabPeripherals,
+        .quick_setting_category = QuickSettingCategory::Game,
     },
     .DisableHighResTimer{
         .title = "Use Legacy Timers",
@@ -3310,7 +3239,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Recommended that you leave this OFF for optimal input latency, "
             "unless you're on a resource-constrained system (e.g., old cabinet PC)",
         .type = OptionType::Bool,
-        .category = "Performance"
+        .category = OptionCategory::Performance
     },
     .EnableICMPHook{
         .title = "Enable ICMP Emulation",
@@ -3318,7 +3247,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Emulate keepalive ping replies in user mode, so the game does not need to "
             "open privileged raw ICMP sockets.",
         .type = OptionType::Bool,
-        .category = "Network Dev",
+        .category = OptionCategory::NetworkDev,
     },
     .EnableNICSpoof{
         .title = "NIC Spoof",
@@ -3333,7 +3262,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "tunnelclient: same fake NIC, plus connect to a tunnel host. "
             "Set -nicspoofhostrealip.",
         .type = OptionType::Enum,
-        .category = "Network Dev",
+        .category = OptionCategory::NetworkDev,
         .elements = {
             {"offline", ""},
             {"tunnelhost", ""},
@@ -3352,7 +3281,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "or DNS 10.2.1.10 / 10.2.1.30. Host and client must use different IPs.",
         .type = OptionType::Text,
         .setting_name = "10.100.100.10",
-        .category = "Network Dev",
+        .category = OptionCategory::NetworkDev,
     },
     .NICSpoofHostRealIP{
         .title = "NIC Spoof Tunnel Host",
@@ -3362,7 +3291,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "tunnel client mode. Not used for offline or tunnel host.",
         .type = OptionType::Text,
         .setting_name = "192.168.1.10",
-        .category = "Network Dev",
+        .category = OptionCategory::NetworkDev,
     },
     .NICSpoofPort{
         .title = "NIC Spoof Tunnel Port",
@@ -3372,7 +3301,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "client connects to it. If unset, 51820 is used.",
         .type = OptionType::Integer,
         .setting_name = "51820",
-        .category = "Network Dev",
+        .category = OptionCategory::NetworkDev,
     },
     .AutoElevate{
         .title = "Run as",
@@ -3383,7 +3312,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "user: skip elevation, run with current user privileges; game may fail to launch, "
             "crash, or critical features may silently fail; use at your own risk.",
         .type = OptionType::Enum,
-        .category = "Development",
+        .category = OptionCategory::Development,
         .elements = {
             {"admin", ""},
             {"user", ""},
@@ -3395,7 +3324,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Forces the use of software rendering instead of hardware acceleration for "
             "the configurator.",
         .type = OptionType::Bool,
-        .category = "Development",
+        .category = OptionCategory::Development,
     },
     .OBSWebSocketEnabled{
         .title = "OBS WebSocket Enable",
@@ -3403,7 +3332,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Enables the in-game OBS Control overlay and its connection to the OBS Studio "
             "obs-websocket (v5) server.",
         .type = OptionType::Bool,
-        .category = "OBS Control",
+        .category = OptionCategory::OBSControl,
     },
     .OBSWebSocketHost{
         .title = "OBS WebSocket Host",
@@ -3411,14 +3340,14 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Host name or IP address of the OBS Studio obs-websocket (v5) server used by "
             "the in-game OBS Control overlay. Defaults to 127.0.0.1 when left empty.",
         .type = OptionType::Text,
-        .category = "OBS Control",
+        .category = OptionCategory::OBSControl,
     },
     .OBSWebSocketPort{
         .title = "OBS WebSocket Port",
         .name = "obsport",
         .desc = "Port of the OBS Studio obs-websocket (v5) server. Defaults to 4455 when left empty.",
         .type = OptionType::Integer,
-        .category = "OBS Control",
+        .category = OptionCategory::OBSControl,
     },
     .OBSWebSocketPassword{
         .title = "OBS WebSocket Password",
@@ -3426,7 +3355,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Password for the OBS Studio obs-websocket (v5) server. Leave empty if "
             "authentication is disabled in OBS.",
         .type = OptionType::Text,
-        .category = "OBS Control",
+        .category = OptionCategory::OBSControl,
         .sensitive = true,
     },
     .OBSWebSocketDebug{
@@ -3435,21 +3364,21 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc = "Writes the OBS WebSocket client's internal connection diagnostics to the log. "
             "Only enable this when troubleshooting connection problems.",
         .type = OptionType::Bool,
-        .category = "OBS Control",
+        .category = OptionCategory::OBSControl,
     },
     .ScreenshotIncludeOverlay{
         .title = "Include Overlay in Screenshots",
         .name = "screenshotoverlay",
         .desc = "Includes Spice overlay in screenshots.",
         .type = OptionType::Bool,
-        .category = "General Overlay",
+        .category = OptionCategory::GeneralOverlay,
     },
     .ScreenshotSubscreens{
         .title = "Include Subscreens in Screenshots",
         .name = "screenshotsub",
         .desc = "Saves each subscreen as a separate PNG alongside the primary screenshot.",
         .type = OptionType::Bool,
-        .category = "General Overlay",
+        .category = OptionCategory::GeneralOverlay,
     },
 };
 
@@ -3460,32 +3389,80 @@ launcher::Options::Options() {
     }
 }
 
-std::span<const std::string_view> launcher::get_categories(Options::OptionsCategory category) {
-    switch (category) {
-        case Options::OptionsCategory::API:
-            return CATEGORY_ORDER_API;
-        case Options::OptionsCategory::GameOptions:
-            return CATEGORY_ORDER_GAME_OPTIONS;
-        case Options::OptionsCategory::Display:
-            return CATEGORY_ORDER_DISPLAY;
-        case Options::OptionsCategory::Audio:
-            return CATEGORY_ORDER_AUDIO;
-        case Options::OptionsCategory::Network:
-            return CATEGORY_ORDER_NETWORK;
-        case Options::OptionsCategory::Overlay:
-            return CATEGORY_ORDER_OVERLAY;
-        case Options::OptionsCategory::Advanced:
-            return CATEGORY_ORDER_ADVANCED;
-        case Options::OptionsCategory::Dev:
-            return CATEGORY_ORDER_DEV;
-        case Options::OptionsCategory::Everything:
-        default:
-            return CATEGORY_ORDER_NONE;
+template<typename E>
+static constexpr auto enum_values() {
+    std::array<E, static_cast<size_t>(E::Count)> values{};
+    for (size_t i = 0; i < values.size(); i++) {
+        values[i] = static_cast<E>(i);
     }
+    return values;
 }
 
-std::span<const std::string_view> launcher::get_quick_setting_categories() {
-    return CATEGORY_ORDER_QUICK;
+static constexpr launcher::Options::OptionsCategory category_group(OptionCategory category) {
+    using Group = launcher::Options::OptionsCategory;
+    switch (category) {
+        case OptionCategory::DLLHooks:
+        case OptionCategory::GameOptions:
+        case OptionCategory::AdvancedGameOptions:
+        case OptionCategory::CabPeripherals:
+            return Group::GameOptions;
+        case OptionCategory::Monitor:
+        case OptionCategory::Graphics:
+        case OptionCategory::FullScreenSettings:
+        case OptionCategory::WindowedSettings:
+        case OptionCategory::GameWindowedSettings:
+            return Group::Display;
+        case OptionCategory::Audio:
+        case OptionCategory::AudioConversion:
+        case OptionCategory::AudioHacks:
+            return Group::Audio;
+        case OptionCategory::Network:
+        case OptionCategory::AutoPIN:
+        case OptionCategory::AdvancedNetwork:
+        case OptionCategory::NetworkDev:
+            return Group::Network;
+        case OptionCategory::GeneralOverlay:
+        case OptionCategory::GameOverlay:
+        case OptionCategory::OBSControl:
+            return Group::Overlay;
+        case OptionCategory::Performance:
+        case OptionCategory::Miscellaneous:
+        case OptionCategory::Mouse:
+        case OptionCategory::TouchParameters:
+        case OptionCategory::IOOptions:
+        case OptionCategory::NFCCardReaders:
+            return Group::Advanced;
+        case OptionCategory::PathOverrides:
+        case OptionCategory::IOModules:
+        case OptionCategory::Development:
+        case OptionCategory::DebugLog:
+            return Group::Dev;
+        case OptionCategory::CompanionAPI:
+        case OptionCategory::SerialAPI:
+        case OptionCategory::APIDev:
+        case OptionCategory::BT5API:
+            return Group::API;
+        case OptionCategory::Count:
+            break;
+    }
+    return Group::Everything;
+}
+
+static constexpr auto ALL_CATEGORIES = enum_values<OptionCategory>();
+static constexpr auto ALL_QUICK_SETTING_CATEGORIES = enum_values<QuickSettingCategory>();
+
+static_assert(std::ranges::is_sorted(ALL_CATEGORIES, {}, category_group),
+    "OptionCategory enumerators must be grouped by OptionsCategory");
+
+std::span<const OptionCategory> launcher::get_categories(Options::OptionsCategory group) {
+    if (group == Options::OptionsCategory::Everything) {
+        return ALL_CATEGORIES;
+    }
+    return std::ranges::equal_range(ALL_CATEGORIES, group, {}, category_group);
+}
+
+std::span<const QuickSettingCategory> launcher::get_quick_setting_categories() {
+    return ALL_QUICK_SETTING_CATEGORIES;
 }
 
 Option *launcher::Options::find(std::string_view name) {
@@ -3499,42 +3476,6 @@ Option *launcher::Options::find(std::string_view name) {
 
 const Option *launcher::Options::find(std::string_view name) const {
     return const_cast<Options *>(this)->find(name);
-}
-
-void launcher::validate_option_categories() {
-    // every category the grouped Options nav can display, gathered straight from
-    // get_categories() so this stays in sync with the actual nav. the Everything
-    // group maps to CATEGORY_ORDER_NONE ("") and is intentionally excluded.
-    static const Options::OptionsCategory groups[] = {
-        Options::OptionsCategory::GameOptions,
-        Options::OptionsCategory::Display,
-        Options::OptionsCategory::Audio,
-        Options::OptionsCategory::Network,
-        Options::OptionsCategory::Overlay,
-        Options::OptionsCategory::Advanced,
-        Options::OptionsCategory::Dev,
-        Options::OptionsCategory::API,
-    };
-    std::set<std::string_view> valid;
-    for (auto group : groups) {
-        for (const auto &category : get_categories(group)) {
-            if (!category.empty()) {
-                valid.insert(category);
-            }
-        }
-    }
-
-    // any definition whose category is not in a group list is orphaned: it only
-    // shows up under Search, never in the grouped Options nav/content. treat this
-    // as fatal so it is caught immediately during development.
-    const Options options;
-    for (const auto &option : options.all()) {
-        const auto &definition = option.get_definition();
-        if (!valid.contains(definition.category)) {
-            log_fatal("options", "option -{} has orphaned category \"{}\"",
-                definition.name, definition.category);
-        }
-    }
 }
 
 static std::optional<std::string_view> match_flag(const OptionDefinition &definition, std::string_view argument) {
@@ -3558,10 +3499,6 @@ static std::optional<std::string_view> match_flag(const OptionDefinition &defini
 }
 
 std::unique_ptr<launcher::Options> launcher::parse_options(int argc, char *argv[]) {
-
-    // one-time sanity check that every option lands in a known nav category
-    static std::once_flag validate_once;
-    std::call_once(validate_once, validate_option_categories);
 
     auto options = std::make_unique<Options>();
 
