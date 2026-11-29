@@ -39,6 +39,7 @@
 
 #include "bi2a.h"
 #include "bi2x_hook.h"
+#include "dxva2.h"
 #include "ezusb.h"
 #include "io.h"
 #include "poke.h"
@@ -311,8 +312,9 @@ namespace games::iidx {
 
     void IIDXGame::attach() {
         Game::attach();
-        // IO boards
         auto options = games::get_options(eamuse_get_game());
+
+        // IO boards
         if (!options->at(launcher::Options::IIDXBIO2FW).value_bool()) {
 
             // reduce boot wait time
@@ -454,6 +456,10 @@ namespace games::iidx {
 
         if (TDJ_MODE) {
             sysutils::hook_EnumDisplayDevicesA();
+
+            // dxvk workaround for movie decoder
+            init_dxva2_workaround(
+                options->at(launcher::Options::IIDXNoDxva2).value_text());
         }
 
 #endif
