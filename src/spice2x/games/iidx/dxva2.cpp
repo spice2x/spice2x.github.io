@@ -1,6 +1,7 @@
 #include "dxva2.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 
 #include <windows.h>
@@ -46,18 +47,20 @@ namespace games::iidx {
     }
 
     static HRESULT WINAPI create_dxva2_manager_hook(UINT *reset_token, IDirect3DDeviceManager9 **manager) {
-        if (force_dxva2_workaround) {
-            return E_FAIL;
+        if (!force_dxva2_workaround && !graphics_d3d9_is_dxvk()) {
+            return create_dxva2_manager_orig(reset_token, manager);
         }
 
         // dxvk can create the manager without providing a usable decoder; failing creation
         // lets iidx fall back to software decoding on builds that support it.
-        if (graphics_d3d9_is_dxvk()) {
-            return E_FAIL;
+        static std::atomic_bool logged = false;
+        if (!logged.exchange(true, std::memory_order_relaxed)) {
+            log_info(
+                "iidx",
+                "DXVA2 workaround active ({}): returning E_FAIL from DXVA2CreateDirect3DDeviceManager9",
+                force_dxva2_workaround ? "forced on by user" : "automatically for DXVK");
         }
-
-        // use normal dxva2 decoder path
-        return create_dxva2_manager_orig(reset_token, manager);
+        return E_FAIL;
     }
 
     void init_dxva2_workaround(std::string_view mode) {
