@@ -44,7 +44,7 @@ namespace ImGui {
                 ImGuiPopupPositionPolicy_Tooltip));
     }
 
-    void HelpTooltip(const char* desc) {
+    void HelpTooltip(std::string_view desc) {
         ImGui::PushStyleColor(ImGuiCol_Border, bg);
         ImGui::PushStyleColor(ImGuiCol_BorderShadow, bg);
         ImGui::PushStyleColor(ImGuiCol_PopupBg, bg);
@@ -60,7 +60,7 @@ namespace ImGui {
         ImGui::PopStyleColor(4);
     }
 
-    void HelpMarker(const char* desc) {
+    void HelpMarker(std::string_view desc) {
         ImGui::TextDisabled("(?)");
         if (ImGui::IsItemHovered(TOOLTIP_FLAGS)) {
             HelpTooltip(desc);

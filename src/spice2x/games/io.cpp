@@ -53,7 +53,7 @@ namespace games {
     static robin_hood::unordered_map<std::string, std::string> analogs_help;
     static robin_hood::unordered_map<std::string, std::vector<Analog> &> analogs;
     static robin_hood::unordered_map<std::string, std::vector<Light> &> lights;
-    static robin_hood::unordered_map<std::string, std::vector<Option>> options;
+    static robin_hood::unordered_map<std::string, std::unique_ptr<launcher::Options>> options;
     static robin_hood::unordered_map<std::string, std::vector<std::vector<std::string>>> file_hints;
 
     static void initialize() {
@@ -587,22 +587,12 @@ namespace games {
         return &it->second;
     }
 
-    static std::vector<Option> gen_options(const std::string &game) {
-
-        // get options
+    static std::unique_ptr<launcher::Options> gen_options(const std::string &game) {
         auto options = GameAPI::Options::getOptions(game);
-
-        // sort options
-        GameAPI::Options::sortOptions(options, launcher::get_option_definitions());
-
-        // merge options
-        auto merged = launcher::merge_options(options, *LAUNCHER_OPTIONS);
-
-        // return result
-        return merged;
+        return launcher::merge_options(*options, *LAUNCHER_OPTIONS);
     }
 
-    std::vector<Option> *get_options(const std::string &game) {
+    launcher::Options *get_options(const std::string &game) {
         initialize();
 
         if (game.empty()) {
@@ -611,11 +601,10 @@ namespace games {
 
         auto it = options.find(game);
         if (it == options.end()) {
-            options[game] = gen_options(game);
-            return &options[game];
+            return (options[game] = gen_options(game)).get();
         }
 
-        return &it->second;
+        return it->second.get();
     }
 
     std::vector<std::vector<std::string>> *get_game_file_hints(const std::string &game) {
