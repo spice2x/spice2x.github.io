@@ -82,6 +82,7 @@
 #include "hooks/audio/backends/wasapi/downmix.h"
 #include "hooks/debughook.h"
 #include "hooks/devicehook.h"
+#include "hooks/eventlog.h"
 #include "hooks/graphics/nvenc_hook.h"
 #include "hooks/input/dinput8/hook.h"
 #include "hooks/graphics/graphics.h"
@@ -2709,6 +2710,7 @@ int main_implementation(int argc, char *argv[]) {
 
     // load game
     avs::game::load_dll();
+    hooks::eventlog::init(avs::game::DLL_INSTANCE);
 
     // attach games
     for (auto game : games) {

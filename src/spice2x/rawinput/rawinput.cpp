@@ -275,7 +275,6 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
 
     // extract information out of name
     auto device_info = rawinput::RawInputManager::get_device_info(device_name);
-    auto device_description = rawinput::RawInputManager::rawinput_get_device_description(device_info, device_name);
 
     // get device information
     RID_DEVICE_INFO rawinput_device_info {};
@@ -301,15 +300,16 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
     new_device.id = unique_id;
     new_device.handle = device->hDevice;
     new_device.name = device_name;
-    new_device.desc = device_description;
     new_device.info = device_info;
     new_device.input_time = get_performance_seconds();
     switch (device->dwType) {
         case RIM_TYPEMOUSE:
+            new_device.desc = rawinput_get_device_description(device_info, device_name);
             new_device.type = MOUSE;
             new_device.mouseInfo = new DeviceMouseInfo();
             break;
         case RIM_TYPEKEYBOARD:
+            new_device.desc = rawinput_get_device_description(device_info, device_name);
             new_device.type = KEYBOARD;
             new_device.keyboardInfo = new DeviceKeyboardInfo();
             break;
@@ -402,13 +402,6 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
                     prod_ws = wchar_to_u8(prod_str_buffer);
                 }
 
-                // For Bluetooth LE HID devices (e.g., newer Xbox controllers) HidD_GetProductString
-                // and HidD_GetManufacturerString will return blank strings.
-                // https://docs.microsoft.com/en-us/answers/questions/401236/hidd-getproductstring-with-ble-hid-device.html
-                if (man_ws.empty() && prod_ws.empty()) {
-                    prod_ws = device_description;
-                }
-
                 // build desc string
                 std::string desc_ws;
                 if (string_begins_with(prod_ws, man_ws)) {
@@ -426,6 +419,12 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
                 if (!HidD_GetAttributes(hid_handle, &hid_attributes)) {
                     log_warning("rawinput", "failed to get HID device attributes for {}", device_name);
                 }
+            }
+            // For Bluetooth LE HID devices (e.g., newer Xbox controllers) HidD_GetProductString
+            // and HidD_GetManufacturerString will return blank strings.
+            // https://docs.microsoft.com/en-us/answers/questions/401236/hidd-getproductstring-with-ble-hid-device.html
+            if (new_device.desc.empty()) {
+                new_device.desc = rawinput_get_device_description(device_info, device_name);
             }
 
             // get button caps
