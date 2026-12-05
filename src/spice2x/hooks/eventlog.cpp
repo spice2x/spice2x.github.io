@@ -18,14 +18,20 @@ namespace hooks::eventlog {
     static std::mutex handles_mutex;
     static std::set<HANDLE> local_log_handles;
 
-    static void track_local_log(HANDLE handle) {
+    static HANDLE record_open(HANDLE handle, bool local) {
         // bookkeeping must not change the last error left by OpenEventLog
         auto error = GetLastError();
         {
             std::lock_guard lock(handles_mutex);
-            local_log_handles.insert(handle);
+            if (local) {
+                local_log_handles.insert(handle);
+            } else {
+                // another DLL may have closed a local handle without going through our hook
+                local_log_handles.erase(handle);
+            }
         }
         SetLastError(error);
+        return handle;
     }
 
     static bool is_local_log(HANDLE handle) {
@@ -35,18 +41,12 @@ namespace hooks::eventlog {
 
     static HANDLE WINAPI OpenEventLogA_hook(LPCSTR server, LPCSTR source) {
         auto handle = OpenEventLogA_orig(server, source);
-        if (handle && (!server || !*server)) {
-            track_local_log(handle);
-        }
-        return handle;
+        return handle ? record_open(handle, !server || !*server) : nullptr;
     }
 
     static HANDLE WINAPI OpenEventLogW_hook(LPCWSTR server, LPCWSTR source) {
         auto handle = OpenEventLogW_orig(server, source);
-        if (handle && (!server || !*server)) {
-            track_local_log(handle);
-        }
-        return handle;
+        return handle ? record_open(handle, !server || !*server) : nullptr;
     }
 
     static BOOL WINAPI CloseEventLog_hook(HANDLE handle) {
@@ -75,9 +75,22 @@ namespace hooks::eventlog {
         return result;
     }
 
+    static bool valid_read_flags(DWORD flags) {
+        // exactly one positioning mode and one direction; pass unknown bits through to Windows
+        switch (flags) {
+            case EVENTLOG_SEQUENTIAL_READ | EVENTLOG_FORWARDS_READ:
+            case EVENTLOG_SEQUENTIAL_READ | EVENTLOG_BACKWARDS_READ:
+            case EVENTLOG_SEEK_READ | EVENTLOG_FORWARDS_READ:
+            case EVENTLOG_SEEK_READ | EVENTLOG_BACKWARDS_READ:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     static BOOL read_event_log(decltype(ReadEventLogA) *original, HANDLE handle, DWORD flags,
             DWORD offset, LPVOID buffer, DWORD size, DWORD *bytes_read, DWORD *needed) {
-        if (!is_local_log(handle)) {
+        if (!valid_read_flags(flags) || !is_local_log(handle)) {
             return original(handle, flags, offset, buffer, size, bytes_read, needed);
         }
 
