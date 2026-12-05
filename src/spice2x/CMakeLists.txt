@@ -599,6 +599,7 @@ set(SOURCE_FILES ${SOURCE_FILES}
         hooks/cfgmgr32hook.cpp
         hooks/debughook.cpp
         hooks/devicehook.cpp
+        hooks/eventlog.cpp
         hooks/graphics/graphics.cpp
         hooks/graphics/graphics_windowed.cpp
         hooks/graphics/jpeg_encoder.cpp

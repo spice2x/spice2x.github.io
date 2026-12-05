@@ -2116,9 +2116,6 @@ namespace avs {
                     log_fatal("avs-core", "unknown AVS boot procedure");
             }
 
-            // wait a bit for output
-            Sleep(100);
-
             // destroy config
             config_destroy(config);
         }

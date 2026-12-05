@@ -6,6 +6,7 @@
 *.iws
 
 # CMake
+/build/
 cmake-build*
 
 # user config
