@@ -1,5 +1,6 @@
 #include "screen_resize.h"
 
+#include <algorithm>
 #include "avs/game.h"
 #include "external/rapidjson/document.h"
 #include "external/rapidjson/pointer.h"
@@ -97,7 +98,24 @@ namespace cfg {
             int duplicate = 0;
             load_int_value(doc, root + prefix + "duplicate", duplicate);
             scene.duplicate = static_cast<cfg::ScreenDuplicateMode>(duplicate);
+
+            load_bool_value(doc, root + prefix + "split_mode", scene.split_mode);
+            if (load_float_value(doc, root + prefix + "split_ratio", scene.split_ratio)) {
+                scene.split_ratio = std::clamp(scene.split_ratio, 0.1f, 0.9f);
+            }
+            load_bool_value(doc, root + prefix + "split_swap_sides", scene.split_swap_sides);
+
+            auto load_split_region = [&](const std::string& sub, split_region_setting& region) {
+                load_int_value(doc, root + prefix + sub + "/offset_x", region.offset_x);
+                load_int_value(doc, root + prefix + sub + "/offset_y", region.offset_y);
+                load_float_value(doc, root + prefix + sub + "/scale_x", region.scale_x);
+                load_float_value(doc, root + prefix + sub + "/scale_y", region.scale_y);
+                load_bool_value(doc, root + prefix + sub + "/keep_aspect_ratio", region.keep_aspect_ratio);
+            };
+            load_split_region("split_left", scene.split_left);
+            load_split_region("split_right", scene.split_right);
         }
+        this->need_surface_clean = true;
 
         // windowed settings are always under game settings
         root = "/sp2x_games/" + eamuse_get_game() + "/";
@@ -212,6 +230,20 @@ namespace cfg {
             rapidjson::Pointer(root + prefix + "scale_y").Set(doc, scene.scale_y);
             rapidjson::Pointer(root + prefix + "keep_aspect_ratio").Set(doc, scene.keep_aspect_ratio);
             rapidjson::Pointer(root + prefix + "duplicate").Set(doc, scene.duplicate);
+
+            rapidjson::Pointer(root + prefix + "split_mode").Set(doc, scene.split_mode);
+            rapidjson::Pointer(root + prefix + "split_ratio").Set(doc, scene.split_ratio);
+            rapidjson::Pointer(root + prefix + "split_swap_sides").Set(doc, scene.split_swap_sides);
+
+            auto save_split_region = [&](const std::string& sub, const split_region_setting& region) {
+                rapidjson::Pointer(root + prefix + sub + "/offset_x").Set(doc, region.offset_x);
+                rapidjson::Pointer(root + prefix + sub + "/offset_y").Set(doc, region.offset_y);
+                rapidjson::Pointer(root + prefix + sub + "/scale_x").Set(doc, region.scale_x);
+                rapidjson::Pointer(root + prefix + sub + "/scale_y").Set(doc, region.scale_y);
+                rapidjson::Pointer(root + prefix + sub + "/keep_aspect_ratio").Set(doc, region.keep_aspect_ratio);
+            };
+            save_split_region("split_left", scene.split_left);
+            save_split_region("split_right", scene.split_right);
         }
 
         // windowed mode settings

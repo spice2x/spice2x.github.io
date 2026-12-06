@@ -21,6 +21,14 @@ namespace cfg {
         CopyRight = 2,
     };
 
+    struct split_region_setting {
+        int offset_x = 0;
+        int offset_y = 0;
+        float scale_x = 1.0f;
+        float scale_y = 1.0f;
+        bool keep_aspect_ratio = true;
+    };
+
     struct fullscreen_setting {
         int offset_x = 0;
         int offset_y = 0;
@@ -28,6 +36,13 @@ namespace cfg {
         float scale_y = 1.0;
         bool keep_aspect_ratio = true;
         ScreenDuplicateMode duplicate = ScreenDuplicateMode::None;
+
+        // dual-playfield / split-screen zoom settings (e.g. battle mode)
+        bool split_mode = false;
+        float split_ratio = 0.5f;
+        bool split_swap_sides = false;
+        split_region_setting split_left;
+        split_region_setting split_right;
     };
 
     extern std::optional<std::string> SCREEN_RESIZE_CFG_PATH_OVERRIDE;
