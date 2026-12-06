@@ -2,10 +2,6 @@
 
 #include "overlay/window.h"
 
-namespace cfg {
-    struct split_region_setting;
-}
-
 namespace overlay::windows {
 
     class ScreenResize : public Window {
@@ -24,8 +20,6 @@ namespace overlay::windows {
         uint32_t toggle_scene_state = ~0u;
 
         void build_fullscreen_config();
-        void build_split_region_config(
-            const char *id, const char *label, cfg::split_region_setting &region);
         void build_windowed_config();
         void build_footer();
         std::string hwnd_preview(int index, HWND hwnd);

@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <climits>
+
 #include <games/io.h>
 
 #include "screen_resize.h"
@@ -55,20 +58,8 @@ namespace overlay::windows {
         cfg::SCREENRESIZE->enable_screen_resize = false;
         cfg::SCREENRESIZE->screen_resize_current_scene = 0;
         cfg::SCREENRESIZE->enable_linear_filter = true;
-        for (size_t i = 0; i < std::size(cfg::SCREENRESIZE->scene_settings); i++) {
-            auto& scene = cfg::SCREENRESIZE->scene_settings[i];
-            scene.keep_aspect_ratio = true;
-            scene.offset_x = 0;
-            scene.offset_y = 0;
-            scene.scale_x = 1.f;
-            scene.scale_y = 1.f;
-            scene.duplicate = cfg::ScreenDuplicateMode::None;
-
-            scene.split_mode = false;
-            scene.split_ratio = 0.5f;
-            scene.split_swap_sides = false;
-            scene.split_left = {};
-            scene.split_right = {};
+        for (auto &scene : cfg::SCREENRESIZE->scene_settings) {
+            scene = {};
         }
         cfg::SCREENRESIZE->need_surface_clean = true;
 
@@ -108,43 +99,76 @@ namespace overlay::windows {
         build_footer();
     }
 
-    void ScreenResize::build_split_region_config(
-            const char *id, const char *label, cfg::split_region_setting &region) {
+    static bool split_scale_slider(const char *label, float &scale) {
+        return ImGui::SliderFloat(
+            label, &scale, cfg::split_region_setting::min_scale,
+            cfg::split_region_setting::max_scale, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+    }
+
+    static void build_split_region_config(const char *label, cfg::split_region_setting &region) {
         if (!ImGui::TreeNodeEx(label, ImGuiTreeNodeFlags_DefaultOpen)) {
             return;
         }
-        ImGui::PushID(id);
-
         ImGui::InputInt("X Offset", &region.offset_x);
-        ImGui::SameLine();
-        ImGui::HelpMarker("Hint: ctrl + click on +/- buttons to move quickly.");
-
         ImGui::InputInt("Y Offset", &region.offset_y);
-        ImGui::SameLine();
-        ImGui::HelpMarker("Hint: ctrl + click on +/- buttons to move quickly.");
 
-        if (ImGui::Checkbox("Keep Aspect Ratio", &region.keep_aspect_ratio)) {
-            if (region.keep_aspect_ratio) {
-                region.scale_y = region.scale_x;
-            }
+        if (ImGui::Checkbox("Keep Aspect Ratio", &region.keep_aspect_ratio) &&
+            region.keep_aspect_ratio) {
+            region.scale_y = region.scale_x;
         }
         if (region.keep_aspect_ratio) {
-            if (ImGui::SliderFloat("Scale", &region.scale_x, 0.6f, 3.0f)) {
+            if (split_scale_slider("Scale", region.scale_x)) {
                 region.scale_y = region.scale_x;
             }
-            ImGui::SameLine();
-            ImGui::HelpMarker("Hint: ctrl + click on the slider to type in a numeric value.");
         } else {
-            ImGui::SliderFloat("Width Scale", &region.scale_x, 0.6f, 3.0f);
-            ImGui::SameLine();
-            ImGui::HelpMarker("Hint: ctrl + click on the slider to type in a numeric value.");
-            ImGui::SliderFloat("Height Scale", &region.scale_y, 0.6f, 3.0f);
-            ImGui::SameLine();
-            ImGui::HelpMarker("Hint: ctrl + click on the slider to type in a numeric value.");
+            split_scale_slider("Width Scale", region.scale_x);
+            split_scale_slider("Height Scale", region.scale_y);
         }
 
-        ImGui::PopID();
         ImGui::TreePop();
+    }
+
+    static cfg::split_region_setting mirror_split_region(cfg::split_region_setting region) {
+        region.offset_x = static_cast<int>(
+            std::min<int64_t>(-static_cast<int64_t>(region.offset_x), INT_MAX));
+        return region;
+    }
+
+    static void build_split_config(cfg::split_screen_setting &split) {
+        float divider = split.swap_sides ? 1.0f - split.ratio : split.ratio;
+        if (ImGui::SliderFloat(
+                "Split Position", &divider, cfg::split_screen_setting::min_ratio,
+                cfg::split_screen_setting::max_ratio, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
+            split.ratio = split.swap_sides ? 1.0f - divider : divider;
+        }
+        ImGui::SameLine();
+        ImGui::HelpMarker("Position of the divider from the left edge (0.50 = center).");
+
+        ImGui::Checkbox("Swap Sides", &split.swap_sides);
+        ImGui::SameLine();
+        ImGui::HelpMarker("Swap the playfields without changing their widths, zoom, or offsets.");
+
+        if (ImGui::Button("Mirror 1P -> 2P")) {
+            split.right = mirror_split_region(split.left);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Mirror 2P -> 1P")) {
+            split.left = mirror_split_region(split.right);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Reset Split")) {
+            split = {};
+            split.enabled = true;
+        }
+        ImGui::SameLine();
+        ImGui::HelpMarker("Mirror copies zoom and offsets, but reverses the X offset.");
+
+        build_split_region_config(split.swap_sides
+            ? "1P Playfield (Displayed Right)###split_left"
+            : "1P Playfield (Left)###split_left", split.left);
+        build_split_region_config(split.swap_sides
+            ? "2P Playfield (Displayed Left)###split_right"
+            : "2P Playfield (Right)###split_right", split.right);
     }
 
     void ScreenResize::build_fullscreen_config() {
@@ -184,7 +208,8 @@ namespace overlay::windows {
 
         auto& scene = cfg::SCREENRESIZE->scene_settings[cfg::SCREENRESIZE->screen_resize_current_scene];
 
-        const bool split_changed = ImGui::Checkbox("Split Screen (Dual Playfield)", &scene.split_mode);
+        const bool split_changed =
+            ImGui::Checkbox("Split Screen (Dual Playfield)", &scene.split.enabled);
         ImGui::SameLine();
         ImGui::HelpMarker(
             "Split the screen into independent Left (1P) and Right (2P) zoom viewports, "
@@ -193,51 +218,8 @@ namespace overlay::windows {
             cfg::SCREENRESIZE->need_surface_clean = true;
         }
 
-        if (scene.split_mode) {
-            if (ImGui::SliderFloat("Split Position", &scene.split_ratio, 0.1f, 0.9f, "%.2f")) {
-                scene.split_ratio = CLAMP(scene.split_ratio, 0.1f, 0.9f);
-            }
-            ImGui::SameLine();
-            ImGui::HelpMarker(
-                "Horizontal divider position between the left and right viewports (0.50 = 50/50). "
-                "Ctrl + click to type in a numeric value.");
-
-            ImGui::Checkbox("Swap Sides", &scene.split_swap_sides);
-            ImGui::SameLine();
-            ImGui::HelpMarker(
-                "Visually swap 1P (left) and 2P (right) playfields on screen "
-                "while keeping each playfield's individual zoom and offset.");
-
-            if (ImGui::Button("Mirror 1P -> 2P")) {
-                scene.split_right = scene.split_left;
-                scene.split_right.offset_x = -scene.split_left.offset_x;
-            }
-            ImGui::SameLine();
-            if (ImGui::Button("Mirror 2P -> 1P")) {
-                scene.split_left = scene.split_right;
-                scene.split_left.offset_x = -scene.split_right.offset_x;
-            }
-            ImGui::SameLine();
-            if (ImGui::Button("Reset Split")) {
-                scene.split_ratio = 0.5f;
-                scene.split_swap_sides = false;
-                scene.split_left = {};
-                scene.split_right = {};
-            }
-            ImGui::SameLine();
-            ImGui::HelpMarker(
-                "Mirror copies zoom and offset to the other playfield with an inverted X offset "
-                "for symmetric Battle layouts.");
-
-            const char *left_label = scene.split_swap_sides
-                ? "1P Playfield (Displayed Right)###split_left"
-                : "1P Playfield (Left)###split_left";
-            const char *right_label = scene.split_swap_sides
-                ? "2P Playfield (Displayed Left)###split_right"
-                : "2P Playfield (Right)###split_right";
-
-            this->build_split_region_config("split_left", left_label, scene.split_left);
-            this->build_split_region_config("split_right", right_label, scene.split_right);
+        if (scene.split.enabled) {
+            build_split_config(scene.split);
         } else {
             // general settings
             ImGui::InputInt("X Offset", &scene.offset_x);

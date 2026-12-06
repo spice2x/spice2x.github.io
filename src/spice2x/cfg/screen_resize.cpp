@@ -1,6 +1,7 @@
 #include "screen_resize.h"
 
 #include <algorithm>
+#include <cmath>
 #include "avs/game.h"
 #include "external/rapidjson/document.h"
 #include "external/rapidjson/pointer.h"
@@ -99,21 +100,7 @@ namespace cfg {
             load_int_value(doc, root + prefix + "duplicate", duplicate);
             scene.duplicate = static_cast<cfg::ScreenDuplicateMode>(duplicate);
 
-            load_bool_value(doc, root + prefix + "split_mode", scene.split_mode);
-            if (load_float_value(doc, root + prefix + "split_ratio", scene.split_ratio)) {
-                scene.split_ratio = std::clamp(scene.split_ratio, 0.1f, 0.9f);
-            }
-            load_bool_value(doc, root + prefix + "split_swap_sides", scene.split_swap_sides);
-
-            auto load_split_region = [&](const std::string& sub, split_region_setting& region) {
-                load_int_value(doc, root + prefix + sub + "/offset_x", region.offset_x);
-                load_int_value(doc, root + prefix + sub + "/offset_y", region.offset_y);
-                load_float_value(doc, root + prefix + sub + "/scale_x", region.scale_x);
-                load_float_value(doc, root + prefix + sub + "/scale_y", region.scale_y);
-                load_bool_value(doc, root + prefix + sub + "/keep_aspect_ratio", region.keep_aspect_ratio);
-            };
-            load_split_region("split_left", scene.split_left);
-            load_split_region("split_right", scene.split_right);
+            load_split_config(doc, root + prefix, scene.split);
         }
         this->need_surface_clean = true;
 
@@ -197,6 +184,70 @@ namespace cfg {
         return false;
     }
 
+    static void load_split_scale(
+            const rapidjson::Document &doc, const std::string &path, float &scale) {
+        const auto value = rapidjson::Pointer(path).Get(doc);
+        if (!value) {
+            return;
+        }
+        if (value->IsNumber()) {
+            const double number = value->GetDouble();
+            if (std::isfinite(number) && number >= split_region_setting::min_scale &&
+                number <= split_region_setting::max_scale) {
+                scale = static_cast<float>(number);
+                return;
+            }
+        }
+        log_warning("ScreenResize", "{} must be a number from {} to {}; using default",
+            path, split_region_setting::min_scale, split_region_setting::max_scale);
+        scale = split_region_setting::default_scale;
+    }
+
+    void ScreenResize::load_split_region(
+            rapidjson::Document &doc, const std::string &path, split_region_setting &region) {
+        load_int_value(doc, path + "offset_x", region.offset_x);
+        load_int_value(doc, path + "offset_y", region.offset_y);
+        load_split_scale(doc, path + "scale_x", region.scale_x);
+        load_split_scale(doc, path + "scale_y", region.scale_y);
+        load_bool_value(doc, path + "keep_aspect_ratio", region.keep_aspect_ratio);
+    }
+
+    void ScreenResize::load_split_config(
+            rapidjson::Document &doc, const std::string &path, split_screen_setting &split) {
+        load_bool_value(doc, path + "split_mode", split.enabled);
+        const auto ratio = rapidjson::Pointer(path + "split_ratio").Get(doc);
+        if (ratio) {
+            if (ratio->IsNumber() && std::isfinite(ratio->GetDouble())) {
+                split.ratio = static_cast<float>(std::clamp(
+                    ratio->GetDouble(), split_screen_setting::min_ratio,
+                    split_screen_setting::max_ratio));
+            } else {
+                log_warning("ScreenResize", "{}split_ratio must be a finite number", path);
+            }
+        }
+        load_bool_value(doc, path + "split_swap_sides", split.swap_sides);
+        load_split_region(doc, path + "split_left/", split.left);
+        load_split_region(doc, path + "split_right/", split.right);
+    }
+
+    static void save_split_region(
+            rapidjson::Document &doc, const std::string &path, const split_region_setting &region) {
+        rapidjson::Pointer(path + "offset_x").Set(doc, region.offset_x);
+        rapidjson::Pointer(path + "offset_y").Set(doc, region.offset_y);
+        rapidjson::Pointer(path + "scale_x").Set(doc, region.scale_x);
+        rapidjson::Pointer(path + "scale_y").Set(doc, region.scale_y);
+        rapidjson::Pointer(path + "keep_aspect_ratio").Set(doc, region.keep_aspect_ratio);
+    }
+
+    static void save_split_config(
+            rapidjson::Document &doc, const std::string &path, const split_screen_setting &split) {
+        rapidjson::Pointer(path + "split_mode").Set(doc, split.enabled);
+        rapidjson::Pointer(path + "split_ratio").Set(doc, split.ratio);
+        rapidjson::Pointer(path + "split_swap_sides").Set(doc, split.swap_sides);
+        save_split_region(doc, path + "split_left/", split.left);
+        save_split_region(doc, path + "split_right/", split.right);
+    }
+
     void ScreenResize::config_save() {
         rapidjson::Document doc;
         std::string config = fileutils::text_read(this->config_path);
@@ -231,19 +282,7 @@ namespace cfg {
             rapidjson::Pointer(root + prefix + "keep_aspect_ratio").Set(doc, scene.keep_aspect_ratio);
             rapidjson::Pointer(root + prefix + "duplicate").Set(doc, scene.duplicate);
 
-            rapidjson::Pointer(root + prefix + "split_mode").Set(doc, scene.split_mode);
-            rapidjson::Pointer(root + prefix + "split_ratio").Set(doc, scene.split_ratio);
-            rapidjson::Pointer(root + prefix + "split_swap_sides").Set(doc, scene.split_swap_sides);
-
-            auto save_split_region = [&](const std::string& sub, const split_region_setting& region) {
-                rapidjson::Pointer(root + prefix + sub + "/offset_x").Set(doc, region.offset_x);
-                rapidjson::Pointer(root + prefix + sub + "/offset_y").Set(doc, region.offset_y);
-                rapidjson::Pointer(root + prefix + sub + "/scale_x").Set(doc, region.scale_x);
-                rapidjson::Pointer(root + prefix + sub + "/scale_y").Set(doc, region.scale_y);
-                rapidjson::Pointer(root + prefix + sub + "/keep_aspect_ratio").Set(doc, region.keep_aspect_ratio);
-            };
-            save_split_region("split_left", scene.split_left);
-            save_split_region("split_right", scene.split_right);
+            save_split_config(doc, root + prefix, scene.split);
         }
 
         // windowed mode settings
@@ -259,7 +298,10 @@ namespace cfg {
         // build JSON
         rapidjson::StringBuffer buffer;
         rapidjson::PrettyWriter<rapidjson::StringBuffer> writer(buffer);
-        doc.Accept(writer);
+        if (!doc.Accept(writer)) {
+            log_warning("ScreenResize", "unable to serialize config; existing file left unchanged");
+            return;
+        }
 
         // save to file
         if (fileutils::write_config_file("ScreenResize", this->config_path, buffer.GetString())) {
