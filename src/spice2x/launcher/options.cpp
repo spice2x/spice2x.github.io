@@ -3582,6 +3582,7 @@ std::unique_ptr<std::vector<Option>> launcher::parse_options(int argc, char *arg
                                 // validate it is an integer
                                 try {
                                     auto _ = std::stoull(argv[i], nullptr, 16);
+                                    option.value_add(argv[i]);
                                 } catch (const std::exception &ex) {
                                     log_fatal("options", "parameter for -{} is not a hex number: {}", alias, argv[i]);
                                 }
