@@ -157,12 +157,13 @@ namespace nvapi {
 
     static NvAPI_Status create_profile_if_needed(NvDRSSessionHandle h_session,
             NvDRSProfileHandle *h_profile, bool &changed) {
-        NvAPI_UnicodeString app_name;
-#ifdef SPICE64
-        memcpy_s(app_name, sizeof(app_name), L"spice64.exe", 12 * sizeof(wchar_t));
-#else
-        memcpy_s(app_name, sizeof(app_name), L"spice.exe", 10 * sizeof(wchar_t));
-#endif
+        const auto filename = libutils::executable_file_name();
+        if (filename.empty() || filename.size() >= NVAPI_UNICODE_STRING_MAX) {
+            log_warning("nvapi", "could not use the current executable name; skipping profile setup");
+            return NVAPI_INVALID_ARGUMENT;
+        }
+        NvAPI_UnicodeString app_name {};
+        memcpy_s(app_name, sizeof(app_name), filename.c_str(), (filename.size() + 1) * sizeof(wchar_t));
         auto application = NVDRS_APPLICATION {};
         application.version = NVDRS_APPLICATION_VER;
         auto status = NvAPI_DRS_FindApplicationByName(h_session, app_name, h_profile, &application);
@@ -192,11 +193,10 @@ namespace nvapi {
         }
 
         log_info("nvapi", "creating application profile");
+        memcpy_s(application.appName, sizeof(application.appName), app_name, sizeof(app_name));
 #ifdef SPICE64
-        memcpy_s(application.appName, sizeof(application.appName), L"spice64.exe", 12 * sizeof(wchar_t));
         memcpy_s(application.userFriendlyName, sizeof(application.userFriendlyName), L"spice64", 8 * sizeof(wchar_t));
 #else
-        memcpy_s(application.appName, sizeof(application.appName), L"spice.exe", 10 * sizeof(wchar_t));
         memcpy_s(application.userFriendlyName, sizeof(application.userFriendlyName), L"spice", 6 * sizeof(wchar_t));
 #endif
         if ((status = NvAPI_DRS_CreateApplication(h_session, *h_profile, &application)) != NVAPI_OK) {
@@ -259,7 +259,7 @@ namespace nvapi {
         }
 
         NvDRSProfileHandle h_profile = nullptr;
-        log_info("nvapi", "creating NVIDIA profile for spice(64).exe...");
+        log_info("nvapi", "checking NVIDIA application profile...");
         bool changed = false;
         if (create_profile_if_needed(h_session, &h_profile, changed) != NVAPI_OK) {
             NvAPI_DRS_DestroySession(h_session);

@@ -10,6 +10,7 @@ namespace libutils {
 
     // loaded module handle helpers
     std::filesystem::path module_file_name(HMODULE module);
+    std::wstring executable_file_name();
 
     // load library helpers
     HMODULE load_library(const char *module_name, bool fatal = true);

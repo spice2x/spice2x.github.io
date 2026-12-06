@@ -26,9 +26,9 @@ std::filesystem::path libutils::module_file_name(HMODULE module) {
     buf.resize(MAX_PATH + 1);
 
     while (true) {
-        auto size = GetModuleFileNameW(nullptr, buf.data(), buf.capacity());
+        auto size = GetModuleFileNameW(nullptr, buf.data(), buf.size());
 
-        if (GetLastError() != ERROR_INSUFFICIENT_BUFFER) {
+        if (size < buf.size()) {
             buf.resize(size);
             break;
         }
@@ -37,6 +37,10 @@ std::filesystem::path libutils::module_file_name(HMODULE module) {
     }
 
     return std::filesystem::path(std::move(buf));
+}
+
+std::wstring libutils::executable_file_name() {
+    return module_file_name(nullptr).filename().native();
 }
 
 static inline void load_library_fail(const std::filesystem::path &file_name, bool fatal) {
