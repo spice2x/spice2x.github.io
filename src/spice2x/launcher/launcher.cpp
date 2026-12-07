@@ -1,6 +1,7 @@
 #include <condition_variable>
 #include <iostream>
 #include <memory>
+#include <ranges>
 #include <vector>
 
 #include <cmath>
@@ -150,7 +151,7 @@ HANDLE LOG_FILE = INVALID_HANDLE_VALUE;
 std::string LOG_FILE_PATH = "";
 int LAUNCHER_ARGC = 0;
 char **LAUNCHER_ARGV = nullptr;
-std::unique_ptr<std::vector<Option>> LAUNCHER_OPTIONS;
+std::unique_ptr<launcher::Options> LAUNCHER_OPTIONS;
 
 std::mutex CARD_OVERRIDES_LOCK;
 std::string CARD_OVERRIDES[2];
@@ -280,20 +281,20 @@ int main_implementation(int argc, char *argv[]) {
     LAUNCHER_OPTIONS = launcher::parse_options(argc, argv);
 
     // command line override (must be done before merging options with cfg)
-    if (LAUNCHER_OPTIONS->at(launcher::Options::OptionConflictResolution).value_bool()) {
+    if (LAUNCHER_OPTIONS->OptionConflictResolution.value_bool()) {
         launcher::USE_CMD_OVERRIDE = true;
     }
 
     // determine config file path - must be done before anything else
-    const auto &cfg_path = LAUNCHER_OPTIONS->at(launcher::Options::ConfigurationPath);
+    const auto &cfg_path = LAUNCHER_OPTIONS->ConfigurationPath;
     if (cfg_path.is_active()) {
         CONFIG_PATH_OVERRIDE = cfg_path.value_text();
     }
 
     // detect model used to load option overrides
     auto options_version = launcher::detect_gameversion(
-            LAUNCHER_OPTIONS->at(launcher::Options::PathToEa3Config).value,
-            LAUNCHER_OPTIONS->at(launcher::Options::PathToBootstrap).value
+            LAUNCHER_OPTIONS->PathToEa3Config.value,
+            LAUNCHER_OPTIONS->PathToBootstrap.value
     );
     if (!options_version.model.empty() && options_version.model.size() < 4) {
         if (options_version.dest.size() == 1) {
@@ -323,8 +324,8 @@ int main_implementation(int argc, char *argv[]) {
 
     {
         // skip elevation only if AutoElevate is explicitly set to "user"
-        const bool skip_elevation = options[launcher::Options::AutoElevate].is_active() &&
-            options[launcher::Options::AutoElevate].value_text() == "user";
+        const bool skip_elevation = options.AutoElevate.is_active() &&
+            options.AutoElevate.value_text() == "user";
         if (!skip_elevation && !sysutils::is_running_as_admin()) {
             log_info("launcher", "relaunching with administrator privileges");
             if (sysutils::relaunch_as_admin()) {
@@ -341,43 +342,43 @@ int main_implementation(int argc, char *argv[]) {
 
     // check options
     // TODO: get rid of some booleans here and make use of the options directly
-    if (options[launcher::Options::OpenConfigurator].value_bool()) {
+    if (options.OpenConfigurator.value_bool()) {
         CHECK_DLL_IGNORE_ARCH = true;
         cfg::CONFIGURATOR_TYPE = cfg::ConfigType::Config;
         cfg_run = true;
     }
 
     // -ea, but ignored if -url is set
-    if (options[launcher::Options::EAmusementEmulation].value_bool() &&
-        !options[launcher::Options::ServiceURL].is_active()) {
+    if (options.EAmusementEmulation.value_bool() &&
+        !options.ServiceURL.is_active()) {
         avs::ea3::URL_SLASH = 1;
         easrv_port = 8080;
     }
 
-    if (options[launcher::Options::SmartEAmusement].value_bool()) {
+    if (options.SmartEAmusement.value_bool()) {
         easrv_smart = true;
     }
-    if (options[launcher::Options::EAmusementMaintenance].is_active()) {
-        easrv_maint = options[launcher::Options::EAmusementMaintenance].value_uint32() > 0;
+    if (options.EAmusementMaintenance.is_active()) {
+        easrv_maint = options.EAmusementMaintenance.value_uint32() > 0;
     }
-    if (options[launcher::Options::spice2x_EAmusementMaintenance].value_bool()) {
+    if (options.spice2x_EAmusementMaintenance.value_bool()) {
         easrv_maint = true;
     }
-    if (options[launcher::Options::WindowedMode].value_bool()) {
+    if (options.WindowedMode.value_bool()) {
         GRAPHICS_WINDOWED = true;
     }
-    if (options[launcher::Options::GraphicsForceRefresh].is_active()) {
-        GRAPHICS_FORCE_REFRESH = options[launcher::Options::GraphicsForceRefresh].value_uint32();
+    if (options.GraphicsForceRefresh.is_active()) {
+        GRAPHICS_FORCE_REFRESH = options.GraphicsForceRefresh.value_uint32();
     }
-    if (options[launcher::Options::FullscreenSubRefreshRate].is_active()) {
+    if (options.FullscreenSubRefreshRate.is_active()) {
         GRAPHICS_FORCE_REFRESH_SUB =
-            options[launcher::Options::FullscreenSubRefreshRate].value_uint32();
+            options.FullscreenSubRefreshRate.value_uint32();
     }
-    if (options[launcher::Options::GraphicsForceSingleAdapter].value_bool()) {
+    if (options.GraphicsForceSingleAdapter.value_bool()) {
         GRAPHICS_FORCE_SINGLE_ADAPTER = true;
     }
-    if (options[launcher::Options::ForceBackBufferCount].is_active()) {
-        const auto n = options[launcher::Options::ForceBackBufferCount].value_uint32();
+    if (options.ForceBackBufferCount.is_active()) {
+        const auto n = options.ForceBackBufferCount.value_uint32();
         if (n == 2 || n == 3) {
             // user provided 2 => double buffering => 1 back buffer
             // user provided 3 => triple buffering => 2 back buffers
@@ -386,57 +387,57 @@ int main_implementation(int argc, char *argv[]) {
             log_warning("graphics", "invalid parameter specified for -vsyncbuffer: {}", n);
         }
     }
-    if (options[launcher::Options::spice2x_IIDXNoSub].value_bool()) {
+    if (options.spice2x_IIDXNoSub.value_bool()) {
         GRAPHICS_FORCE_SINGLE_ADAPTER = true;
         GRAPHICS_PREVENT_SECONDARY_WINDOWS = true;
     }
-    if (options[launcher::Options::spice2x_SDVXNoSub].value_bool()) {
+    if (options.spice2x_SDVXNoSub.value_bool()) {
         GRAPHICS_FORCE_SINGLE_ADAPTER = true;
         GRAPHICS_PREVENT_SECONDARY_WINDOWS = true;
     }
-    if (options[launcher::Options::DXDisplayAdapter].is_active() &&
-        options[launcher::Options::DXDisplayAdapter].value_uint32() != D3DADAPTER_DEFAULT) {
-        D3D9_ADAPTER = options[launcher::Options::DXDisplayAdapter].value_uint32();
+    if (options.DXDisplayAdapter.is_active() &&
+        options.DXDisplayAdapter.value_uint32() != D3DADAPTER_DEFAULT) {
+        D3D9_ADAPTER = options.DXDisplayAdapter.value_uint32();
 
         // when we fix up adapter numbers, we only fix the first adapter, and not any subsequent
         // adapters, so we can't deal with multi-monitor games
         GRAPHICS_FORCE_SINGLE_ADAPTER = true;
     }
-    if (options[launcher::Options::CaptureCursor].value_bool()) {
+    if (options.CaptureCursor.value_bool()) {
         GRAPHICS_CAPTURE_CURSOR = true;
     }
-    if (options[launcher::Options::ShowCursor].value_bool()) {
+    if (options.ShowCursor.value_bool()) {
         GRAPHICS_SHOW_CURSOR = true;
     }
-    if (options[launcher::Options::VerboseGraphicsLogging].value_bool()) {
+    if (options.VerboseGraphicsLogging.value_bool()) {
         GRAPHICS_LOG_HRESULT = true;
     }
-    if (options[launcher::Options::VerboseAVSLogging].value_bool()) {
+    if (options.VerboseAVSLogging.value_bool()) {
         hooks::avs::config::LOG = true;
     }
-    if (options[launcher::Options::AllowEA3Verbose].value_bool()) {
+    if (options.AllowEA3Verbose.value_bool()) {
         avs::ea3::EA3_DEBUG_VERBOSE = true;
     }
 
     std::optional<graphics_orientation> monitor_orientation;
-    if (options[launcher::Options::spice2x_AutoOrientation].is_active()) {
+    if (options.spice2x_AutoOrientation.is_active()) {
         monitor_orientation =
-            (graphics_orientation)options[launcher::Options::spice2x_AutoOrientation].value_uint32();
-    } else if (options[launcher::Options::AdjustOrientation].value_bool()) {
+            (graphics_orientation)options.spice2x_AutoOrientation.value_uint32();
+    } else if (options.AdjustOrientation.value_bool()) {
         monitor_orientation = ORIENTATION_CW;
     }
 
     std::optional<std::pair<uint32_t, uint32_t>> monitor_resolution;
-    if (options[launcher::Options::ChangeResolution].is_active()) {
+    if (options.ChangeResolution.is_active()) {
         std::pair<uint32_t, uint32_t> result;
-        if (parse_width_height(options[launcher::Options::ChangeResolution].value_text(), result)) {
+        if (parse_width_height(options.ChangeResolution.value_text(), result)) {
             monitor_resolution = result;
         } else if (!cfg_run && !cfg::CONFIGURATOR_STANDALONE) {
             log_fatal("launcher", "failed to parse -changeres");
         }
     }
 
-    if (options[launcher::Options::spice2x_NoD3D9DeviceHook].value_bool()) {
+    if (options.spice2x_NoD3D9DeviceHook.value_bool()) {
         D3D9_DEVICE_HOOK_DISABLE = true;
         // not strictly necessary as it will fail to init anyway, but cleaner to just disable it now
         overlay::ENABLED = false;
@@ -444,17 +445,17 @@ int main_implementation(int argc, char *argv[]) {
         GRAPHICS_FORCE_SINGLE_ADAPTER = false;
     }
 
-    if (options[launcher::Options::spice2x_NvapiProfile].value_bool() && !cfg::CONFIGURATOR_STANDALONE) {
+    if (options.spice2x_NvapiProfile.value_bool() && !cfg::CONFIGURATOR_STANDALONE) {
         nvapi::ADD_PROFILE = true;
     }
-    if (options[launcher::Options::spice2x_NoNVAPI].value_bool()) {
+    if (options.spice2x_NoNVAPI.value_bool()) {
         nvapi_hook::BYPASS_NVAPI = true;
     }
 
-    if (options[launcher::Options::LogLevel].is_active()) {
-        avs::core::LOG_LEVEL_CUSTOM = options[launcher::Options::LogLevel].value_text();
+    if (options.LogLevel.is_active()) {
+        avs::core::LOG_LEVEL_CUSTOM = options.LogLevel.value_text();
     }
-    for (auto &hook : options[launcher::Options::InjectHook].values_text()) {
+    for (auto &hook : options.InjectHook.values_text()) {
         std::string buffer;
         std::stringstream stream(hook);
         std::vector<std::string> tokens;
@@ -462,7 +463,7 @@ int main_implementation(int argc, char *argv[]) {
             game_hooks.push_back(buffer);
         }
     }
-    for (auto &hook : options[launcher::Options::EarlyInjectHook].values_text()) {
+    for (auto &hook : options.EarlyInjectHook.values_text()) {
         std::string buffer;
         std::stringstream stream(hook);
         std::vector<std::string> tokens;
@@ -470,45 +471,45 @@ int main_implementation(int argc, char *argv[]) {
             early_hooks.push_back(buffer);
         }
     }
-    if (options[launcher::Options::LoadStubs].value_bool()) {
+    if (options.LoadStubs.value_bool()) {
         load_stubs = true;
     }
-    if (options[launcher::Options::EnableAllIOModules].value_bool()) {
+    if (options.EnableAllIOModules.value_bool()) {
         attach_io = true;
     }
-    if (options[launcher::Options::EnableACIOModule].value_bool()) {
+    if (options.EnableACIOModule.value_bool()) {
         attach_acio = true;
     }
-    if (options[launcher::Options::EnableICCAModule].value_bool()) {
+    if (options.EnableICCAModule.value_bool()) {
         attach_icca = true;
     }
-    if (options[launcher::Options::EnableDEVICEModule].value_bool()) {
+    if (options.EnableDEVICEModule.value_bool()) {
         attach_device = true;
     }
-    if (options[launcher::Options::EnableEXTDEVModule].value_bool()) {
+    if (options.EnableEXTDEVModule.value_bool()) {
         attach_extdev = true;
     }
-    if (options[launcher::Options::EnableAMI2000Module].value_bool()) {
+    if (options.EnableAMI2000Module.value_bool()) {
         attach_ami2000 = true;
     }
-    if (options[launcher::Options::EnableDevicePassthrough].value_bool()) {
+    if (options.EnableDevicePassthrough.value_bool()) {
         hooks::device::ENABLE = false;
     }
-    if (options[launcher::Options::LoadSoundVoltexModule].value_bool()) {
+    if (options.LoadSoundVoltexModule.value_bool()) {
         attach_sdvx = true;
     }
-    if (options[launcher::Options::spice2x_SDVXDigitalKnobSensitivity].is_active()) {
+    if (options.spice2x_SDVXDigitalKnobSensitivity.is_active()) {
         games::sdvx::DIGITAL_KNOB_SENS = (uint8_t)
-            options[launcher::Options::spice2x_SDVXDigitalKnobSensitivity].value_uint32();
+            options.spice2x_SDVXDigitalKnobSensitivity.value_uint32();
     }
-    if (options[launcher::Options::spice2x_SDVXAsioDriver].is_active()) {
-        games::sdvx::ASIO_DRIVER = options[launcher::Options::spice2x_SDVXAsioDriver].value_text();
+    if (options.spice2x_SDVXAsioDriver.is_active()) {
+        games::sdvx::ASIO_DRIVER = options.spice2x_SDVXAsioDriver.value_text();
     }
-    if (options[launcher::Options::SDVXAsioTwoChannel].value_bool()) {
+    if (options.SDVXAsioTwoChannel.value_bool()) {
         WrappedAsio::STEREO_DOWNMIX = WrappedAsio::StereoDownmix::Front;
     }
-    if (options[launcher::Options::spice2x_SDVXSubPos].is_active()) {
-        auto txt = options[launcher::Options::spice2x_SDVXSubPos].value_text();
+    if (options.spice2x_SDVXSubPos.is_active()) {
+        auto txt = options.spice2x_SDVXSubPos.value_text();
         if (txt == "top") {
             games::sdvx::OVERLAY_POS = games::sdvx::SDVX_OVERLAY_TOP;
         } else if (txt == "center") {
@@ -520,21 +521,21 @@ int main_implementation(int argc, char *argv[]) {
         }
         // else - bottom
     }
-    if (options[launcher::Options::spice2x_SDVXSubRedraw].value_bool()) {
+    if (options.spice2x_SDVXSubRedraw.value_bool()) {
         SUBSCREEN_FORCE_REDRAW = true;
     }
-    if (options[launcher::Options::SDVXSubMonitorOverride].is_active()) {
-        sysutils::SECOND_MONITOR_OVERRIDE = options[launcher::Options::SDVXSubMonitorOverride].value_text();
+    if (options.SDVXSubMonitorOverride.is_active()) {
+        sysutils::SECOND_MONITOR_OVERRIDE = options.SDVXSubMonitorOverride.value_text();
     }
-    if (options[launcher::Options::LoadIIDXModule].value_bool()) {
+    if (options.LoadIIDXModule.value_bool()) {
         attach_iidx = true;
     }
-    if (options[launcher::Options::IIDXCameraOrderFlip].value_bool()) {
+    if (options.IIDXCameraOrderFlip.value_bool()) {
         games::iidx::FLIP_CAMS = true;
     }
 
     // Resolve the IIDX camera policy here so it also applies without the -iidx module.
-    const auto &cab_camera_access = options[launcher::Options::IIDXCabCamAccess];
+    const auto &cab_camera_access = options.IIDXCabCamAccess;
     if (cab_camera_access.is_active()) {
         const auto value = cab_camera_access.value_text();
         if (value == "off") {
@@ -546,129 +547,129 @@ int main_implementation(int argc, char *argv[]) {
         }
     }
 
-    if (options[launcher::Options::IIDXDisableCameras].value_bool()) {
+    if (options.IIDXDisableCameras.value_bool()) {
         games::iidx::CAB_CAMERA_ACCESS = games::iidx::cab_camera_access_mode::off;
     }
-    if (options[launcher::Options::IIDXCamHook].value_bool()) {
+    if (options.IIDXCamHook.value_bool()) {
         games::iidx::TDJ_CAMERA = true;
         games::iidx::CAB_CAMERA_ACCESS = games::iidx::cab_camera_access_mode::off;
     }
     // CONNECT_CAMERA env var will be set once logging is enabled
 
-    if (options[launcher::Options::IIDXCamHookOverride].is_active()) {
-        games::iidx::TDJ_CAMERA_OVERRIDE = options[launcher::Options::IIDXCamHookOverride].value_text();
+    if (options.IIDXCamHookOverride.is_active()) {
+        games::iidx::TDJ_CAMERA_OVERRIDE = options.IIDXCamHookOverride.value_text();
     }
-    if (options[launcher::Options::IIDXCamHookRatio].is_active() &&
-        options[launcher::Options::IIDXCamHookRatio].value_text() == "169") {
+    if (options.IIDXCamHookRatio.is_active() &&
+        options.IIDXCamHookRatio.value_text() == "169") {
         games::iidx::TDJ_CAMERA_PREFER_16_9 = true;
     }
-    if (options[launcher::Options::IIDXSoundOutputDevice].is_active()) {
-        games::iidx::SOUND_OUTPUT_DEVICE = options[launcher::Options::IIDXSoundOutputDevice].value_text();
+    if (options.IIDXSoundOutputDevice.is_active()) {
+        games::iidx::SOUND_OUTPUT_DEVICE = options.IIDXSoundOutputDevice.value_text();
     }
-    if (options[launcher::Options::IIDXAsioDriver].is_active()) {
-        games::iidx::ASIO_DRIVER = options[launcher::Options::IIDXAsioDriver].value_text();
+    if (options.IIDXAsioDriver.is_active()) {
+        games::iidx::ASIO_DRIVER = options.IIDXAsioDriver.value_text();
     }
-    if (options[launcher::Options::IIDXTDJMode].value_bool()) {
+    if (options.IIDXTDJMode.value_bool()) {
         games::iidx::TDJ_MODE = true;
     }
-    if (options[launcher::Options::spice2x_IIDXDigitalTTSensitivity].is_active()) {
+    if (options.spice2x_IIDXDigitalTTSensitivity.is_active()) {
         games::iidx::DIGITAL_TT_SENS = (uint8_t)
-            options[launcher::Options::spice2x_IIDXDigitalTTSensitivity].value_uint32();
+            options.spice2x_IIDXDigitalTTSensitivity.value_uint32();
     }
-    if (options[launcher::Options::spice2x_IIDXLDJForce720p].value_bool()) {
+    if (options.spice2x_IIDXLDJForce720p.value_bool()) {
         games::iidx::FORCE_720P = true;
     }
-    if (options[launcher::Options::spice2x_IIDXTDJSubSize].is_active()) {
+    if (options.spice2x_IIDXTDJSubSize.is_active()) {
         games::iidx::SUBSCREEN_OVERLAY_SIZE =
-            options[launcher::Options::spice2x_IIDXTDJSubSize].value_text();
+            options.spice2x_IIDXTDJSubSize.value_text();
     }
-    if (options[launcher::Options::spice2x_IIDXLEDFontSize].is_active()) {
+    if (options.spice2x_IIDXLEDFontSize.is_active()) {
         overlay::windows::IIDX_SEGMENT_FONT_SIZE =
-            options[launcher::Options::spice2x_IIDXLEDFontSize].value_uint32();
+            options.spice2x_IIDXLEDFontSize.value_uint32();
     }
-    if (options[launcher::Options::spice2x_IIDXLEDColor].is_active()) {
+    if (options.spice2x_IIDXLEDColor.is_active()) {
         overlay::windows::IIDX_SEGMENT_FONT_COLOR =
-            options[launcher::Options::spice2x_IIDXLEDColor].value_hex64();
+            options.spice2x_IIDXLEDColor.value_hex64();
     }
-    if (options[launcher::Options::spice2x_IIDXLEDPos].is_active()) {
+    if (options.spice2x_IIDXLEDPos.is_active()) {
         overlay::windows::IIDX_SEGMENT_LOCATION =
-            options[launcher::Options::spice2x_IIDXLEDPos].value_text();
+            options.spice2x_IIDXLEDPos.value_text();
     }
-    if (options[launcher::Options::IIDXLEDBorderless].value_bool()) {
+    if (options.IIDXLEDBorderless.value_bool()) {
         overlay::windows::IIDX_SEGMENT_BORDERLESS = true;
     }
-    if (options[launcher::Options::spice2x_IIDXNoESpec].value_bool()) {
+    if (options.spice2x_IIDXNoESpec.value_bool()) {
         games::iidx::DISABLE_ESPEC_IO = true;
     }
     // should come later since this will override a few settings
-    if (options[launcher::Options::spice2x_IIDXWindowedTDJ].value_bool() ||
-        (options[launcher::Options::IIDXTDJMode].value_bool() && GRAPHICS_WINDOWED)) {
+    if (options.spice2x_IIDXWindowedTDJ.value_bool() ||
+        (options.IIDXTDJMode.value_bool() && GRAPHICS_WINDOWED)) {
         games::iidx::TDJ_MODE = true;
         GRAPHICS_WINDOWED = true;
         games::iidx::SCREEN_MODE = "2";
     }
 #ifdef SPICE64
-    if (options[launcher::Options::IIDXRecQuality].is_active()) {
-        nvenc_hook::VIDEO_CQP_STRING_OVERRIDE = options[launcher::Options::IIDXRecQuality].value_text();
+    if (options.IIDXRecQuality.is_active()) {
+        nvenc_hook::VIDEO_CQP_STRING_OVERRIDE = options.IIDXRecQuality.value_text();
     }
-    if (options[launcher::Options::IIDXRecDisable].value_bool()) {
+    if (options.IIDXRecDisable.value_bool()) {
         nvenc_hook::FORCE_DISABLE = true;
     }
 #endif
-    if (options[launcher::Options::OtocaCamHook].value_bool()) {
+    if (options.OtocaCamHook.value_bool()) {
         games::otoca::BYPASS_CAMERA = true;
     }
 
-    if (options[launcher::Options::LoadJubeatModule].value_bool()) {
+    if (options.LoadJubeatModule.value_bool()) {
         attach_jb = true;
     }
-    if (options[launcher::Options::LoadBeatstreamModule].value_bool()) {
+    if (options.LoadBeatstreamModule.value_bool()) {
         attach_bs = true;
     }
-    if (options[launcher::Options::LoadReflecBeatModule].value_bool()) {
+    if (options.LoadReflecBeatModule.value_bool()) {
         attach_rb = true;
     }
-    if (options[launcher::Options::LoadShogikaiModule].value_bool()) {
+    if (options.LoadShogikaiModule.value_bool()) {
         attach_shogikai = true;
     }
-    if (options[launcher::Options::LoadPopnMusicModule].value_bool()) {
+    if (options.LoadPopnMusicModule.value_bool()) {
         attach_popn = true;
     }
-    if (options[launcher::Options::PopnMusicForceHDMode].value_bool()) {
+    if (options.PopnMusicForceHDMode.value_bool()) {
         avs::ea3::PCB_TYPE = 1;
     }
-    if (options[launcher::Options::PopnMusicForceSDMode].value_bool()) {
+    if (options.PopnMusicForceSDMode.value_bool()) {
         avs::ea3::PCB_TYPE = 0;
     }
-    if (options[launcher::Options::PopnNoSub].value_bool()) {
+    if (options.PopnNoSub.value_bool()) {
         GRAPHICS_FORCE_SINGLE_ADAPTER = true;
         GRAPHICS_PREVENT_SECONDARY_WINDOWS = true;
     }
-    if (options[launcher::Options::PopnSubMonitorOverride].is_active()) {
-        sysutils::SECOND_MONITOR_OVERRIDE = options[launcher::Options::PopnSubMonitorOverride].value_text();
+    if (options.PopnSubMonitorOverride.is_active()) {
+        sysutils::SECOND_MONITOR_OVERRIDE = options.PopnSubMonitorOverride.value_text();
     }
-    if (options[launcher::Options::PopnSubRedraw].value_bool()) {
+    if (options.PopnSubRedraw.value_bool()) {
         SUBSCREEN_FORCE_REDRAW = true;
     }
-    if (options[launcher::Options::LoadMetalGearArcadeModule].value_bool()) {
+    if (options.LoadMetalGearArcadeModule.value_bool()) {
         attach_mga = true;
     }
-    if (options[launcher::Options::LoadGitaDoraModule].value_bool()) {
+    if (options.LoadGitaDoraModule.value_bool()) {
         attach_gitadora = true;
     }
-    if (options[launcher::Options::GitaDoraDisableFrameLimiter].value_bool()) {
+    if (options.GitaDoraDisableFrameLimiter.value_bool()) {
         games::gitadora::DISABLE_FRAME_LIMITER = true;
     }
-    if (options[launcher::Options::GitaDoraCabinetType].is_active()) {
-        games::gitadora::CAB_TYPE = options[launcher::Options::GitaDoraCabinetType].value_uint32();
+    if (options.GitaDoraCabinetType.is_active()) {
+        games::gitadora::CAB_TYPE = options.GitaDoraCabinetType.value_uint32();
     }
 
     // gitadora arena layout
-    if (options[launcher::Options::GitaDoraArenaSingleWindow].value_bool()) {
+    if (options.GitaDoraArenaSingleWindow.value_bool()) {
         games::gitadora::ARENA_WINDOW_COUNT = 1;
     }
-    if (options[launcher::Options::GitaDoraArenaWindowLayout].is_active()) {
-        const auto window_count = options[launcher::Options::GitaDoraArenaWindowLayout].value_text();
+    if (options.GitaDoraArenaWindowLayout.is_active()) {
+        const auto window_count = options.GitaDoraArenaWindowLayout.value_text();
         if (window_count == "1") {
             games::gitadora::ARENA_WINDOW_COUNT = 1;
         } else if (window_count == "2") {
@@ -679,8 +680,8 @@ int main_implementation(int argc, char *argv[]) {
     }
 
     // gitadora arena sub layout
-    if (options[launcher::Options::GitaDoraArenaSubLayout].is_active()) {
-        const auto text = options[launcher::Options::GitaDoraArenaSubLayout].value_text();
+    if (options.GitaDoraArenaSubLayout.is_active()) {
+        const auto text = options.GitaDoraArenaSubLayout.value_text();
         if (text == "landscape") {
             games::gitadora::ARENA_SUBSCREEN_LANDSCAPE = games::gitadora::ArenaSubscreenLandscape::Small;
         } else if (text == "combine") {
@@ -688,11 +689,11 @@ int main_implementation(int argc, char *argv[]) {
         }
     }
 
-    if (options[launcher::Options::GitaDoraWailHold].is_active()) {
-        socd::TILT_HOLD_MS = options[launcher::Options::GitaDoraWailHold].value_uint32();
+    if (options.GitaDoraWailHold.is_active()) {
+        socd::TILT_HOLD_MS = options.GitaDoraWailHold.value_uint32();
     }
-    if (options[launcher::Options::GitaDoraPickAlgo].is_active()) {
-        const auto text = options[launcher::Options::GitaDoraPickAlgo].value_text();
+    if (options.GitaDoraPickAlgo.is_active()) {
+        const auto text = options.GitaDoraPickAlgo.value_text();
         if (text == "legacy") {
             games::gitadora::PICK_ALGO.reset();
         } else if (text == "neutral") {
@@ -701,39 +702,39 @@ int main_implementation(int argc, char *argv[]) {
             games::gitadora::PICK_ALGO = socd::SocdAlgorithm::None;
         }
     }
-    if (options[launcher::Options::GitaDoraSubOverlaySize].is_active()) {
-        games::gitadora::SUBSCREEN_OVERLAY_SIZE = options[launcher::Options::GitaDoraSubOverlaySize].value_text();
+    if (options.GitaDoraSubOverlaySize.is_active()) {
+        games::gitadora::SUBSCREEN_OVERLAY_SIZE = options.GitaDoraSubOverlaySize.value_text();
     }
-    if (options[launcher::Options::GitaDoraArenaAsioDriver].is_active()) {
-        games::gitadora::ASIO_DRIVER = options[launcher::Options::GitaDoraArenaAsioDriver].value_text();
+    if (options.GitaDoraArenaAsioDriver.is_active()) {
+        games::gitadora::ASIO_DRIVER = options.GitaDoraArenaAsioDriver.value_text();
     }
-    if (options[launcher::Options::GitaDoraArenaRealtekAccess].value_bool()) {
+    if (options.GitaDoraArenaRealtekAccess.value_bool()) {
         games::gitadora::ALLOW_REALTEK_AUDIO = true;
     }
-    if (options[launcher::Options::LoadNostalgiaModule].value_bool()) {
+    if (options.LoadNostalgiaModule.value_bool()) {
         attach_nostalgia = true;
     }
-    if (options[launcher::Options::LoadBBCModule].value_bool()) {
+    if (options.LoadBBCModule.value_bool()) {
         attach_bbc = true;
     }
-    if (options[launcher::Options::LoadHelloPopnMusicModule].value_bool()) {
+    if (options.LoadHelloPopnMusicModule.value_bool()) {
         attach_hpm = true;
     }
-    if (options[launcher::Options::LoadQuizMagicAcademyModule].value_bool()) {
+    if (options.LoadQuizMagicAcademyModule.value_bool()) {
         attach_qma = true;
     }
-    if (options[launcher::Options::LoadDanceEvolutionModule].value_bool()) {
+    if (options.LoadDanceEvolutionModule.value_bool()) {
         attach_dea = true;
     }
-    if (options[launcher::Options::LoadLovePlusModule].value_bool()) {
+    if (options.LoadLovePlusModule.value_bool()) {
         attach_loveplus = true;
     }
-    if (options[launcher::Options::GitaDoraTwoChannelAudio].value_bool()) {
+    if (options.GitaDoraTwoChannelAudio.value_bool()) {
         games::gitadora::TWOCHANNEL = true;
         WrappedAsio::STEREO_DOWNMIX = WrappedAsio::StereoDownmix::Center;
     }
-    if (options[launcher::Options::GitaDoraLefty].is_active()) {
-        const auto text = options[launcher::Options::GitaDoraLefty].value_text();
+    if (options.GitaDoraLefty.is_active()) {
+        const auto text = options.GitaDoraLefty.value_text();
         if (text == "p1") {
             games::gitadora::P1_LEFTY = true;
         } else if (text == "p2") {
@@ -743,77 +744,77 @@ int main_implementation(int argc, char *argv[]) {
             games::gitadora::P2_LEFTY = true;
         }
     }
-    if (options[launcher::Options::LoadDDRModule].value_bool()) {
+    if (options.LoadDDRModule.value_bool()) {
         attach_ddr = true;
     }
-    if (options[launcher::Options::LoadMahjongFightClubModule].value_bool()) {
+    if (options.LoadMahjongFightClubModule.value_bool()) {
         attach_mfc = true;
     }
-    if (options[launcher::Options::LoadFutureTomTomModule].value_bool()) {
+    if (options.LoadFutureTomTomModule.value_bool()) {
         attach_ftt = true;
     }
-    if (options[launcher::Options::LoadScottoModule].value_bool()) {
+    if (options.LoadScottoModule.value_bool()) {
         attach_scotto = true;
     }
-    if (options[launcher::Options::LoadRoadFighters3DModule].value_bool()) {
+    if (options.LoadRoadFighters3DModule.value_bool()) {
         attach_rf3d = true;
     }
-    if (options[launcher::Options::LoadDanceRushModule].value_bool()) {
+    if (options.LoadDanceRushModule.value_bool()) {
         attach_drs = true;
     }
-    if (options[launcher::Options::LoadWinningElevenModule].value_bool()) {
+    if (options.LoadWinningElevenModule.value_bool()) {
         attach_we = true;
     }
-    if (options[launcher::Options::LoadOtocaModule].value_bool()) {
+    if (options.LoadOtocaModule.value_bool()) {
         attach_otoca = true;
     }
-    if (options[launcher::Options::LoadChargeMachineModule].value_bool()) {
+    if (options.LoadChargeMachineModule.value_bool()) {
         attach_pcm = true;
     }
-    if (options[launcher::Options::LoadOngakuParadiseModule].value_bool()) {
+    if (options.LoadOngakuParadiseModule.value_bool()) {
         attach_onpara = true;
     }
-    if (options[launcher::Options::LoadBusouShinkiModule].value_bool()) {
+    if (options.LoadBusouShinkiModule.value_bool()) {
         attach_bc = true;
     }
-    if (options[launcher::Options::LoadCCJModule].value_bool()) {
+    if (options.LoadCCJModule.value_bool()) {
         attach_ccj = true;
     }
-    if (options[launcher::Options::LoadQKSModule].value_bool()) {
+    if (options.LoadQKSModule.value_bool()) {
         attach_qks = true;
     }
-    if (options[launcher::Options::LoadMFGModule].value_bool()) {
+    if (options.LoadMFGModule.value_bool()) {
         attach_mfg = true;
     }
-    if (options[launcher::Options::LoadPCModule].value_bool()) {
+    if (options.LoadPCModule.value_bool()) {
         attach_pc = true;
     }
-    if (options[launcher::Options::LoadUDNModule].value_bool()) {
+    if (options.LoadUDNModule.value_bool()) {
         attach_udn = true;
     }
-    if (options[launcher::Options::LoadCardConnectModule].value_bool()) {
+    if (options.LoadCardConnectModule.value_bool()) {
         attach_cardconnect = true;
     }
-    if (options[launcher::Options::LoadMusecaModule].value_bool()) {
+    if (options.LoadMusecaModule.value_bool()) {
         attach_museca = true;
     }
-    if (options[launcher::Options::DDR43Mode].value_bool()) {
+    if (options.DDR43Mode.value_bool()) {
         games::ddr::SDMODE = true;
     }
-    if (options[launcher::Options::DDRSkipCodecRegisteration].value_bool()) {
+    if (options.DDRSkipCodecRegisteration.value_bool()) {
         games::ddr::NO_CODEC_REGISTRATION = true;
     }
-    if (options[launcher::Options::LoadSteelChronicleModule].value_bool()) {
+    if (options.LoadSteelChronicleModule.value_bool()) {
         attach_sc = true;
     }
-    if (options[launcher::Options::DisableNetworkFixes].value_bool()) {
+    if (options.DisableNetworkFixes.value_bool()) {
         netfix_disable = true;
     }
-    if (options[launcher::Options::EnableICMPHook].value_bool()) {
+    if (options.EnableICMPHook.value_bool()) {
         icmphook_enable = true;
     }
-    if (options[launcher::Options::EnableNICSpoof].is_active()) {
-        const auto &mode = options[launcher::Options::EnableNICSpoof].value_text();
+    if (options.EnableNICSpoof.is_active()) {
+        const auto &mode = options.EnableNICSpoof.value_text();
         if (mode == "offline" || mode == "/ENABLED") {
             nicspoof_cfg.mode = NicSpoofMode::Offline;
         } else if (mode == "tunnelhost") {
@@ -825,10 +826,10 @@ int main_implementation(int argc, char *argv[]) {
         }
     }
     if (nicspoof_cfg.mode != NicSpoofMode::Off) {
-        if (options[launcher::Options::NICSpoofIP].is_active()) {
+        if (options.NICSpoofIP.is_active()) {
             unsigned a = 0, b = 0, c = 0, d = 0;
             char trail = 0;
-            const auto &ip = options[launcher::Options::NICSpoofIP].value_text();
+            const auto &ip = options.NICSpoofIP.value_text();
             if (sscanf(ip.c_str(), "%u.%u.%u.%u%c", &a, &b, &c, &d, &trail) == 4 &&
                     a <= 255 && b <= 255 && c <= 255 && d <= 255) {
                 nicspoof_cfg.local_ip = (a << 24) | (b << 16) | (c << 8) | d;
@@ -836,13 +837,13 @@ int main_implementation(int argc, char *argv[]) {
                 log_warning("launcher", "invalid -nicspoofip '{}'", ip);
             }
         }
-        if (options[launcher::Options::NICSpoofHostRealIP].is_active()) {
+        if (options.NICSpoofHostRealIP.is_active()) {
             nicspoof_cfg.hub_host =
-                    options[launcher::Options::NICSpoofHostRealIP].value_text();
+                    options.NICSpoofHostRealIP.value_text();
         }
-        if (options[launcher::Options::NICSpoofPort].is_active()) {
+        if (options.NICSpoofPort.is_active()) {
             const uint32_t p =
-                    options[launcher::Options::NICSpoofPort].value_uint32();
+                    options.NICSpoofPort.value_uint32();
             if (p == 0 || p > 65535) {
                 log_warning("launcher", "invalid -nicspoofport {}", p);
             } else {
@@ -850,145 +851,145 @@ int main_implementation(int argc, char *argv[]) {
             }
         }
     }
-    if (options[launcher::Options::DisableACPHook].value_bool()) {
+    if (options.DisableACPHook.value_bool()) {
         lang_disable = true;
     }
-    if (options[launcher::Options::DisableSignalHandling].value_bool()) {
+    if (options.DisableSignalHandling.value_bool()) {
         launcher::signal::DISABLE = true;
     }
-    if (options[launcher::Options::DebugCreateFile].value_bool()) {
+    if (options.DebugCreateFile.value_bool()) {
         DEVICE_CREATEFILE_DEBUG = true;
     }
-    if (options[launcher::Options::BlockingLogger].value_bool()) {
+    if (options.BlockingLogger.value_bool()) {
         logger::BLOCKING = true;
     }
-    if (options[launcher::Options::OutputPEB].value_bool()) {
+    if (options.OutputPEB.value_bool()) {
         peb_print = true;
     }
-    if (options[launcher::Options::DumpSystemInfo].is_active()) {
-        if (options[launcher::Options::DumpSystemInfo].value_text() == "all") {
+    if (options.DumpSystemInfo.is_active()) {
+        if (options.DumpSystemInfo.value_text() == "all") {
             rawinput::DUMP_HID_DEVICES_TO_LOG = true;
-        } else if (options[launcher::Options::DumpSystemInfo].value_text() == "basic") {
+        } else if (options.DumpSystemInfo.value_text() == "basic") {
             dump_sysinfo = true;
         } else {
             dump_sysinfo = false;
         }
     }
-    if (options[launcher::Options::EnableBemaniTools5API].value_bool()) {
+    if (options.EnableBemaniTools5API.value_bool()) {
         BT5API_ENABLED = true;
     }
-    if (options[launcher::Options::CardIOHIDReaderSupport].value_bool()) {
+    if (options.CardIOHIDReaderSupport.value_bool()) {
         cardio_enabled = true;
     }
-    if (options[launcher::Options::SDVXPrinterEmulation].value_bool()) {
+    if (options.SDVXPrinterEmulation.value_bool()) {
         attach_cpusbxpkm_printer = true;
     }
 
     // printer overwrite
-    if (options[launcher::Options::SDVXPrinterOutputOverwrite].value_bool() ||
-        options[launcher::Options::LovePlusPrinterOutputOverwrite].value_bool() ||
-        options[launcher::Options::CardConnectPrinterOutputOverwrite].value_bool()) {
+    if (options.SDVXPrinterOutputOverwrite.value_bool() ||
+        options.LovePlusPrinterOutputOverwrite.value_bool() ||
+        options.CardConnectPrinterOutputOverwrite.value_bool()) {
         games::shared::PRINTER_OVERWRITE_FILE = true;
     }
 
     // printer output path
-    for (auto &path : options[launcher::Options::SDVXPrinterOutputPath].values_text()) {
+    for (auto &path : options.SDVXPrinterOutputPath.values_text()) {
         games::shared::PRINTER_PATH.push_back(path);
     }
-    for (auto &path : options[launcher::Options::LovePlusPrinterOutputPath].values_text()) {
+    for (auto &path : options.LovePlusPrinterOutputPath.values_text()) {
         games::shared::PRINTER_PATH.push_back(path);
     }
-    for (auto &path : options[launcher::Options::CardConnectPrinterOutputPath].values_text()) {
+    for (auto &path : options.CardConnectPrinterOutputPath.values_text()) {
         games::shared::PRINTER_PATH.push_back(path);
     }
 
     // printer file format
-    for (auto &path : options[launcher::Options::SDVXPrinterOutputFormat].values_text()) {
+    for (auto &path : options.SDVXPrinterOutputFormat.values_text()) {
         games::shared::PRINTER_FORMAT.push_back(path);
     }
-    for (auto &path : options[launcher::Options::LovePlusPrinterOutputFormat].values_text()) {
+    for (auto &path : options.LovePlusPrinterOutputFormat.values_text()) {
         games::shared::PRINTER_FORMAT.push_back(path);
     }
-    for (auto &format : options[launcher::Options::CardConnectPrinterOutputFormat].values_text()) {
+    for (auto &format : options.CardConnectPrinterOutputFormat.values_text()) {
         games::shared::PRINTER_FORMAT.push_back(format);
     }
 
     // printer JPG quality
-    if (options[launcher::Options::SDVXPrinterJPGQuality].is_active()) {
-        games::shared::PRINTER_JPG_QUALITY = options[launcher::Options::SDVXPrinterJPGQuality].value_uint32();
-    } else if (options[launcher::Options::LovePlusPrinterJPGQuality].is_active()) {
-        games::shared::PRINTER_JPG_QUALITY = options[launcher::Options::LovePlusPrinterJPGQuality].value_uint32();
-    } else if (options[launcher::Options::CardConnectPrinterJPGQuality].is_active()) {
+    if (options.SDVXPrinterJPGQuality.is_active()) {
+        games::shared::PRINTER_JPG_QUALITY = options.SDVXPrinterJPGQuality.value_uint32();
+    } else if (options.LovePlusPrinterJPGQuality.is_active()) {
+        games::shared::PRINTER_JPG_QUALITY = options.LovePlusPrinterJPGQuality.value_uint32();
+    } else if (options.CardConnectPrinterJPGQuality.is_active()) {
         games::shared::PRINTER_JPG_QUALITY =
-            options[launcher::Options::CardConnectPrinterJPGQuality].value_uint32();
+            options.CardConnectPrinterJPGQuality.value_uint32();
     }
 
     // printer output clear
-    if (options[launcher::Options::SDVXPrinterOutputClear].value_bool() ||
-        options[launcher::Options::LovePlusPrinterOutputClear].value_bool() ||
-        options[launcher::Options::CardConnectPrinterOutputClear].value_bool()) {
+    if (options.SDVXPrinterOutputClear.value_bool() ||
+        options.LovePlusPrinterOutputClear.value_bool() ||
+        options.CardConnectPrinterOutputClear.value_bool()) {
         games::shared::PRINTER_CLEAR = true;
     }
 
-    if (options[launcher::Options::HTTP11].is_active()) {
-        avs::ea3::HTTP11 = options[launcher::Options::HTTP11].value_uint32();
+    if (options.HTTP11.is_active()) {
+        avs::ea3::HTTP11 = options.HTTP11.value_uint32();
     }
-    if (options[launcher::Options::DisableSSL].value_bool()) {
+    if (options.DisableSSL.value_bool()) {
         ssl_disable = true;
     }
-    if (options[launcher::Options::URLSlash].is_active()) {
-        avs::ea3::URL_SLASH = options[launcher::Options::URLSlash].value_uint32();
+    if (options.URLSlash.is_active()) {
+        avs::ea3::URL_SLASH = options.URLSlash.value_uint32();
     }
-    if (options[launcher::Options::spice2x_ProcessPriority].is_active()) {
-        process_priority_str = options[launcher::Options::spice2x_ProcessPriority].value_text();
-    } else if (options[launcher::Options::RealtimeProcessPriority].value_bool()) {
+    if (options.spice2x_ProcessPriority.is_active()) {
+        process_priority_str = options.spice2x_ProcessPriority.value_text();
+    } else if (options.RealtimeProcessPriority.value_bool()) {
         process_priority_str = "realtime";
     }
-    if (options[launcher::Options::HeapSize].is_active()) {
-        user_heap_size = options[launcher::Options::HeapSize].value_uint32();
+    if (options.HeapSize.is_active()) {
+        user_heap_size = options.HeapSize.value_uint32();
     }
-    if (options[launcher::Options::DisableAvsVfsDriveMountRedirection].is_active()) {
+    if (options.DisableAvsVfsDriveMountRedirection.is_active()) {
         hooks::avs::config::DISABLE_VFS_DRIVE_REDIRECTION = true;
     }
-    if (options[launcher::Options::DisableAvsCache].is_active()) {
+    if (options.DisableAvsCache.is_active()) {
         hooks::avs::config::DISABLE_CACHE = true;
     }
-    if (options[launcher::Options::ScreenResizeConfigPath].is_active()) {
+    if (options.ScreenResizeConfigPath.is_active()) {
         cfg::SCREEN_RESIZE_CFG_PATH_OVERRIDE =
-            options[launcher::Options::ScreenResizeConfigPath].value_text();
+            options.ScreenResizeConfigPath.value_text();
     }
-    if (options[launcher::Options::PatchManagerConfigPath].is_active()) {
+    if (options.PatchManagerConfigPath.is_active()) {
         patcher::PATCH_MANAGER_CFG_PATH_OVERRIDE =
-            options[launcher::Options::PatchManagerConfigPath].value_text();
+            options.PatchManagerConfigPath.value_text();
     }
-    if (options[launcher::Options::PathToAppConfig].is_active()) {
-        avs::ea3::APP_PATH = options[launcher::Options::PathToAppConfig].value_text();
+    if (options.PathToAppConfig.is_active()) {
+        avs::ea3::APP_PATH = options.PathToAppConfig.value_text();
     }
-    if (options[launcher::Options::PathToAvsConfig].is_active()) {
-        avs::core::CFG_PATH = options[launcher::Options::PathToAvsConfig].value_text();
+    if (options.PathToAvsConfig.is_active()) {
+        avs::core::CFG_PATH = options.PathToAvsConfig.value_text();
     }
-    if (options[launcher::Options::PathToEa3Config].is_active()) {
-        avs::ea3::CFG_PATH = options[launcher::Options::PathToEa3Config].value_text();
+    if (options.PathToEa3Config.is_active()) {
+        avs::ea3::CFG_PATH = options.PathToEa3Config.value_text();
     }
-    if (options[launcher::Options::PathToBootstrap].is_active()) {
-        avs::ea3::BOOTSTRAP_PATH = options[launcher::Options::PathToBootstrap].value_text();
+    if (options.PathToBootstrap.is_active()) {
+        avs::ea3::BOOTSTRAP_PATH = options.PathToBootstrap.value_text();
     }
-    if (options[launcher::Options::PathToLog].is_active()) {
-        avs::core::LOG_PATH = options[launcher::Options::PathToLog].value_text();
+    if (options.PathToLog.is_active()) {
+        avs::core::LOG_PATH = options.PathToLog.value_text();
     }
-    if (options[launcher::Options::PCBID].is_active()) {
-        avs::ea3::PCBID_CUSTOM = options[launcher::Options::PCBID].value_text();
+    if (options.PCBID.is_active()) {
+        avs::ea3::PCBID_CUSTOM = options.PCBID.value_text();
     }
-    if (options[launcher::Options::SOFTID].is_active()) {
-        avs::ea3::SOFTID_CUSTOM = options[launcher::Options::SOFTID].value_text();
+    if (options.SOFTID.is_active()) {
+        avs::ea3::SOFTID_CUSTOM = options.SOFTID.value_text();
     }
-    if (options[launcher::Options::ServiceURL].is_active()) {
-        avs::ea3::URL_CUSTOM = options[launcher::Options::ServiceURL].value_text();
+    if (options.ServiceURL.is_active()) {
+        avs::ea3::URL_CUSTOM = options.ServiceURL.value_text();
     }
-    if (options[launcher::Options::PathToModules].is_active()) {
+    if (options.PathToModules.is_active()) {
         std::error_code err;
 
-        auto &path = options[launcher::Options::PathToModules].value_text();
+        auto &path = options.PathToModules.value_text();
         auto module_path = std::filesystem::absolute(path, err);
 
         if (err) {
@@ -1002,30 +1003,30 @@ int main_implementation(int argc, char *argv[]) {
         MODULE_PATH = std::move(module_path);
         SetDllDirectoryW(MODULE_PATH.c_str());
     }
-    if (options[launcher::Options::Player1Card].is_active()) {
+    if (options.Player1Card.is_active()) {
         std::lock_guard<std::mutex> lock(CARD_OVERRIDES_LOCK);
-        CARD_OVERRIDES[0] = options[launcher::Options::Player1Card].value_text();
+        CARD_OVERRIDES[0] = options.Player1Card.value_text();
     }
-    if (options[launcher::Options::Player2Card].is_active()) {
+    if (options.Player2Card.is_active()) {
         std::lock_guard<std::mutex> lock(CARD_OVERRIDES_LOCK);
-        CARD_OVERRIDES[1] = options[launcher::Options::Player2Card].value_text();
+        CARD_OVERRIDES[1] = options.Player2Card.value_text();
     }
-    if (options[launcher::Options::Player1PinMacro].is_active()) {
+    if (options.Player1PinMacro.is_active()) {
         PIN_MACRO_ENABLED = true;
-        PIN_MACRO_VALUES[0] = options[launcher::Options::Player1PinMacro].value_text();
+        PIN_MACRO_VALUES[0] = options.Player1PinMacro.value_text();
     }
-    if (options[launcher::Options::Player2PinMacro].is_active()) {
+    if (options.Player2PinMacro.is_active()) {
         PIN_MACRO_ENABLED = true;
-        PIN_MACRO_VALUES[1] = options[launcher::Options::Player2PinMacro].value_text();
+        PIN_MACRO_VALUES[1] = options.Player2PinMacro.value_text();
     }
-    if (options[launcher::Options::AutoPinMacroTrigger0].is_active()) {
-        AUTO_PIN_MACRO_TRIGGER[0] = options[launcher::Options::AutoPinMacroTrigger0].value_text();
+    if (options.AutoPinMacroTrigger0.is_active()) {
+        AUTO_PIN_MACRO_TRIGGER[0] = options.AutoPinMacroTrigger0.value_text();
     }
-    if (options[launcher::Options::AutoPinMacroTrigger1].is_active()) {
-        AUTO_PIN_MACRO_TRIGGER[1] = options[launcher::Options::AutoPinMacroTrigger1].value_text();
+    if (options.AutoPinMacroTrigger1.is_active()) {
+        AUTO_PIN_MACRO_TRIGGER[1] = options.AutoPinMacroTrigger1.value_text();
     }
 
-    for (auto &reader : options[launcher::Options::ICCAReaderPort].values_text()) {
+    for (auto &reader : options.ICCAReaderPort.values_text()) {
         static int reader_id = 0;
         if (reader_id < 2) {
             start_reader_thread(reader, reader_id++);
@@ -1036,22 +1037,22 @@ int main_implementation(int argc, char *argv[]) {
             break;
         }
     }
-    for (auto &sextet : options[launcher::Options::SextetStreamPort].values_text()) {
+    for (auto &sextet : options.SextetStreamPort.values_text()) {
         sextet_devices.emplace_back(sextet);
     }
 #ifndef NO_SCARD
-    if (options[launcher::Options::HIDSmartCard].value_bool()) {
+    if (options.HIDSmartCard.value_bool()) {
         WINSCARD_CONFIG.cardinfo_callback = eamuse_scard_callback;
         scard_threadstart();
     }
-    if (options[launcher::Options::HIDSmartCardOrderFlip].value_bool()) {
+    if (options.HIDSmartCardOrderFlip.value_bool()) {
         WINSCARD_CONFIG.flip_order = true;
     }
-    if (options[launcher::Options::HIDSmartCardOrderToggle].value_bool()) {
+    if (options.HIDSmartCardOrderToggle.value_bool()) {
         WINSCARD_CONFIG.toggle_order = true;
     }
-    if (options[launcher::Options::HIDSmartCardIdConvert].is_active()) {
-        const auto text = options[launcher::Options::HIDSmartCardIdConvert].value_text();
+    if (options.HIDSmartCardIdConvert.is_active()) {
+        const auto text = options.HIDSmartCardIdConvert.value_text();
         if (text == "fix") {
             WINSCARD_CONFIG.add_padding_to_old_cards = true;
         } else if (text == "all") {
@@ -1060,71 +1061,71 @@ int main_implementation(int argc, char *argv[]) {
         }
     }
 #endif
-    if (options[launcher::Options::CardIOHIDReaderOrderFlip].value_bool()) {
+    if (options.CardIOHIDReaderOrderFlip.value_bool()) {
         CARDIO_RUNNER_FLIP = true;
     }
-    if (options[launcher::Options::CardIOHIDReaderOrderToggle].value_bool()) {
+    if (options.CardIOHIDReaderOrderToggle.value_bool()) {
         CARDIO_RUNNER_TOGGLE = true;
     }
-    if (options[launcher::Options::ICCAReaderPortToggle].is_active()) {
-        start_reader_thread(options[launcher::Options::ICCAReaderPortToggle].value_text(), -1);
+    if (options.ICCAReaderPortToggle.is_active()) {
+        start_reader_thread(options.ICCAReaderPortToggle.value_text(), -1);
     }
-    if (options[launcher::Options::IntelSDEFolder].is_active()) {
-        sde_init(options[launcher::Options::IntelSDEFolder].value_text());
+    if (options.IntelSDEFolder.is_active()) {
+        sde_init(options.IntelSDEFolder.value_text());
     }
-    if (options[launcher::Options::AdapterNetwork].is_active()) {
-        NETWORK_ADDRESS = options[launcher::Options::AdapterNetwork].value_text();
+    if (options.AdapterNetwork.is_active()) {
+        NETWORK_ADDRESS = options.AdapterNetwork.value_text();
     }
-    if (options[launcher::Options::AdapterSubnet].is_active()) {
-        NETWORK_SUBNET = options[launcher::Options::AdapterSubnet].value_text();
+    if (options.AdapterSubnet.is_active()) {
+        NETWORK_SUBNET = options.AdapterSubnet.value_text();
     }
 
-    if (options[launcher::Options::APITCPPort].is_active()) {
+    if (options.APITCPPort.is_active()) {
         api_enable = true;
-        api_port = options[launcher::Options::APITCPPort].value_uint32();
+        api_port = options.APITCPPort.value_uint32();
     }
-    if (options[launcher::Options::APIPassword].is_active()) {
-        api_pass = options[launcher::Options::APIPassword].value_text();
+    if (options.APIPassword.is_active()) {
+        api_pass = options.APIPassword.value_text();
     }
-    if (options[launcher::Options::APISerialPort].is_active()) {
-        api_serial_port.push_back(options[launcher::Options::APISerialPort].value_text());
+    if (options.APISerialPort.is_active()) {
+        api_serial_port.push_back(options.APISerialPort.value_text());
     }
-    if (options[launcher::Options::APISerialBaud].is_active()) {
-        api_serial_baud.push_back(options[launcher::Options::APISerialBaud].value_uint32());
+    if (options.APISerialBaud.is_active()) {
+        api_serial_baud.push_back(options.APISerialBaud.value_uint32());
     }
-    if (options[launcher::Options::APIPretty].value_bool()) {
+    if (options.APIPretty.value_bool()) {
         api_pretty = true;
     }
-    if (options[launcher::Options::APIVerboseLogging].value_bool()) {
+    if (options.APIVerboseLogging.value_bool()) {
         api::LOGGING = true;
     }
-    if (options[launcher::Options::APIDebugMode].value_bool()) {
+    if (options.APIDebugMode.value_bool()) {
         api_debug = true;
     }
-    if (options[launcher::Options::APIScreenMirrorQuality].is_active()) {
-        api::modules::CAPTURE_QUALITY = options[launcher::Options::APIScreenMirrorQuality].value_uint32();
+    if (options.APIScreenMirrorQuality.is_active()) {
+        api::modules::CAPTURE_QUALITY = options.APIScreenMirrorQuality.value_uint32();
     }
-    if (options[launcher::Options::APIScreenMirrorDivide].is_active()) {
-        api::modules::CAPTURE_DIVIDE = options[launcher::Options::APIScreenMirrorDivide].value_uint32();
+    if (options.APIScreenMirrorDivide.is_active()) {
+        api::modules::CAPTURE_DIVIDE = options.APIScreenMirrorDivide.value_uint32();
     }
-    if (options[launcher::Options::APIStreamEnable].value_bool() && !cfg::CONFIGURATOR_STANDALONE) {
+    if (options.APIStreamEnable.value_bool() && !cfg::CONFIGURATOR_STANDALONE) {
         api_stream_enable = true;
     }
 
-    if (options[launcher::Options::DisableDebugHooks].value_bool()) {
+    if (options.DisableDebugHooks.value_bool()) {
         debughook::DEBUGHOOK_LOGGING = false;
     }
-    if (options[launcher::Options::ForceWinTouch].value_bool()) {
+    if (options.ForceWinTouch.value_bool()) {
         rawinput::touch::DISABLED = true;
     }
-    if (options[launcher::Options::SDVXForce720p].value_bool()) {
+    if (options.SDVXForce720p.value_bool()) {
         GRAPHICS_SDVX_FORCE_720 = true;
     }
 #ifdef SPICE64
     // only the Live2D-capable SDVX versions are 64-bit, so this whole feature is
     // gated out of 32-bit builds and only armed for SDVX (model KFC).
     if (avs::game::is_model("KFC")) {
-        auto live2d = options[launcher::Options::SDVXDisableLive2D].value_text();
+        auto live2d = options.SDVXDisableLive2D.value_text();
         if (live2d == "always") {
             GRAPHICS_SDVX_LIVE2D_MODE = SdvxLive2dMode::Always;
         } else if (live2d == "ingame") {
@@ -1134,11 +1135,11 @@ int main_implementation(int argc, char *argv[]) {
         }
     }
 #endif // SPICE64
-    if (options[launcher::Options::InvertTouchCoordinates].value_bool()) {
+    if (options.InvertTouchCoordinates.value_bool()) {
         rawinput::touch::INVERTED = true;
     }
-    if (options[launcher::Options::RawInputTouchAspectRatio].is_active()) {
-        auto mode = options[launcher::Options::RawInputTouchAspectRatio].value_text();
+    if (options.RawInputTouchAspectRatio.is_active()) {
+        auto mode = options.RawInputTouchAspectRatio.value_text();
         if (mode == "on") {
             rawinput::touch::ASPECT_COMPENSATION_MODE = rawinput::touch::AspectMode::On;
         } else if (mode == "off") {
@@ -1147,20 +1148,20 @@ int main_implementation(int argc, char *argv[]) {
         // "auto" leaves the default (per-game)
     }
     // DisableTouchCardInsert is no longer honored in spice2x
-    // if (options[launcher::Options::DisableTouchCardInsert].value_bool()) {
+    // if (options.DisableTouchCardInsert.value_bool()) {
     //     SPICETOUCH_CARD_DISABLE = true;
     // }
-    if (options[launcher::Options::spice2x_TouchCardInsert].value_bool()) {
+    if (options.spice2x_TouchCardInsert.value_bool()) {
         SPICETOUCH_CARD_DISABLE = false;
     }
-    if (options[launcher::Options::ForceTouchEmulation].value_bool()) {
+    if (options.ForceTouchEmulation.value_bool()) {
         wintouchemu::FORCE = true;
     }
-    if (options[launcher::Options::Graphics9On12].value_bool()) {
+    if (options.Graphics9On12.value_bool()) {
         GRAPHICS_9_ON_12_STATE = DX9ON12_FORCE_ON;
     }
-    if (options[launcher::Options::spice2x_Dx9On12].is_active()) {
-        auto &name = options[launcher::Options::spice2x_Dx9On12].value_text();
+    if (options.spice2x_Dx9On12.is_active()) {
+        auto &name = options.spice2x_Dx9On12.value_text();
         if (name == "0") {
             GRAPHICS_9_ON_12_STATE = DX9ON12_FORCE_OFF;
         } else if (name == "1") {
@@ -1169,40 +1170,40 @@ int main_implementation(int argc, char *argv[]) {
         // do not explicitly set GRAPHICS_9_ON_12_STATE to default here; must respect
         // legacy Graphics9On12 option from above if set
     }
-    if (options[launcher::Options::NoLegacy].value_bool() && !cfg_run && !cfg::CONFIGURATOR_STANDALONE) {
+    if (options.NoLegacy.value_bool() && !cfg_run && !cfg::CONFIGURATOR_STANDALONE) {
         rawinput::NOLEGACY = true;
     }
-    if (options[launcher::Options::RichPresence].value_bool()) {
+    if (options.RichPresence.value_bool()) {
         rich_presence = true;
     }
-    if (options[launcher::Options::DiscordAppID].is_active()) {
-        richpresence::discord::APPID_OVERRIDE = options[launcher::Options::DiscordAppID].value_text();
+    if (options.DiscordAppID.is_active()) {
+        richpresence::discord::APPID_OVERRIDE = options.DiscordAppID.value_text();
     }
-    if (options[launcher::Options::ScreenshotFolder].is_active()) {
-        GRAPHICS_SCREENSHOT_DIR = options[launcher::Options::ScreenshotFolder].value_text();
+    if (options.ScreenshotFolder.is_active()) {
+        GRAPHICS_SCREENSHOT_DIR = options.ScreenshotFolder.value_text();
     }
-    if (options[launcher::Options::ScreenshotIncludeOverlay].value_bool()) {
+    if (options.ScreenshotIncludeOverlay.value_bool()) {
         GRAPHICS_SCREENSHOT_INCLUDE_OVERLAY = true;
     }
-    if (options[launcher::Options::ScreenshotSubscreens].value_bool()) {
+    if (options.ScreenshotSubscreens.value_bool()) {
         GRAPHICS_SCREENSHOT_SUBSCREENS = true;
     }
-    if (options[launcher::Options::DisableColoredOutput].value_bool()) {
+    if (options.DisableColoredOutput.value_bool()) {
         logger::COLOR = false;
     }
-    if (options[launcher::Options::DisableOverlay].value_bool()) {
+    if (options.DisableOverlay.value_bool()) {
         overlay::ENABLED = false;
     }
-    if (options[launcher::Options::OverlayKeyboardNavigation].value_bool()) {
+    if (options.OverlayKeyboardNavigation.value_bool()) {
         overlay::ENABLE_KEYBOARD_NAVIGATION = true;
     }
-    if (options[launcher::Options::OverlayScaling].is_active() && !cfg::CONFIGURATOR_STANDALONE && !cfg_run) {
-        const auto val = options[launcher::Options::OverlayScaling].value_uint32();
+    if (options.OverlayScaling.is_active() && !cfg::CONFIGURATOR_STANDALONE && !cfg_run) {
+        const auto val = options.OverlayScaling.value_uint32();
         if (10 <= val && val <= 400 && val != 100) {
-            overlay::UI_SCALE_PERCENT = options[launcher::Options::OverlayScaling].value_uint32();
+            overlay::UI_SCALE_PERCENT = options.OverlayScaling.value_uint32();
         }
     }
-    if (options[launcher::Options::DisableAudioHooks].value_bool()) {
+    if (options.DisableAudioHooks.value_bool()) {
         hooks::audio::ENABLED = false;
         deferredlogs::defer_error_messages({
             "audio hooks are forcibly disabled by user (-audiohookdisable)",
@@ -1210,44 +1211,44 @@ int main_implementation(int argc, char *argv[]) {
             "    if you have audio-related crashes, you should try again after clearing this option"
             });
     }
-    if (options[launcher::Options::spice2x_DisableVolumeHook].value_bool()) {
+    if (options.spice2x_DisableVolumeHook.value_bool()) {
         hooks::audio::VOLUME_HOOK_ENABLED = false;
     }
-    if (options[launcher::Options::DownmixAudioToStereo].is_active()) {
-        auto &name = options[launcher::Options::DownmixAudioToStereo].value_text();
+    if (options.DownmixAudioToStereo.is_active()) {
+        auto &name = options.DownmixAudioToStereo.value_text();
         hooks::audio::DOWNMIX_ALGORITHM = hooks::audio::Downmix::name_to_algorithm(name.c_str());
     }
-    if (options[launcher::Options::AsioDownmixToStereo].is_active()) {
+    if (options.AsioDownmixToStereo.is_active()) {
         // routes the selected pair onto the device's 2.0 front output; a non-None selection
         // implies force-two-channel (see WrappedAsio::force_two_channels)
-        auto &name = options[launcher::Options::AsioDownmixToStereo].value_text();
+        auto &name = options.AsioDownmixToStereo.value_text();
         WrappedAsio::STEREO_DOWNMIX = WrappedAsio::name_to_stereo_downmix(name.c_str());
     }
-    if (options[launcher::Options::VolumeBoost].is_active()) {
+    if (options.VolumeBoost.is_active()) {
         const double decibels = std::strtod(
-            options[launcher::Options::VolumeBoost].value_text().c_str(), nullptr);
+            options.VolumeBoost.value_text().c_str(), nullptr);
         if (decibels > 0.0) {
             hooks::audio::VOLUME_BOOST = (float) std::pow(10.0, decibels / 20.0);
         }
     }
-    if (options[launcher::Options::AudioResample].is_active()) {
-        const uint32_t rate = options[launcher::Options::AudioResample].value_uint32();
+    if (options.AudioResample.is_active()) {
+        const uint32_t rate = options.AudioResample.value_uint32();
         if (rate > 0) {
             hooks::audio::RESAMPLE_RATE = rate;
         }
     }
-    if (options[launcher::Options::AudioExclusiveBuffer].is_active()) {
-        const uint32_t ms = options[launcher::Options::AudioExclusiveBuffer].value_uint32();
+    if (options.AudioExclusiveBuffer.is_active()) {
+        const uint32_t ms = options.AudioExclusiveBuffer.value_uint32();
         if (ms > 0) {
             hooks::audio::EXCLUSIVE_BUFFER_MS = ms;
         }
     }
-    if (options[launcher::Options::AudioShared].value_bool()) {
+    if (options.AudioShared.value_bool()) {
         hooks::audio::WASAPI_COMPATIBILITY_MODE = true;
     }
 
-    if (options[launcher::Options::AudioBackend].is_active()) {
-        auto &name = options[launcher::Options::AudioBackend].value_text();
+    if (options.AudioBackend.is_active()) {
+        auto &name = options.AudioBackend.value_text();
         auto backend = hooks::audio::name_to_backend(name.c_str());
         if (!backend.has_value() && !cfg::CONFIGURATOR_STANDALONE) {
             log_fatal("launcher", "invalid audio backend: {}", name);
@@ -1255,20 +1256,20 @@ int main_implementation(int argc, char *argv[]) {
         hooks::audio::BACKEND = backend;
     }
 
-    if (options[launcher::Options::AsioDriverId].is_active()) {
-        hooks::audio::ASIO_DRIVER_ID = options[launcher::Options::AsioDriverId].value_uint32();
+    if (options.AsioDriverId.is_active()) {
+        hooks::audio::ASIO_DRIVER_ID = options.AsioDriverId.value_uint32();
     }
-    if (options[launcher::Options::AsioDriverName].is_active()) {
+    if (options.AsioDriverName.is_active()) {
         hooks::audio::BACKEND = hooks::audio::name_to_backend("asio");
-        hooks::audio::ASIO_DRIVER_NAME = options[launcher::Options::AsioDriverName].value_text();
+        hooks::audio::ASIO_DRIVER_NAME = options.AsioDriverName.value_text();
         // this new option overrides the old one
         hooks::audio::ASIO_DRIVER_ID.reset();
     }
 
-    if (options[launcher::Options::AudioDummy].value_bool()) {
+    if (options.AudioDummy.value_bool()) {
         hooks::audio::USE_DUMMY = true;
     }
-    if (options[launcher::Options::EAAutomap].value_bool()) {
+    if (options.EAAutomap.value_bool()) {
         easrv_maint = false;
         automap = true;
         avs::automap::ENABLED = true;
@@ -1276,7 +1277,7 @@ int main_implementation(int argc, char *argv[]) {
         avs::automap::RESTRICT_NETWORK = true;
         avs::automap::DUMP = true;
     }
-    if (options[launcher::Options::EANetdump].value_bool()) {
+    if (options.EANetdump.value_bool()) {
         easrv_maint = false;
         automap = true;
         avs::automap::ENABLED = true;
@@ -1284,22 +1285,22 @@ int main_implementation(int argc, char *argv[]) {
         avs::automap::RESTRICT_NETWORK = true;
         avs::automap::DUMP = true;
     }
-    if (options[launcher::Options::GameExecutable].is_active()) {
-        avs::game::DLL_NAME = options[launcher::Options::GameExecutable].value_text();
+    if (options.GameExecutable.is_active()) {
+        avs::game::DLL_NAME = options.GameExecutable.value_text();
     }
-    if (options[launcher::Options::spice2x_LightsOverallBrightness].is_active()) {
+    if (options.spice2x_LightsOverallBrightness.is_active()) {
         rawinput::HID_LIGHT_BRIGHTNESS =
-            (uint8_t)options[launcher::Options::spice2x_LightsOverallBrightness].value_uint32();
+            (uint8_t)options.spice2x_LightsOverallBrightness.value_uint32();
     }
-    if (options[launcher::Options::spice2x_FpsAutoShow].value_bool()) {
+    if (options.spice2x_FpsAutoShow.value_bool()) {
         overlay::AUTO_SHOW_FPS = true;
     }
-    if (options[launcher::Options::spice2x_FpsOpposite].value_bool()) {
+    if (options.spice2x_FpsOpposite.value_bool()) {
         // deprecated flag: equivalent to anchoring the FPS window top-left
         overlay::FPS_LOCATION = overlay::FpsLocation::TopLeft;
     }
-    if (options[launcher::Options::FpsLocation].is_active()) {
-        const auto txt = options[launcher::Options::FpsLocation].value_text();
+    if (options.FpsLocation.is_active()) {
+        const auto txt = options.FpsLocation.value_text();
         if (txt == "topright") {
             overlay::FPS_LOCATION = overlay::FpsLocation::TopRight;
         } else if (txt == "topleft") {
@@ -1310,14 +1311,14 @@ int main_implementation(int argc, char *argv[]) {
             overlay::FPS_LOCATION = overlay::FpsLocation::BottomRight;
         }
     }
-    if (options[launcher::Options::spice2x_SubScreenAutoShow].value_bool()) {
+    if (options.spice2x_SubScreenAutoShow.value_bool()) {
         overlay::AUTO_SHOW_SUBSCREEN = true;
     }
-    if (options[launcher::Options::spice2x_IOPanelAutoShow].value_bool()) {
+    if (options.spice2x_IOPanelAutoShow.value_bool()) {
         overlay::AUTO_SHOW_IOPANEL = true;
     }
-    if (options[launcher::Options::spice2x_KeypadAutoShow].is_active()) {
-        auto s = options[launcher::Options::spice2x_KeypadAutoShow].value_uint32();
+    if (options.spice2x_KeypadAutoShow.is_active()) {
+        auto s = options.spice2x_KeypadAutoShow.value_uint32();
         switch (s) {
             case 1:
                 overlay::AUTO_SHOW_KEYPAD_P1 = true;
@@ -1331,87 +1332,87 @@ int main_implementation(int argc, char *argv[]) {
                 break;
         }
     }
-    if (options[launcher::Options::spice2x_WindowBorder].is_active()) {
-        GRAPHICS_WINDOW_STYLE = options[launcher::Options::spice2x_WindowBorder].value_uint32();
+    if (options.spice2x_WindowBorder.is_active()) {
+        GRAPHICS_WINDOW_STYLE = options.spice2x_WindowBorder.value_uint32();
     }
-    if (options[launcher::Options::spice2x_WindowSize].is_active()) {
+    if (options.spice2x_WindowSize.is_active()) {
         std::pair<uint32_t, uint32_t> result;
-        if (parse_width_height(options[launcher::Options::spice2x_WindowSize].value_text(), result)) {
+        if (parse_width_height(options.spice2x_WindowSize.value_text(), result)) {
             GRAPHICS_WINDOW_SIZE = result;
         } else if (!cfg_run && !cfg::CONFIGURATOR_STANDALONE) {
             log_fatal("launcher", "failed to parse -windowsize");
         }
     }
-    if (options[launcher::Options::spice2x_WindowPosition].is_active()) {
-        GRAPHICS_WINDOW_POS = options[launcher::Options::spice2x_WindowPosition].value_text();
+    if (options.spice2x_WindowPosition.is_active()) {
+        GRAPHICS_WINDOW_POS = options.spice2x_WindowPosition.value_text();
     }
-    GRAPHICS_WINDOW_ALWAYS_ON_TOP = options[launcher::Options::spice2x_WindowAlwaysOnTop].value_bool();
-    GRAPHICS_WINDOW_BACKBUFFER_SCALE = options[launcher::Options::WindowForceScaling].value_bool();
-    GRAPHICS_WINDOW_DISABLE_ROUNDED_CORNERS = options[launcher::Options::WindowDisableRoundedCorners].value_bool();
-    if (options[launcher::Options::GitaDoraWindowedMainMonitor].is_active()) {
+    GRAPHICS_WINDOW_ALWAYS_ON_TOP = options.spice2x_WindowAlwaysOnTop.value_bool();
+    GRAPHICS_WINDOW_BACKBUFFER_SCALE = options.WindowForceScaling.value_bool();
+    GRAPHICS_WINDOW_DISABLE_ROUNDED_CORNERS = options.WindowDisableRoundedCorners.value_bool();
+    if (options.GitaDoraWindowedMainMonitor.is_active()) {
         GRAPHICS_GITADORA_MAIN_MONITOR =
-            options[launcher::Options::GitaDoraWindowedMainMonitor].value_text();
+            options.GitaDoraWindowedMainMonitor.value_text();
     }
-    if (options[launcher::Options::GitaDoraWindowedLeftMonitor].is_active()) {
+    if (options.GitaDoraWindowedLeftMonitor.is_active()) {
         GRAPHICS_GITADORA_LEFT_MONITOR =
-            options[launcher::Options::GitaDoraWindowedLeftMonitor].value_text();
+            options.GitaDoraWindowedLeftMonitor.value_text();
     }
-    if (options[launcher::Options::GitaDoraWindowedRightMonitor].is_active()) {
+    if (options.GitaDoraWindowedRightMonitor.is_active()) {
         GRAPHICS_GITADORA_RIGHT_MONITOR =
-            options[launcher::Options::GitaDoraWindowedRightMonitor].value_text();
+            options.GitaDoraWindowedRightMonitor.value_text();
     }
-    if (options[launcher::Options::GitaDoraWindowedSmallMonitor].is_active()) {
+    if (options.GitaDoraWindowedSmallMonitor.is_active()) {
         GRAPHICS_GITADORA_SMALL_MONITOR =
-            options[launcher::Options::GitaDoraWindowedSmallMonitor].value_text();
+            options.GitaDoraWindowedSmallMonitor.value_text();
     }
-    if (options[launcher::Options::GitaDoraWindowedSmallSize].is_active()) {
+    if (options.GitaDoraWindowedSmallSize.is_active()) {
         GRAPHICS_GITADORA_SMALL_SIZE =
-            options[launcher::Options::GitaDoraWindowedSmallSize].value_text();
+            options.GitaDoraWindowedSmallSize.value_text();
     }
-    if (options[launcher::Options::GitaDoraWindowedSmallPosition].is_active()) {
+    if (options.GitaDoraWindowedSmallPosition.is_active()) {
         GRAPHICS_GITADORA_SMALL_POS =
-            options[launcher::Options::GitaDoraWindowedSmallPosition].value_text();
+            options.GitaDoraWindowedSmallPosition.value_text();
     }
 
     // IIDX/SDVX Windowed Subscreen
-    if (options[launcher::Options::spice2x_IIDXWindowedSubscreenSize].is_active()) {
-        GRAPHICS_WSUB_SIZE = options[launcher::Options::spice2x_IIDXWindowedSubscreenSize].value_text();
-    } else if (options[launcher::Options::SDVXWindowedSubscreenSize].is_active()) {
-        GRAPHICS_WSUB_SIZE = options[launcher::Options::SDVXWindowedSubscreenSize].value_text();
+    if (options.spice2x_IIDXWindowedSubscreenSize.is_active()) {
+        GRAPHICS_WSUB_SIZE = options.spice2x_IIDXWindowedSubscreenSize.value_text();
+    } else if (options.SDVXWindowedSubscreenSize.is_active()) {
+        GRAPHICS_WSUB_SIZE = options.SDVXWindowedSubscreenSize.value_text();
     }
-    if (options[launcher::Options::spice2x_IIDXWindowedSubscreenPosition].is_active()) {
-        GRAPHICS_WSUB_POS = options[launcher::Options::spice2x_IIDXWindowedSubscreenPosition].value_text();
-    } else if (options[launcher::Options::SDVXWindowedSubscreenPosition].is_active()) {
-        GRAPHICS_WSUB_POS = options[launcher::Options::SDVXWindowedSubscreenPosition].value_text();
+    if (options.spice2x_IIDXWindowedSubscreenPosition.is_active()) {
+        GRAPHICS_WSUB_POS = options.spice2x_IIDXWindowedSubscreenPosition.value_text();
+    } else if (options.SDVXWindowedSubscreenPosition.is_active()) {
+        GRAPHICS_WSUB_POS = options.SDVXWindowedSubscreenPosition.value_text();
     }
-    if (options[launcher::Options::IIDXWindowedSubscreenBorderless].value_bool() ||
-        options[launcher::Options::SDVXWindowedSubscreenBorderless].value_bool()) {
+    if (options.IIDXWindowedSubscreenBorderless.value_bool() ||
+        options.SDVXWindowedSubscreenBorderless.value_bool()) {
         GRAPHICS_WSUB_BORDERLESS = true;
     }
-    if (options[launcher::Options::IIDXWindowedSubscreenAlwaysOnTop].value_bool() ||
-        options[launcher::Options::SDVXWindowedSubscreenAlwaysOnTop].value_bool()) {
+    if (options.IIDXWindowedSubscreenAlwaysOnTop.value_bool() ||
+        options.SDVXWindowedSubscreenAlwaysOnTop.value_bool()) {
         GRAPHICS_WSUB_ALWAYS_ON_TOP = true;
     }
-    if (options[launcher::Options::IIDXSubMonitorOverride].is_active()) {
-        sysutils::SECOND_MONITOR_OVERRIDE = options[launcher::Options::IIDXSubMonitorOverride].value_text();
+    if (options.IIDXSubMonitorOverride.is_active()) {
+        sysutils::SECOND_MONITOR_OVERRIDE = options.IIDXSubMonitorOverride.value_text();
     }
 
-    if (options[launcher::Options::spice2x_JubeatLegacyTouch].value_bool()) {
+    if (options.spice2x_JubeatLegacyTouch.value_bool()) {
         games::jb::TOUCH_ALGORITHM = games::jb::JubeatTouchAlgorithm::Legacy;
     }
-    if (options[launcher::Options::JubeatTouchAlgo].is_active()) {
-        if (options[launcher::Options::JubeatTouchAlgo].value_text() == "accurate") {
+    if (options.JubeatTouchAlgo.is_active()) {
+        if (options.JubeatTouchAlgo.value_text() == "accurate") {
             games::jb::TOUCH_ALGORITHM = games::jb::JubeatTouchAlgorithm::AcAccurate;
-        } else if (options[launcher::Options::JubeatTouchAlgo].value_text() == "legacy") {
+        } else if (options.JubeatTouchAlgo.value_text() == "legacy") {
             games::jb::TOUCH_ALGORITHM = games::jb::JubeatTouchAlgorithm::Legacy;
-        } else if (options[launcher::Options::JubeatTouchAlgo].value_text() == "plus") {
+        } else if (options.JubeatTouchAlgo.value_text() == "plus") {
             games::jb::TOUCH_ALGORITHM = games::jb::JubeatTouchAlgorithm::Plus;
         } else {
             games::jb::TOUCH_ALGORITHM = games::jb::JubeatTouchAlgorithm::Improved;
         }
     }
-    if (options[launcher::Options::JubeatTouchDebug].is_active()) {
-        auto mode = options[launcher::Options::JubeatTouchDebug].value_text();
+    if (options.JubeatTouchDebug.is_active()) {
+        auto mode = options.JubeatTouchDebug.value_text();
         if (mode == "none") {
             games::jb::TOUCH_DEBUG_OVERLAY = games::jb::JubeatTouchDebugMode::JbTouchDebugNone;
         } else if (mode == "box") {
@@ -1423,35 +1424,35 @@ int main_implementation(int argc, char *argv[]) {
         }
     }
 
-    if (options[launcher::Options::JubeatTouchDebounce].is_active()) {
+    if (options.JubeatTouchDebounce.is_active()) {
         games::jb::TOUCH_DEBOUNCE_MS =
-            options[launcher::Options::JubeatTouchDebounce].value_uint32();
+            options.JubeatTouchDebounce.value_uint32();
     }
 
     // reflec beat touch emulation
-    games::rb::TOUCH_DEBUG_OVERLAY = options[launcher::Options::RBTouchDebug].value_bool();
-    if (options[launcher::Options::spice2x_RBTouchScale].is_active()) {
-        games::rb::TOUCH_SCALING = options[launcher::Options::spice2x_RBTouchScale].value_uint32();
+    games::rb::TOUCH_DEBUG_OVERLAY = options.RBTouchDebug.value_bool();
+    if (options.spice2x_RBTouchScale.is_active()) {
+        games::rb::TOUCH_SCALING = options.spice2x_RBTouchScale.value_uint32();
     }
     // -rbtouchsize is deprecated and ignored; touch emulation always uses the 3x3 model
-    if (options[launcher::Options::RBTouchPollRate].is_active()) {
-        games::rb::TOUCH_POLL_RATE = options[launcher::Options::RBTouchPollRate].value_uint32();
+    if (options.RBTouchPollRate.is_active()) {
+        games::rb::TOUCH_POLL_RATE = options.RBTouchPollRate.value_uint32();
     }
 
-    if (options[launcher::Options::spice2x_AsioForceUnload].value_bool()) {
+    if (options.spice2x_AsioForceUnload.value_bool()) {
         hooks::audio::ASIO_FORCE_UNLOAD_ON_STOP = true;
     }
-    if (options[launcher::Options::spice2x_DRSDisableTouch].value_bool()) {
+    if (options.spice2x_DRSDisableTouch.value_bool()) {
         games::drs::DISABLE_TOUCH = true;
     }
-    if (options[launcher::Options::spice2x_DRSTransposeTouch].value_bool()) {
+    if (options.spice2x_DRSTransposeTouch.value_bool()) {
         games::drs::TRANSPOSE_TOUCH = true;
     }
-    if (options[launcher::Options::DRSRGBCameraHook].value_bool()) {
+    if (options.DRSRGBCameraHook.value_bool()) {
         games::drs::RGB_CAMERA_HOOK = true;
     }
-    if (options[launcher::Options::spice2x_AutoCard].is_active()) {
-        const auto text = options[launcher::Options::spice2x_AutoCard].value_text();
+    if (options.spice2x_AutoCard.is_active()) {
+        const auto text = options.spice2x_AutoCard.value_text();
         if (text == "p1") {
             AUTO_INSERT_CARD[0] = true;
         } else if (text == "p2") {
@@ -1461,11 +1462,11 @@ int main_implementation(int argc, char *argv[]) {
             AUTO_INSERT_CARD[1] = true;
         }
     }
-    if (options[launcher::Options::spice2x_LowLatencySharedAudio].value_bool()) {
+    if (options.spice2x_LowLatencySharedAudio.value_bool()) {
         hooks::audio::LOW_LATENCY_SHARED_WASAPI = true;
     }
-    if (options[launcher::Options::spice2x_TapeLedAlgorithm].is_active()) {
-        const auto text = options[launcher::Options::spice2x_TapeLedAlgorithm].value_text();
+    if (options.spice2x_TapeLedAlgorithm.is_active()) {
+        const auto text = options.spice2x_TapeLedAlgorithm.value_text();
         if (text == "off") {
             tapeledutils::TAPE_LED_ALGORITHM = tapeledutils::TAPE_LED_USE_NONE;
         } else if (text == "avg") {
@@ -1476,66 +1477,66 @@ int main_implementation(int argc, char *argv[]) {
             tapeledutils::TAPE_LED_ALGORITHM = tapeledutils::TAPE_LED_USE_LAST;
         }
     }
-    if (options[launcher::Options::CCJTrackballSensitivity].is_active()) {
+    if (options.CCJTrackballSensitivity.is_active()) {
         games::ccj::TRACKBALL_SENSITIVITY = (uint8_t)
-                options[launcher::Options::CCJTrackballSensitivity].value_uint32();
+                options.CCJTrackballSensitivity.value_uint32();
     }
-    if (options[launcher::Options::CCJMouseTrackball].value_bool()) {
+    if (options.CCJMouseTrackball.value_bool()) {
         games::ccj::MOUSE_TRACKBALL = true;
     }
-    if (options[launcher::Options::CCJMouseTrackballWithToggle].value_bool()) {
+    if (options.CCJMouseTrackballWithToggle.value_bool()) {
         games::ccj::MOUSE_TRACKBALL_USE_TOGGLE = true;
     }
-    if (options[launcher::Options::BCArgs].is_active()) {
-        games::bc::BC_INJECT_ARGS = options[launcher::Options::BCArgs].value_text();
+    if (options.BCArgs.is_active()) {
+        games::bc::BC_INJECT_ARGS = options.BCArgs.value_text();
     }
-    if (options[launcher::Options::CCJArgs].is_active()) {
-        games::ccj::CCJ_INJECT_ARGS = options[launcher::Options::CCJArgs].value_text();
+    if (options.CCJArgs.is_active()) {
+        games::ccj::CCJ_INJECT_ARGS = options.CCJArgs.value_text();
     }
-    if (options[launcher::Options::QKSArgs].is_active()) {
-        games::qks::QKS_INJECT_ARGS = options[launcher::Options::QKSArgs].value_text();
+    if (options.QKSArgs.is_active()) {
+        games::qks::QKS_INJECT_ARGS = options.QKSArgs.value_text();
     }
-    if (options[launcher::Options::MFGArgs].is_active()) {
-        games::mfg::MFG_INJECT_ARGS = options[launcher::Options::MFGArgs].value_text();
+    if (options.MFGArgs.is_active()) {
+        games::mfg::MFG_INJECT_ARGS = options.MFGArgs.value_text();
     }
-    if (options[launcher::Options::MFGCabType].is_active()) {
-        games::mfg::MFG_CABINET_TYPE = options[launcher::Options::MFGCabType].value_text();
+    if (options.MFGCabType.is_active()) {
+        games::mfg::MFG_CABINET_TYPE = options.MFGCabType.value_text();
     }
-    if (options[launcher::Options::MFGNoIO].is_active()) {
-        games::mfg::MFG_NO_IO = options[launcher::Options::MFGNoIO].value_bool();
+    if (options.MFGNoIO.is_active()) {
+        games::mfg::MFG_NO_IO = options.MFGNoIO.value_bool();
     }
-    if (options[launcher::Options::PCArgs].is_active()) {
-        games::pc::PC_INJECT_ARGS = options[launcher::Options::PCArgs].value_text();
+    if (options.PCArgs.is_active()) {
+        games::pc::PC_INJECT_ARGS = options.PCArgs.value_text();
     }
-    if (options[launcher::Options::PCNoIO].is_active()) {
-        games::pc::PC_NO_IO = options[launcher::Options::PCNoIO].value_bool();
+    if (options.PCNoIO.is_active()) {
+        games::pc::PC_NO_IO = options.PCNoIO.value_bool();
     }
-    if (options[launcher::Options::PCKnobMode].value_bool()) {
+    if (options.PCKnobMode.value_bool()) {
         games::pc::PC_KNOB_MODE = true;
     }
-    if (options[launcher::Options::UDNArgs].is_active()) {
-        games::udn::UDN_INJECT_ARGS = options[launcher::Options::UDNArgs].value_text();
+    if (options.UDNArgs.is_active()) {
+        games::udn::UDN_INJECT_ARGS = options.UDNArgs.value_text();
     }
-    if (options[launcher::Options::UDNNoIO].is_active()) {
-        games::udn::UDN_NO_IO = options[launcher::Options::UDNNoIO].value_bool();
+    if (options.UDNNoIO.is_active()) {
+        games::udn::UDN_NO_IO = options.UDNNoIO.value_bool();
     }
-    if (options[launcher::Options::CardConnectArgs].is_active()) {
+    if (options.CardConnectArgs.is_active()) {
         games::cardconnect::CARDCONNECT_INJECT_ARGS =
-            options[launcher::Options::CardConnectArgs].value_text();
+            options.CardConnectArgs.value_text();
     }
     games::cardconnect::PRINTER_DISABLED =
-        options[launcher::Options::CardConnectNoPrinter].value_bool();
-    if (options[launcher::Options::CardConnectPrinterDelay].value_bool()) {
+        options.CardConnectNoPrinter.value_bool();
+    if (options.CardConnectPrinterDelay.value_bool()) {
         games::cardconnect::PRINTER_SIMULATE_DELAY = true;
     }
-    if (options[launcher::Options::spice2x_EnableSMXStage].value_bool()) {
+    if (options.spice2x_EnableSMXStage.value_bool()) {
         rawinput::ENABLE_SMX_STAGE = true;
     }
-    if (options[launcher::Options::spice2x_EnableSMXDedicab].value_bool()) {
+    if (options.spice2x_EnableSMXDedicab.value_bool()) {
         rawinput::ENABLE_SMX_DEDICAB = true;
     }
-    if (options[launcher::Options::InputRequiresFocus].is_active()) {
-        const auto &text = options[launcher::Options::InputRequiresFocus].value_text();
+    if (options.InputRequiresFocus.is_active()) {
+        const auto &text = options.InputRequiresFocus.value_text();
         if (text == "always") {
             rawinput::NAIVE_REQUIRE_FOCUS = true;
             rawinput::RAWINPUT_REQUIRE_FOCUS = true;
@@ -1544,20 +1545,20 @@ int main_implementation(int argc, char *argv[]) {
             rawinput::RAWINPUT_REQUIRE_FOCUS = false;
         }
     }
-    if (options[launcher::Options::DDRP4IOBufferMode].is_active()) {
-        if (options[launcher::Options::DDRP4IOBufferMode].value_text() == "thread") {
+    if (options.DDRP4IOBufferMode.is_active()) {
+        if (options.DDRP4IOBufferMode.value_text() == "thread") {
             acio::MDXF_BUFFER_FILL_MODE = acio::MDXFBufferFillMode::THREAD_MODE;
-        } else if (options[launcher::Options::DDRP4IOBufferMode].value_text() == "backfill") {
+        } else if (options.DDRP4IOBufferMode.value_text() == "backfill") {
             acio::MDXF_BUFFER_FILL_MODE = acio::MDXFBufferFillMode::BACKFILL_MODE;
         }
     }
 
-    if (options[launcher::Options::MidiAlgoVer].is_active()) {
-        if (options[launcher::Options::MidiAlgoVer].value_text() == "legacy") {
+    if (options.MidiAlgoVer.is_active()) {
+        if (options.MidiAlgoVer.value_text() == "legacy") {
             midi_algo = rawinput::MidiNoteAlgorithm::LEGACY;
-        } else if (options[launcher::Options::MidiAlgoVer].value_text() == "v2") {
+        } else if (options.MidiAlgoVer.value_text() == "v2") {
             midi_algo = rawinput::MidiNoteAlgorithm::V2;
-        } else if (options[launcher::Options::MidiAlgoVer].value_text() == "v2_drum") {
+        } else if (options.MidiAlgoVer.value_text() == "v2_drum") {
             midi_algo = rawinput::MidiNoteAlgorithm::V2_DRUM;
         }
         // else - automatic (no value)
@@ -1569,39 +1570,39 @@ int main_implementation(int argc, char *argv[]) {
         //   2) the default is 20ms which is 1 frame, which is too quick for the user to see
         //   3) to help with binding process
         rawinput::MIDI_NOTE_SUSTAIN = 100;
-    } else if (options[launcher::Options::MidiNoteSustain].is_active()) {
-        rawinput::MIDI_NOTE_SUSTAIN = options[launcher::Options::MidiNoteSustain].value_uint32();
+    } else if (options.MidiNoteSustain.is_active()) {
+        rawinput::MIDI_NOTE_SUSTAIN = options.MidiNoteSustain.value_uint32();
     }
 
-    if (options[launcher::Options::LovePlusCamEnable].value_bool()) {
+    if (options.LovePlusCamEnable.value_bool()) {
         games::loveplus::CAMERA_ENABLE = true;
     }
 
-    if (options[launcher::Options::DisableHighResTimer].value_bool()) {
+    if (options.DisableHighResTimer.value_bool()) {
         timeutils::TIMER_HACKS_DISABLE = true;
     }
 
-    if (options[launcher::Options::CfgForceSoftwareRender].value_bool()) {
+    if (options.CfgForceSoftwareRender.value_bool()) {
         cfg::CONFIGURATOR_FORCE_SOFTWARE_RENDER = true;
     }
 
     // OBS WebSocket overlay settings
-    if (options[launcher::Options::OBSWebSocketEnabled].value_bool()) {
+    if (options.OBSWebSocketEnabled.value_bool()) {
         overlay::windows::OBS_CONTROL_ENABLED = true;
     }
-    if (options[launcher::Options::OBSWebSocketHost].is_active()) {
-        overlay::windows::OBS_CONTROL_HOST = options[launcher::Options::OBSWebSocketHost].value_text();
+    if (options.OBSWebSocketHost.is_active()) {
+        overlay::windows::OBS_CONTROL_HOST = options.OBSWebSocketHost.value_text();
     }
-    if (options[launcher::Options::OBSWebSocketPort].is_active()) {
-        const auto obs_port = options[launcher::Options::OBSWebSocketPort].value_uint32();
+    if (options.OBSWebSocketPort.is_active()) {
+        const auto obs_port = options.OBSWebSocketPort.value_uint32();
         if (obs_port > 0 && obs_port <= 65535) {
             overlay::windows::OBS_CONTROL_PORT = static_cast<uint16_t>(obs_port);
         }
     }
-    if (options[launcher::Options::OBSWebSocketPassword].is_active()) {
-        overlay::windows::OBS_CONTROL_PASSWORD = options[launcher::Options::OBSWebSocketPassword].value_text();
+    if (options.OBSWebSocketPassword.is_active()) {
+        overlay::windows::OBS_CONTROL_PASSWORD = options.OBSWebSocketPassword.value_text();
     }
-    if (options[launcher::Options::OBSWebSocketDebug].value_bool()) {
+    if (options.OBSWebSocketDebug.value_bool()) {
         overlay::windows::OBS_CONTROL_DEBUG = true;
     }
 
@@ -1624,9 +1625,9 @@ int main_implementation(int argc, char *argv[]) {
     // delay
     if (!cfg::CONFIGURATOR_STANDALONE) {
         DWORD delayInSeconds = 0;
-        if (options[launcher::Options::spice2x_DelayByNSeconds].is_active()) {
-            delayInSeconds = (DWORD)options[launcher::Options::spice2x_DelayByNSeconds].value_uint32();
-        } else if (options[launcher::Options::DelayBy5Seconds].value_bool()) {
+        if (options.spice2x_DelayByNSeconds.is_active()) {
+            delayInSeconds = (DWORD)options.spice2x_DelayByNSeconds.value_uint32();
+        } else if (options.DelayBy5Seconds.value_bool()) {
             delayInSeconds = 5;
         }
 
@@ -1679,14 +1680,11 @@ int main_implementation(int argc, char *argv[]) {
 
     // log command line arguments
     std::ostringstream arguments;
-    for (auto &root_option : options) {
-        std::vector<Option> options_all { root_option };
-
-        options_all.insert(options_all.end(),
-                root_option.alternatives.begin(),
-                root_option.alternatives.end());
-
-        for (const auto &option : options_all) {
+    for (auto &root_option : options.all()) {
+        for (const auto &option : std::array{
+                    std::span<const Option>(&root_option, 1),
+                    std::span<const Option>(root_option.alternatives),
+                } | std::views::join) {
             if (option.is_active()) {
                 auto &definition = option.get_definition();
 
@@ -1717,14 +1715,12 @@ int main_implementation(int argc, char *argv[]) {
 
     // print out conflicts
     size_t conflicts = 0;
-    for (size_t i = 0; i < options.size(); i++) {
+    for (const auto &option : options.all()) {
         // InjectHook / EarlyInjectHook accept multiple values, so command line and
         // spicecfg entries are merged rather than conflicting; don't warn about them
-        if (i == (size_t) launcher::Options::InjectHook ||
-            i == (size_t) launcher::Options::EarlyInjectHook) {
+        if (&option == &options.InjectHook || &option == &options.EarlyInjectHook) {
             continue;
         }
-        const auto &option = options[i];
         // ignore Boolean values
         if (option.get_definition().type == OptionType::Bool) {
             continue;
@@ -1759,7 +1755,7 @@ int main_implementation(int argc, char *argv[]) {
         }
     }
 
-    if (options[launcher::Options::GameExecutable].is_active() && !cfg::CONFIGURATOR_STANDALONE) {
+    if (options.GameExecutable.is_active() && !cfg::CONFIGURATOR_STANDALONE) {
         log_warning(
             "launcher",
             "WARNING - user specified -exec option\n\n\n"
@@ -1779,7 +1775,7 @@ int main_implementation(int argc, char *argv[]) {
             });
     }
 
-    if (options[launcher::Options::PathToModules].is_active() && !cfg::CONFIGURATOR_STANDALONE) {
+    if (options.PathToModules.is_active() && !cfg::CONFIGURATOR_STANDALONE) {
         log_warning(
             "launcher",
             "WARNING - user specified -modules option\n\n\n"
@@ -1811,25 +1807,25 @@ int main_implementation(int argc, char *argv[]) {
             );
     }
 
-    if (options[launcher::Options::FullscreenResolution].is_active()) {
+    if (options.FullscreenResolution.is_active()) {
         std::pair<uint32_t, uint32_t> result;
-        if (parse_width_height(options[launcher::Options::FullscreenResolution].value_text(), result)) {
+        if (parse_width_height(options.FullscreenResolution.value_text(), result)) {
             GRAPHICS_FS_CUSTOM_RESOLUTION = result;
         } else if (!cfg_run && !cfg::CONFIGURATOR_STANDALONE) {
             log_fatal("launcher", "failed to parse -forceres");
         }
     }
 
-    if (options[launcher::Options::FullscreenSubResolution].is_active()) {
+    if (options.FullscreenSubResolution.is_active()) {
         std::pair<uint32_t, uint32_t> result;
-        if (parse_width_height(options[launcher::Options::FullscreenSubResolution].value_text(), result)) {
+        if (parse_width_height(options.FullscreenSubResolution.value_text(), result)) {
             GRAPHICS_FS_CUSTOM_RESOLUTION_SUB = result;
         } else if (!cfg_run && !cfg::CONFIGURATOR_STANDALONE) {
             log_fatal("launcher", "failed to parse -forceressub");
         }
     }
 
-    if (options[launcher::Options::SDVXFullscreenLandscape].value_bool() && !GRAPHICS_WINDOWED) {
+    if (options.SDVXFullscreenLandscape.value_bool() && !GRAPHICS_WINDOWED) {
 #if SPICE64
         GRAPHICS_FS_ORIENTATION_SWAP = true;
 #else
@@ -1837,7 +1833,7 @@ int main_implementation(int argc, char *argv[]) {
 #endif
     }
 
-    if (options[launcher::Options::FullscreenOrientationFlip].value_bool() && !GRAPHICS_WINDOWED) {
+    if (options.FullscreenOrientationFlip.value_bool() && !GRAPHICS_WINDOWED) {
         GRAPHICS_FS_ORIENTATION_SWAP = true;
     }
 
@@ -1859,13 +1855,13 @@ int main_implementation(int argc, char *argv[]) {
     }
 
     // deleted options
-    if (options[launcher::Options::OpenKFControl].value_bool() && !cfg::CONFIGURATOR_STANDALONE) {
+    if (options.OpenKFControl.value_bool() && !cfg::CONFIGURATOR_STANDALONE) {
         log_fatal("launcher", "KFControl has been removed from spice2x; please use an older version.");
     }
-    if (options[launcher::Options::VREnable].value_bool()) {
+    if (options.VREnable.value_bool()) {
         log_warning("launcher", "-vr has been removed from spice2x; ignoring");
     }
-    if (options[launcher::Options::ExecuteScript].is_active()) {
+    if (options.ExecuteScript.is_active()) {
         log_warning("launcher", "-script has been removed from spice2x; ignoring");
     }
 
@@ -1880,14 +1876,14 @@ int main_implementation(int argc, char *argv[]) {
         cpuutils::set_processor_priority(process_priority_str);
 
         // set process affinity
-        if (options[launcher::Options::spice2x_ProcessAffinity].is_active()) {
-            uint64_t affinity = options[launcher::Options::spice2x_ProcessAffinity].value_hex64();
+        if (options.spice2x_ProcessAffinity.is_active()) {
+            uint64_t affinity = options.spice2x_ProcessAffinity.value_hex64();
             cpuutils::set_processor_affinity(affinity, true);
 
         // efficiency class (but only if no affinity is set)
-        } else if (options[launcher::Options::spice2x_ProcessorEfficiencyClass].is_active()) {
+        } else if (options.spice2x_ProcessorEfficiencyClass.is_active()) {
             const auto eff_class_str =
-                options[launcher::Options::spice2x_ProcessorEfficiencyClass].value_text();
+                options.spice2x_ProcessorEfficiencyClass.value_text();
             if (eff_class_str == "ecores") {
                 cpuutils::set_processor_affinity(cpuutils::CpuEfficiencyClass::PreferECores);
             } else if (eff_class_str == "pcores") {
@@ -1902,13 +1898,13 @@ int main_implementation(int argc, char *argv[]) {
         // keep ALT+F4 available during lengthy non-standalone boot
         hotkeys::start();
         // enable subscreen touch emulation
-        if (options[launcher::Options::spice2x_IIDXEmulateSubscreenKeypadTouch].is_active()) {
+        if (options.spice2x_IIDXEmulateSubscreenKeypadTouch.is_active()) {
             games::iidx::ENABLE_POKE = true;
         }
-        if (options[launcher::Options::NostalgiaPoke].is_active()) {
+        if (options.NostalgiaPoke.is_active()) {
             games::nost::ENABLE_POKE = true;
         }
-        if (options[launcher::Options::NostalgiaTouchMode].is_active()) {
+        if (options.NostalgiaTouchMode.is_active()) {
             if (overlay::ENABLED) {
                 games::nost::ENABLE_TOUCH_MODE = true;
             } else {
@@ -2609,8 +2605,8 @@ int main_implementation(int argc, char *argv[]) {
     }
 
     // fix up monitor
-    if (options[launcher::Options::PrimaryMonitor].is_active()) {
-        change_primary_monitor(options[launcher::Options::PrimaryMonitor].value_text());
+    if (options.PrimaryMonitor.is_active()) {
+        change_primary_monitor(options.PrimaryMonitor.value_text());
     }
     update_monitor_on_boot(monitor_orientation, GRAPHICS_FORCE_REFRESH, monitor_resolution);
 
@@ -2850,8 +2846,8 @@ int main_implementation(int argc, char *argv[]) {
     // notification position: apply per-game default first, then the explicit
     // user option (if set) wins over the default.
     overlay::notifications::apply_game_default_position(eamuse_get_game());
-    if (options[launcher::Options::NotificationPosition].is_active()) {
-        const auto txt = options[launcher::Options::NotificationPosition].value_text();
+    if (options.NotificationPosition.is_active()) {
+        const auto txt = options.NotificationPosition.value_text();
         if (txt == "topleft") {
             overlay::notifications::POSITION = overlay::notifications::Position::TopLeft;
         } else if (txt == "topright") {

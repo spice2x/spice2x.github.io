@@ -4,6 +4,7 @@
 #include <optional>
 
 #include "games/io.h"
+#include "launcher/options.h"
 #include "launcher/superexit.h"
 #include "misc/eamuse.h"
 #include "rawinput/rawinput.h"
@@ -1269,34 +1270,8 @@ float Lights::readLight(std::unique_ptr<rawinput::RawInputManager> &manager, Lig
     }
 }
 
-std::vector<Option> GameAPI::Options::getOptions(const std::string &gameName) {
+std::unique_ptr<launcher::Options> GameAPI::Options::getOptions(const std::string &gameName) {
     return Config::getInstance().getOptions(gameName);
-}
-
-void GameAPI::Options::sortOptions(std::vector<Option> &options, const std::vector<OptionDefinition> &definitions) {
-    std::vector<Option> sorted;
-    bool option_found;
-
-    for (const auto &definition : definitions) {
-        option_found = false;
-
-        for (auto &option : options) {
-            if (definition.name == option.get_definition().name) {
-                option_found = true;
-
-                auto &new_option = sorted.emplace_back(option);
-                new_option.set_definition(definition);
-
-                break;
-            }
-        }
-
-        if (!option_found) {
-            sorted.emplace_back(definition);
-        }
-    }
-
-    options = std::move(sorted);
 }
 
 static Buttons::State getMidiV2ButtonState(float on, float off) {

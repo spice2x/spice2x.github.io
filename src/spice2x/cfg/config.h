@@ -3,10 +3,15 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 
 #include "external/tinyxml2/tinyxml2.h"
 
 #include "game.h"
+
+namespace launcher {
+    struct Options;
+}
 
 // settings
 extern std::string CONFIG_PATH_OVERRIDE;
@@ -47,8 +52,8 @@ public:
     std::vector<Light> getLights(const std::string &game);
     std::vector<Light> getLights(Game *);
 
-    std::vector<Option> getOptions(const std::string &game);
-    std::vector<Option> getOptions(Game *);
+    std::unique_ptr<launcher::Options> getOptions(const std::string &game);
+    std::unique_ptr<launcher::Options> getOptions(Game *);
 
 private:
     Config();
