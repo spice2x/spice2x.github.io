@@ -21,6 +21,29 @@ namespace cfg {
         CopyRight = 2,
     };
 
+    struct split_region_setting {
+        static constexpr double min_scale = 0.6;
+        static constexpr double max_scale = 3.0;
+        static constexpr float default_scale = 1.0f;
+
+        int offset_x = 0;
+        int offset_y = 0;
+        float scale_x = default_scale;
+        float scale_y = default_scale;
+        bool keep_aspect_ratio = true;
+    };
+
+    struct split_screen_setting {
+        static constexpr double min_ratio = 0.1;
+        static constexpr double max_ratio = 0.9;
+
+        bool enabled = false;
+        float ratio = 0.5f;
+        bool swap_sides = false;
+        split_region_setting left;
+        split_region_setting right;
+    };
+
     struct fullscreen_setting {
         int offset_x = 0;
         int offset_y = 0;
@@ -28,6 +51,8 @@ namespace cfg {
         float scale_y = 1.0;
         bool keep_aspect_ratio = true;
         ScreenDuplicateMode duplicate = ScreenDuplicateMode::None;
+
+        split_screen_setting split;
     };
 
     extern std::optional<std::string> SCREEN_RESIZE_CFG_PATH_OVERRIDE;
@@ -41,6 +66,10 @@ namespace cfg {
         bool load_int_value(rapidjson::Document& doc, std::string path, int& value);
         bool load_uint32_value(rapidjson::Document& doc, std::string path, uint32_t& value);
         bool load_float_value(rapidjson::Document& doc, std::string path, float& value);
+        void load_split_config(
+            rapidjson::Document &doc, const std::string &path, split_screen_setting &split);
+        void load_split_region(
+            rapidjson::Document &doc, const std::string &path, split_region_setting &region);
 
     public:
         ScreenResize();

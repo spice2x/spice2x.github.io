@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <climits>
+
 #include <games/io.h>
 
 #include "screen_resize.h"
@@ -55,15 +58,10 @@ namespace overlay::windows {
         cfg::SCREENRESIZE->enable_screen_resize = false;
         cfg::SCREENRESIZE->screen_resize_current_scene = 0;
         cfg::SCREENRESIZE->enable_linear_filter = true;
-        for (size_t i = 0; i < std::size(cfg::SCREENRESIZE->scene_settings); i++) {
-            auto& scene = cfg::SCREENRESIZE->scene_settings[i];
-            scene.keep_aspect_ratio = true;
-            scene.offset_x = 0;
-            scene.offset_y = 0;
-            scene.scale_x = 1.f;
-            scene.scale_y = 1.f;
-            scene.duplicate = cfg::ScreenDuplicateMode::None;
+        for (auto &scene : cfg::SCREENRESIZE->scene_settings) {
+            scene = {};
         }
+        cfg::SCREENRESIZE->need_surface_clean = true;
 
         cfg::SCREENRESIZE->enable_window_resize = false;
         cfg::SCREENRESIZE->window_always_on_top = false;
@@ -99,6 +97,78 @@ namespace overlay::windows {
 
         ImGui::Separator();
         build_footer();
+    }
+
+    static bool split_scale_slider(const char *label, float &scale) {
+        return ImGui::SliderFloat(
+            label, &scale, cfg::split_region_setting::min_scale,
+            cfg::split_region_setting::max_scale, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+    }
+
+    static void build_split_region_config(const char *label, cfg::split_region_setting &region) {
+        if (!ImGui::TreeNodeEx(label, ImGuiTreeNodeFlags_DefaultOpen)) {
+            return;
+        }
+        ImGui::InputInt("X Offset", &region.offset_x);
+        ImGui::InputInt("Y Offset", &region.offset_y);
+
+        if (ImGui::Checkbox("Keep Aspect Ratio", &region.keep_aspect_ratio) &&
+            region.keep_aspect_ratio) {
+            region.scale_y = region.scale_x;
+        }
+        if (region.keep_aspect_ratio) {
+            if (split_scale_slider("Scale", region.scale_x)) {
+                region.scale_y = region.scale_x;
+            }
+        } else {
+            split_scale_slider("Width Scale", region.scale_x);
+            split_scale_slider("Height Scale", region.scale_y);
+        }
+
+        ImGui::TreePop();
+    }
+
+    static cfg::split_region_setting mirror_split_region(cfg::split_region_setting region) {
+        region.offset_x = static_cast<int>(
+            std::min<int64_t>(-static_cast<int64_t>(region.offset_x), INT_MAX));
+        return region;
+    }
+
+    static void build_split_config(cfg::split_screen_setting &split) {
+        float divider = split.swap_sides ? 1.0f - split.ratio : split.ratio;
+        if (ImGui::SliderFloat(
+                "Split Position", &divider, cfg::split_screen_setting::min_ratio,
+                cfg::split_screen_setting::max_ratio, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
+            split.ratio = split.swap_sides ? 1.0f - divider : divider;
+        }
+        ImGui::SameLine();
+        ImGui::HelpMarker("Position of the divider from the left edge (0.50 = center).");
+
+        ImGui::Checkbox("Swap Sides", &split.swap_sides);
+        ImGui::SameLine();
+        ImGui::HelpMarker("Swap the playfields without changing their widths, zoom, or offsets.");
+
+        if (ImGui::Button("Mirror 1P -> 2P")) {
+            split.right = mirror_split_region(split.left);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Mirror 2P -> 1P")) {
+            split.left = mirror_split_region(split.right);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Reset Split")) {
+            split = {};
+            split.enabled = true;
+        }
+        ImGui::SameLine();
+        ImGui::HelpMarker("Mirror copies zoom and offsets, but reverses the X offset.");
+
+        build_split_region_config(split.swap_sides
+            ? "1P Playfield (Displayed Right)###split_left"
+            : "1P Playfield (Left)###split_left", split.left);
+        build_split_region_config(split.swap_sides
+            ? "2P Playfield (Displayed Left)###split_right"
+            : "2P Playfield (Right)###split_right", split.right);
     }
 
     void ScreenResize::build_fullscreen_config() {
@@ -138,53 +208,67 @@ namespace overlay::windows {
 
         auto& scene = cfg::SCREENRESIZE->scene_settings[cfg::SCREENRESIZE->screen_resize_current_scene];
 
-        // general settings
-        ImGui::InputInt("X Offset", &scene.offset_x);
-        ImGui::SameLine();
-        ImGui::HelpMarker("Hint: ctrl + click on +/- buttons to move quickly.");
-        ImGui::InputInt("Y Offset", &scene.offset_y);
-        ImGui::SameLine();
-        ImGui::HelpMarker("Hint: ctrl + click on +/- buttons to move quickly.");
-
-        // aspect ratio
-        ImGui::Checkbox("Keep Aspect Ratio", &scene.keep_aspect_ratio);
-        if (scene.keep_aspect_ratio) {
-
-            // we want to avoid zooming out below 0.6 as it will cause StretchRect calls to
-            // go on a slow sync path with the GPU, leading to frame drops in some situations
-            // (e.g., SDVX Live2D)
-
-            if (ImGui::SliderFloat("Scale", &scene.scale_x, 0.6f, 2.5f)) {
-                scene.scale_y = scene.scale_x;
-            }
-            ImGui::SameLine();
-            ImGui::HelpMarker("Hint: ctrl + click on the slider to type in a numeric value.");
-        } else {
-            ImGui::SliderFloat("Width Scale", &scene.scale_x, 0.6f, 2.5f);
-            ImGui::SameLine();
-            ImGui::HelpMarker("Hint: ctrl + click on the slider to type in a numeric value.");
-            ImGui::SliderFloat("Height Scale", &scene.scale_y, 0.6f, 2.5f);
-            ImGui::SameLine();
-            ImGui::HelpMarker("Hint: ctrl + click on the slider to type in a numeric value.");
-        }
-
-        static const char* dupe_items[] = { "None", "Copy Left", "Copy Right" };
-        const bool duplicate_changed = ImGui::Combo(
-            "Duplicate",
-            reinterpret_cast<int *>(&scene.duplicate),
-            dupe_items,
-            ARRAYSIZE(dupe_items));
+        const bool split_changed =
+            ImGui::Checkbox("Split Screen (Dual Playfield)", &scene.split.enabled);
         ImGui::SameLine();
         ImGui::HelpMarker(
-            "Show an identical copy of the image on the left or right, allowing you to achieve "
-            "wrap-around effect when an offset is set.");
-
-        ImGui::EndDisabled();
-
-        // tell d3d9 device to clear surface to get rid of ghost image
-        if (duplicate_changed) {
+            "Split the screen into independent Left (1P) and Right (2P) zoom viewports, "
+            "allowing separate zoom and offset per playfield (e.g. Battle mode).");
+        if (split_changed) {
             cfg::SCREENRESIZE->need_surface_clean = true;
         }
+
+        if (scene.split.enabled) {
+            build_split_config(scene.split);
+        } else {
+            // general settings
+            ImGui::InputInt("X Offset", &scene.offset_x);
+            ImGui::SameLine();
+            ImGui::HelpMarker("Hint: ctrl + click on +/- buttons to move quickly.");
+            ImGui::InputInt("Y Offset", &scene.offset_y);
+            ImGui::SameLine();
+            ImGui::HelpMarker("Hint: ctrl + click on +/- buttons to move quickly.");
+
+            // aspect ratio
+            ImGui::Checkbox("Keep Aspect Ratio", &scene.keep_aspect_ratio);
+            if (scene.keep_aspect_ratio) {
+
+                // we want to avoid zooming out below 0.6 as it will cause StretchRect calls to
+                // go on a slow sync path with the GPU, leading to frame drops in some situations
+                // (e.g., SDVX Live2D)
+
+                if (ImGui::SliderFloat("Scale", &scene.scale_x, 0.6f, 2.5f)) {
+                    scene.scale_y = scene.scale_x;
+                }
+                ImGui::SameLine();
+                ImGui::HelpMarker("Hint: ctrl + click on the slider to type in a numeric value.");
+            } else {
+                ImGui::SliderFloat("Width Scale", &scene.scale_x, 0.6f, 2.5f);
+                ImGui::SameLine();
+                ImGui::HelpMarker("Hint: ctrl + click on the slider to type in a numeric value.");
+                ImGui::SliderFloat("Height Scale", &scene.scale_y, 0.6f, 2.5f);
+                ImGui::SameLine();
+                ImGui::HelpMarker("Hint: ctrl + click on the slider to type in a numeric value.");
+            }
+
+            static const char* dupe_items[] = { "None", "Copy Left", "Copy Right" };
+            const bool duplicate_changed = ImGui::Combo(
+                "Duplicate",
+                reinterpret_cast<int *>(&scene.duplicate),
+                dupe_items,
+                ARRAYSIZE(dupe_items));
+            ImGui::SameLine();
+            ImGui::HelpMarker(
+                "Show an identical copy of the image on the left or right, allowing you to achieve "
+                "wrap-around effect when an offset is set.");
+
+            // tell d3d9 device to clear surface to get rid of ghost image
+            if (duplicate_changed) {
+                cfg::SCREENRESIZE->need_surface_clean = true;
+            }
+        }
+
+        ImGui::EndDisabled();
     }
 
     void ScreenResize::build_windowed_config() {

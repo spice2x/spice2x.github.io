@@ -368,15 +368,15 @@ mkdir ${OUTDIR_EXTRAS}/api
 find ./api/resources/python -name "__pycache__" -exec rm -rf {} +
 cp -r ./api/resources/* ${OUTDIR_EXTRAS}/api
 
-# generate the standalone updater scripts from the shared template and drop them
-bash ./build_updaters.sh ${OUTDIR_EXTRAS}/updater
+# generate the standalone updater for the full archive
+bash ./build_updaters.sh "${OUTDIR_EXTRAS}/updater"
 
 # build distribution archive
 if ((DIST_ENABLE > 0))
 then
 	echo "Building dist..."
 	mkdir -p ${DIST_FOLDER}
-	rm -rf "${DIST_FOLDER}/${DIST_NAME}"
+	rm -f "${DIST_FOLDER}/${DIST_NAME}" "${DIST_FOLDER}/${DIST_NAME_EXTRAS}"
 	pushd ${OUTDIR} > /dev/null
 	zip -qrXT9 "$OLDPWD/${DIST_FOLDER}/${DIST_NAME}" . -x "extras/*" -z <<< "$DIST_COMMENT"
 	echo "Building extras..."
