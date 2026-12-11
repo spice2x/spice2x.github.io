@@ -1174,7 +1174,8 @@ namespace overlay::windows {
                 buttons_many_active_section = name;
             }
 
-            // grab current keyboard state
+            // ignore controls already held when this prompt opens
+            buttons_xinput_state = RI_MGR->XINPUT_MGR->snapshot_buttons();
             for (unsigned short int i = 0x01; i < 0xFF; i++) {
                 buttons_keyboard_state[i] = (GetAsyncKeyState(i) & 0x8000) != 0;
             }
@@ -1844,7 +1845,7 @@ namespace overlay::windows {
             // check xinput
             if (check_devices) {
                 xinput::XINPUT_NEW_BUTTON xinput;
-                if (RI_MGR->XINPUT_MGR->get_any_button_pressed(xinput)) {
+                if (RI_MGR->XINPUT_MGR->get_new_button_pressed(buttons_xinput_state, xinput)) {
                     button->setDeviceIdentifier(xinput::get_device_desc(xinput.player));
                     button->setVKey(static_cast<uint16_t>(xinput.button));
                     button->setModifierMask(0);

@@ -1646,6 +1646,10 @@ void rawinput::RawInputManager::devices_destruct(Device *device, bool log) {
     {
         std::lock_guard<std::mutex> lock(*device->mutex);
         device_type = device->type;
+        if (device_type == XINPUT_GAMEPAD) {
+            const auto player = static_cast<uint8_t>(reinterpret_cast<uintptr_t>(device->handle));
+            XINPUT_MGR->clear_output_state(player);
+        }
         device->type = DESTROYED;
     }
 

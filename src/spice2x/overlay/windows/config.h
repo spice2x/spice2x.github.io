@@ -7,6 +7,7 @@
 #include "cfg/game.h"
 #include "overlay/window.h"
 #include "rawinput/device.h"
+#include "rawinput/xinput.h"
 #include "external/imgui/imgui_filebrowser.h"
 #include "patch_manager.h"
 #include "controller_presets.h"
@@ -61,6 +62,7 @@ namespace overlay::windows {
 
         // buttons tab
         bool buttons_keyboard_state[0xFF];
+        xinput::ButtonSnapshot buttons_xinput_state {};
         bool buttons_bind_active = false;
         bool buttons_many_active = false;
         std::string buttons_many_active_section = "";

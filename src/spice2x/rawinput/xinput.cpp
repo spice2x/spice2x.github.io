@@ -8,6 +8,10 @@
 
 namespace xinput {
 
+    void XInputManager::clear_output_state(uint8_t player) {
+        motors.at(player) = {};
+    }
+
 // this is all we need to emulate xinput.h which we avoid including here...
 
 #define XINPUT_GAMEPAD_TRIGGER_THRESHOLD (30 / 255.0f)
@@ -162,10 +166,13 @@ XInputSetState(
     float XInputManager::get_analog_state(uint8_t player, XInputAnalogEnum analog) {
         return 0.5f;
     }
-    bool XInputManager::is_button_pressed(uint8_t player, XInputButtonEnum button, XINPUT_GAMEPAD_STATE_NORMALIZED *state_in) {
+    bool XInputManager::is_button_pressed(uint8_t player, XInputButtonEnum button) {
         return false;
     }
-    bool XInputManager::get_any_button_pressed(XINPUT_NEW_BUTTON &button) {
+    ButtonSnapshot XInputManager::snapshot_buttons() {
+        return {};
+    }
+    bool XInputManager::get_new_button_pressed(ButtonSnapshot &previous, XINPUT_NEW_BUTTON &button) {
         return false;
     }
     void XInputManager::set_output_state(uint8_t player, XInputOutputEnum output, float value) {
@@ -318,17 +325,7 @@ XInputSetState(
             state.sThumbRY);
     }
 
-    bool XInputManager::is_button_pressed(uint8_t player, XInputButtonEnum button, XINPUT_GAMEPAD_STATE_NORMALIZED *state_in) {
-        XINPUT_GAMEPAD_STATE_NORMALIZED state_on_stack;
-        XINPUT_GAMEPAD_STATE_NORMALIZED *state;
-    
-        if (state_in) {
-            state = state_in;
-        } else {
-            state = &state_on_stack;
-            get_state(player, *state);
-        }
-
+    static bool button_pressed(const XINPUT_GAMEPAD_STATE_NORMALIZED *state, XInputButtonEnum button) {
         switch (button) {
             case XInputButtonEnum::DPAD_UP:
                 return (state->wButtons & XINPUT_GAMEPAD_DPAD_UP) != 0;
@@ -385,6 +382,12 @@ XInputSetState(
         return false;
     }
 
+    bool XInputManager::is_button_pressed(uint8_t player, XInputButtonEnum button) {
+        XINPUT_GAMEPAD_STATE_NORMALIZED state;
+        get_state(player, state);
+        return button_pressed(&state, button);
+    }
+
     float XInputManager::get_analog_state(uint8_t player, XInputAnalogEnum analog) {
         XINPUT_GAMEPAD_STATE_NORMALIZED state;
     
@@ -409,7 +412,15 @@ XInputSetState(
         return 0.5f;
     }
 
-    bool XInputManager::get_any_button_pressed(XINPUT_NEW_BUTTON &button) {
+    ButtonSnapshot XInputManager::snapshot_buttons() {
+        ButtonSnapshot current;
+        for (uint8_t player = 0; player < current.size(); player++) {
+            get_state(player, current[player]);
+        }
+        return current;
+    }
+
+    bool XInputManager::get_new_button_pressed(ButtonSnapshot &previous, XINPUT_NEW_BUTTON &button) {
 
         constexpr std::array<XInputButtonEnum, static_cast<size_t>(XInputButtonEnum::COUNT)> button_priority = {
             // the ordering here is important; we want to check buttons first, then dpad, then analog
@@ -446,17 +457,19 @@ XInputSetState(
             XInputButtonEnum::RIGHT_STICK_RIGHT,
         };
 
-        for (uint8_t player = 0; player < XUSER_MAX_COUNT; player++) {
-            XINPUT_GAMEPAD_STATE_NORMALIZED state;
-            get_state(player, state);
-            for (uint16_t b = 0; b < static_cast<uint16_t>(XInputButtonEnum::COUNT); b++) {
-                if (is_button_pressed(player, button_priority[b], &state)) {
+        const auto current = snapshot_buttons();
+        for (uint8_t player = 0; player < current.size(); player++) {
+            for (const auto candidate : button_priority) {
+                if (button_pressed(&current[player], candidate) &&
+                    !button_pressed(&previous[player], candidate)) {
                     button.player = player;
-                    button.button = button_priority[b];
+                    button.button = candidate;
+                    previous = current;
                     return true;
                 }
             }
         }
+        previous = current;
         return false;
     }
 
@@ -467,13 +480,24 @@ XInputSetState(
         if (player >= XUSER_MAX_COUNT) {
             return;
         }
-        XINPUT_VIBRATION vibration = {};
+        // the device mutex serializes writes and disconnects for this slot
+        auto speeds = motors[player];
         if (output == XInputOutputEnum::LEFT_RUMBLE) {
-            vibration.wLeftMotorSpeed = static_cast<uint16_t>(value * 65535);
+            speeds[0] = static_cast<uint16_t>(value * 65535);
         } else if (output == XInputOutputEnum::RIGHT_RUMBLE) {
-            vibration.wRightMotorSpeed = static_cast<uint16_t>(value * 65535);
+            speeds[1] = static_cast<uint16_t>(value * 65535);
+        } else {
+            return;
         }
-        XInputSetState_addr(player, &vibration);
+        XINPUT_VIBRATION vibration {speeds[0], speeds[1]};
+        const auto result = XInputSetState_addr(player, &vibration);
+        if (result == ERROR_SUCCESS) {
+            motors[player] = speeds;
+        } else if (result == ERROR_DEVICE_NOT_CONNECTED) {
+            clear_output_state(player);
+        } else {
+            log_warning("xinput", "rumble write failed for player {}: {}", player + 1, result);
+        }
     }
 
 #endif
