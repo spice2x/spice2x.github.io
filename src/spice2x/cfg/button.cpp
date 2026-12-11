@@ -382,8 +382,8 @@ std::string Button::getBindingDisplayString(rawinput::RawInputManager *manager) 
                         } else {
                             sign = "*";
                         }
-                        if (vKey < hid->value_caps_names.size()) {
-                            return hid->value_caps_names[vKey] + sign + " (" + device->desc + ")";
+                        if (vKey < hid->value_caps_labels.size()) {
+                            return hid->value_caps_labels[vKey] + sign + " (" + device->desc + ")";
                         } else {
                             return "Invalid analog (" + device->desc + ")";
                         }
