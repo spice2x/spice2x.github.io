@@ -89,6 +89,8 @@ namespace xinput {
         XInputButtonEnum button;
     };
 
+    using ButtonSnapshot = std::array<XINPUT_GAMEPAD_STATE_NORMALIZED, XUSER_MAX_COUNT>;
+
     std::string get_button_string(XInputButtonEnum button);
     std::string get_analog_string(XInputAnalogEnum analog);
     std::string get_output_string(XInputOutputEnum output);
@@ -98,15 +100,18 @@ namespace xinput {
     private:
         bool initialized = false;
         HMODULE xinput_lib = nullptr;
+        std::array<std::array<uint16_t, 2>, XUSER_MAX_COUNT> motors {};
         void get_state(uint8_t player, XINPUT_GAMEPAD_STATE_NORMALIZED &state);
     public:
         XInputManager();
         ~XInputManager();
         void stop();
         std::vector<uint8_t> get_available_players();
-        bool is_button_pressed(uint8_t player, XInputButtonEnum button, XINPUT_GAMEPAD_STATE_NORMALIZED *state_in=nullptr);
+        bool is_button_pressed(uint8_t player, XInputButtonEnum button);
         float get_analog_state(uint8_t player, XInputAnalogEnum analog);
-        bool get_any_button_pressed(XINPUT_NEW_BUTTON &button);
+        ButtonSnapshot snapshot_buttons();
+        bool get_new_button_pressed(ButtonSnapshot &previous, XINPUT_NEW_BUTTON &button);
+        void clear_output_state(uint8_t player);
         void set_output_state(uint8_t player, XInputOutputEnum output, float value);
     };
 }
