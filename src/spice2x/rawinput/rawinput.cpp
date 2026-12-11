@@ -351,28 +351,38 @@ void rawinput::RawInputManager::devices_scan_rawinput(const std::string &device_
     // get number of devices
     UINT device_no = 0;
     if (GetRawInputDeviceList(nullptr, &device_no, sizeof(RAWINPUTDEVICELIST)) == (UINT)-1) {
+        log_warning("rawinput", "failed to count raw input devices: {}", GetLastError());
         return;
     }
     if (!device_no) {
         return;
     }
 
-    // get device list
-    std::shared_ptr<RAWINPUTDEVICELIST> device_list(new RAWINPUTDEVICELIST[device_no]);
-    GetRawInputDeviceList(device_list.get(), &device_no, sizeof(RAWINPUTDEVICELIST));
-    if (!device_no) {
-        return;
+    // a hotplug between calls can change the required capacity or the number returned
+    std::vector<RAWINPUTDEVICELIST> device_list;
+    for (;;) {
+        device_list.resize(device_no);
+        const auto count = GetRawInputDeviceList(
+                device_list.data(), &device_no, sizeof(RAWINPUTDEVICELIST));
+        if (count != (UINT)-1) {
+            device_list.resize(count);
+            break;
+        }
+        const auto error = GetLastError();
+        if (error != ERROR_INSUFFICIENT_BUFFER) {
+            log_warning("rawinput", "failed to enumerate raw input devices: {}", error);
+            return;
+        }
     }
 
     // hotplug gives us an interface path rather than a RawInput handle, so find its
     // matching entry; an empty path means this is a full device scan
-    for (UINT device_cur_index = 0; device_cur_index < device_no; device_cur_index++) {
-        auto device = &device_list.get()[device_cur_index];
+    for (auto &device : device_list) {
         if (device_name.length() == 0) {
-            devices_scan_rawinput(device, false);
-        } else if (device_name == rawinput::RawInputManager::rawinput_get_device_name(device->hDevice)) {
+            devices_scan_rawinput(&device, false);
+        } else if (device_name == rawinput::RawInputManager::rawinput_get_device_name(device.hDevice)) {
             log_info("rawinput", "scanning device: {}", device_name);
-            devices_scan_rawinput(device, true);
+            devices_scan_rawinput(&device, true);
         }
     }
 }
@@ -1546,57 +1556,20 @@ void rawinput::RawInputManager::devices_register() {
 
 void rawinput::RawInputManager::devices_unregister() {
 
-    // unregister keyboard
-    RAWINPUTDEVICE keyboard_device {};
-    if (rawinput::NOLEGACY) {
-        keyboard_device.dwFlags = RIDEV_NOLEGACY | RIDEV_INPUTSINK | RIDEV_REMOVE;
-    } else {
-        keyboard_device.dwFlags = RIDEV_INPUTSINK | RIDEV_REMOVE;
+    const RAWINPUTDEVICE devices[] = {
+        {1, 0x06, RIDEV_REMOVE, nullptr}, // keyboard
+        {1, 0x07, RIDEV_REMOVE, nullptr}, // keypad
+        {1, 0x02, RIDEV_REMOVE, nullptr}, // mouse
+        {1, 0x04, RIDEV_REMOVE, nullptr}, // joystick
+        {1, 0x05, RIDEV_REMOVE, nullptr}, // gamepad
+        {0x0D, 0x00, RIDEV_PAGEONLY | RIDEV_REMOVE, nullptr}, // digitizer
+    };
+    for (const auto &device : devices) {
+        if (!RegisterRawInputDevices(&device, 1, sizeof(device))) {
+            log_warning("rawinput", "failed to unregister usage {:#x}:{:#x}: {}",
+                    device.usUsagePage, device.usUsage, GetLastError());
+        }
     }
-    keyboard_device.usUsagePage = 1;
-    keyboard_device.usUsage = 0x06;
-    keyboard_device.hwndTarget = this->input_hwnd;
-    RegisterRawInputDevices(&keyboard_device, 1, sizeof(keyboard_device));
-
-    // unregister keypad
-    RAWINPUTDEVICE keypad_device {};
-    keypad_device.dwFlags = RIDEV_INPUTSINK | RIDEV_REMOVE;
-    keypad_device.usUsagePage = 1;
-    keypad_device.usUsage = 0x07;
-    keypad_device.hwndTarget = this->input_hwnd;
-    RegisterRawInputDevices(&keypad_device, 1, sizeof(keypad_device));
-
-    // unregister mouse
-    RAWINPUTDEVICE mouse_device {};
-    mouse_device.dwFlags = RIDEV_INPUTSINK | RIDEV_REMOVE;
-    mouse_device.usUsagePage = 1;
-    mouse_device.usUsage = 0x02;
-    mouse_device.hwndTarget = this->input_hwnd;
-    RegisterRawInputDevices(&mouse_device, 1, sizeof(mouse_device));
-
-    // unregister joystick
-    RAWINPUTDEVICE joystick_device {};
-    joystick_device.dwFlags = RIDEV_INPUTSINK | RIDEV_REMOVE;
-    joystick_device.usUsagePage = 1;
-    joystick_device.usUsage = 0x04;
-    joystick_device.hwndTarget = this->input_hwnd;
-    RegisterRawInputDevices(&joystick_device, 1, sizeof(joystick_device));
-
-    // unregister gamepad
-    RAWINPUTDEVICE gamepad_device {};
-    gamepad_device.dwFlags = RIDEV_INPUTSINK | RIDEV_REMOVE;
-    gamepad_device.usUsagePage = 1;
-    gamepad_device.usUsage = 0x06;
-    gamepad_device.hwndTarget = this->input_hwnd;
-    RegisterRawInputDevices(&gamepad_device, 1, sizeof(gamepad_device));
-
-    // unregister digitizer
-    RAWINPUTDEVICE digitizer_device {};
-    digitizer_device.dwFlags = RIDEV_PAGEONLY | RIDEV_INPUTSINK | RIDEV_REMOVE;
-    digitizer_device.usUsagePage = 0x0D;
-    digitizer_device.usUsage = 0x00;
-    digitizer_device.hwndTarget = this->input_hwnd;
-    RegisterRawInputDevices(&digitizer_device, 1, sizeof(digitizer_device));
 }
 
 void rawinput::RawInputManager::devices_destruct() {
@@ -1889,10 +1862,13 @@ LRESULT CALLBACK rawinput::RawInputManager::input_wnd_proc(
 
                         // check wheel
                         if (data_mouse.usButtonFlags & RI_MOUSE_WHEEL) {
-                            if ((short) data_mouse.usButtonData != 0) {
+                            const auto delta = static_cast<int16_t>(data_mouse.usButtonData);
+                            if (delta != 0) {
                                 device.updated = true;
+                                const auto total = device.mouseInfo->wheel_remainder + delta;
+                                device.mouseInfo->pos_wheel += total / WHEEL_DELTA;
+                                device.mouseInfo->wheel_remainder = total % WHEEL_DELTA;
                             }
-                            device.mouseInfo->pos_wheel += ((short) data_mouse.usButtonData) / WHEEL_DELTA;
                         }
 
                         break;

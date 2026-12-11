@@ -66,6 +66,7 @@ namespace rawinput {
         double key_down[16];
         long pos_x, pos_y;
         long pos_wheel;
+        int32_t wheel_remainder = 0;
     };
 
     struct DeviceKeyboardInfo {
