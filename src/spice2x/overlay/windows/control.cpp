@@ -696,11 +696,10 @@ namespace overlay::windows {
 
                             // analog states
                             if (!hid->value_states.empty() && ImGui::TreeNode("Analog States")) {
-                                size_t value_cap_name = 0;
-                                for (auto analog_state : hid->value_states) {
+                                for (size_t i = 0; i < hid->value_states.size(); i++) {
                                     ImGui::Text("%s: %.2f",
-                                                hid->value_caps_names[value_cap_name++].c_str(),
-                                                analog_state);
+                                                hid->value_caps_labels[i].c_str(),
+                                                hid->value_states[i]);
                                 }
                                 ImGui::TreePop();
                             }

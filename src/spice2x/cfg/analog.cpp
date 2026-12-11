@@ -48,8 +48,8 @@ std::string Analog::getDisplayString(rawinput::RawInputManager *manager) {
         }
         case rawinput::HID: {
             auto hid = device->hidInfo;
-            if (index < hid->value_caps_names.size()) {
-                return hid->value_caps_names[index] + " (" + device->desc + ")";
+            if (index < hid->value_caps_labels.size()) {
+                return hid->value_caps_labels[index] + " (" + device->desc + ")";
             }
             return "Invalid Axis (" + indexString + ")";
         }

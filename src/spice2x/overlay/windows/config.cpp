@@ -2675,10 +2675,8 @@ namespace overlay::windows {
                     }
                     case rawinput::HID: {
 
-                        // add value names
-                        for (auto &analog_name : device->hidInfo->value_caps_names) {
-                            control_names.push_back(analog_name);
-                        }
+                        // show the same axis labels as the saved bindings, in binding order.
+                        control_names = device->hidInfo->value_caps_labels;
                         break;
                     }
                     case rawinput::MIDI: {
