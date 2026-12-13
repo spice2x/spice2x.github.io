@@ -630,6 +630,7 @@ HRESULT STDMETHODCALLTYPE WrappedIDirect3DDevice9::Reset(
         if (GRAPHICS_WINDOWED) {
             pPresentationParameters->Windowed = true;
             pPresentationParameters->FullScreen_RefreshRateInHz = 0;
+            graphics_d3d9_sdvx_windowed_force_vsync(pPresentationParameters);
         } else if (GRAPHICS_FORCE_REFRESH > 0) {
             pPresentationParameters->FullScreen_RefreshRateInHz = GRAPHICS_FORCE_REFRESH;
         }
@@ -2344,6 +2345,7 @@ HRESULT STDMETHODCALLTYPE WrappedIDirect3DDevice9::ResetEx(
         if (pPresentationParameters) {
             pPresentationParameters->Windowed = true;
             pPresentationParameters->FullScreen_RefreshRateInHz = 0;
+            graphics_d3d9_sdvx_windowed_force_vsync(pPresentationParameters);
         }
 
         pFullscreenDisplayMode = nullptr;

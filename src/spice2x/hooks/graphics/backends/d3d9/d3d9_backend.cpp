@@ -1198,18 +1198,7 @@ HRESULT STDMETHODCALLTYPE WrappedIDirect3D9::CreateDeviceEx(
 
         pPresentationParameters->Windowed = true;
         pPresentationParameters->FullScreen_RefreshRateInHz = 0;
-
-        // SDVX valkyrie mode falls back to D3DPRESENT_INTERVAL_IMMEDIATE and paces frames with
-        // its own timer when it decides the main display can't do the target frame rate. in
-        // windowed mode that leaves presents unsynchronized with the compositor, which shows up
-        // as uneven display intervals even though the present rate is a steady 120. force vsync
-        // on the main window only; the sub window stays immediate so it never blocks on another
-        // monitor's vblank.
-        if (games::sdvx::is_valkyrie_model() &&
-            pPresentationParameters->PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE) {
-            log_info("graphics::d3d9", "sdvx windowed mode: forcing D3DPRESENT_INTERVAL_ONE on main window");
-            pPresentationParameters->PresentationInterval = D3DPRESENT_INTERVAL_ONE;
-        }
+        graphics_d3d9_sdvx_windowed_force_vsync(pPresentationParameters);
 
         update_backbuffer_dimensions(pPresentationParameters);
         pFullscreenDisplayMode = nullptr;
@@ -1467,6 +1456,24 @@ IDirect3DSurface9 *graphics_d3d9_ldj_get_sub_screen() {
     }
 
     return surface;
+}
+
+// SDVX valkyrie mode falls back to D3DPRESENT_INTERVAL_IMMEDIATE and paces frames with its own
+// timer when it decides the main display can't do the target frame rate. in windowed mode that
+// leaves presents unsynchronized with the compositor, which shows up as uneven display intervals
+// even though the present rate is a steady 120. force vsync on the main window only; the sub
+// window stays immediate so it never blocks on another monitor's vblank.
+//
+// must be applied on device creation as well as Reset / ResetEx, since the game passes its
+// original presentation parameters again on reset.
+void graphics_d3d9_sdvx_windowed_force_vsync(D3DPRESENT_PARAMETERS *params) {
+    if (params == nullptr || !GRAPHICS_WINDOWED || !games::sdvx::is_valkyrie_model()) {
+        return;
+    }
+    if (params->PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE) {
+        log_info("graphics::d3d9", "sdvx windowed mode: forcing D3DPRESENT_INTERVAL_ONE on main window");
+        params->PresentationInterval = D3DPRESENT_INTERVAL_ONE;
+    }
 }
 
 void graphics_d3d9_notify_subscreen_present() {
