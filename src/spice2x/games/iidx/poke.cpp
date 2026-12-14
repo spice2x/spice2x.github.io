@@ -10,7 +10,6 @@
 #include "launcher/shutdown.h"
 #include "misc/eamuse.h"
 #include "touch/native/inject.h"
-#include "touch/touch.h"
 #include "util/logging.h"
 
 namespace games::iidx::poke {
@@ -41,6 +40,7 @@ namespace games::iidx::poke {
         { 'D', 1 << EAM_IO_KEYPAD_DECIMAL },
     };
 
+    constexpr SIZE IIDX_KEYPAD_CANVAS { 1920, 1080 };
     const int IIDX_KEYPAD_BUTTON_SIZE = 90;
     const int IIDX_KEYPAD_GAP = 15;
     const int IIDX_KEYPAD_TOP = 570;
@@ -72,7 +72,7 @@ namespace games::iidx::poke {
         {"1/8", (int)(IIDX_KEYPAD_LEFT_2P + IIDX_KEYPAD_BUTTON_SIZE * 1.5 + IIDX_KEYPAD_GAP)},
         {"1/9", (int)(IIDX_KEYPAD_LEFT_2P + IIDX_KEYPAD_BUTTON_SIZE * 2.5 + IIDX_KEYPAD_GAP * 2)},
         {"1/A", (int)(IIDX_KEYPAD_LEFT_2P + IIDX_KEYPAD_BUTTON_SIZE * 1.5 + IIDX_KEYPAD_GAP)},
-        {"1/D", 1920 - 60},
+        {"1/D", IIDX_KEYPAD_CANVAS.cx - 60},
     };
 
     static const std::unordered_map<std::string, int> IIDX_KEYPAD_POSITION_Y {
@@ -102,15 +102,24 @@ namespace games::iidx::poke {
         {"1/D", 50},
     };
 
-    static void inject_native_touch_points(const std::vector<TouchPoint> &touch_points, bool down) {
-        if (touch_points.empty()) {
-            return;
+    static bool press_keypad(POINT position) {
+        if (GRAPHICS_WINDOWED) {
+            return nativetouch::inject::inject_synthetic_touch_from_canvas(
+                position, IIDX_KEYPAD_CANVAS, true);
         }
 
-        const auto &touch = touch_points.front();
-        nativetouch::inject::inject_synthetic_touch({ touch.x, touch.y }, down);
+        // fullscreen TDJ reads primary-display pixels, not touch-window client pixels
+        DEVMODEW mode {};
+        mode.dmSize = sizeof(mode);
+        if (!EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &mode)) {
+            log_warning("poke", "could not read primary display resolution");
+            return false;
+        }
+        position.x = MulDiv(position.x, mode.dmPelsWidth, IIDX_KEYPAD_CANVAS.cx);
+        position.y = MulDiv(position.y, mode.dmPelsHeight, IIDX_KEYPAD_CANVAS.cy);
+        return nativetouch::inject::inject_synthetic_touch(position, true);
     }
-    
+
     void enable() {
 
         // check if already running
@@ -129,23 +138,23 @@ namespace games::iidx::poke {
             log_info("poke", "enabled");
 
 
-            std::vector<TouchPoint> touch_points;
+            bool touch_down = false;
             std::vector<uint16_t> last_keypad_state = {0, 0};
 
             // set variable to false to stop
             while (THREAD_RUNNING) {
 
                 // clean up touch from last frame
-                if (touch_points.size() > 0) {
-                    inject_native_touch_points(touch_points, false);
-                    touch_points.clear();
+                if (touch_down) {
+                    nativetouch::inject::inject_synthetic_touch({}, false);
+                    touch_down = false;
                 }
 
                 for (int unit = 0; unit < 2; unit++) {
                     // get keypad state
                     auto state = eamuse_get_keypad_state(unit);
 
-                    if (state != 0) {
+                    if (state != 0 && !touch_down) {
                         // add keys
                         for (auto &mapping : KEYPAD_MAPPINGS) {
                             if (state & mapping.state) {
@@ -159,29 +168,9 @@ namespace games::iidx::poke {
                                 auto y_iter = IIDX_KEYPAD_POSITION_Y.find(handle);
 
                                 if (x_iter != IIDX_KEYPAD_POSITION_X.end() && y_iter != IIDX_KEYPAD_POSITION_Y.end()) {
-                                    DWORD touch_id = (DWORD)(0xFFFFFF * unit + mapping.character);
-
-                                    float x = x_iter->second / 1920.0;
-                                    float y = y_iter->second / 1080.0;
-                                    if (GRAPHICS_WINDOWED) {
-                                        if (SPICETOUCH_TOUCH_WIDTH <= 0 || SPICETOUCH_TOUCH_HEIGHT <= 0) {
-                                            continue;
-                                        }
-                                        x = SPICETOUCH_TOUCH_X + x * SPICETOUCH_TOUCH_WIDTH;
-                                        y = SPICETOUCH_TOUCH_Y + y * SPICETOUCH_TOUCH_HEIGHT;
-                                    } else {
-                                        x = x_iter->second;
-                                        y = y_iter->second;
-                                    }
-
-                                    TouchPoint tp {
-                                        .id = touch_id,
-                                        .x = (LONG)x,
-                                        .y = (LONG)y,
-                                        .mouse = true,
-                                    };
-                                    touch_points.emplace_back(tp);
-                                    // log_warning("poke", "coords: {} {}", to_string(tp.x), to_string(tp.y));
+                                    // native injection supports one contact at a time
+                                    touch_down = press_keypad({ x_iter->second, y_iter->second });
+                                    break;
                                 }
                             }
                         } // for all keys
@@ -191,16 +180,12 @@ namespace games::iidx::poke {
 
                 } // for all units
 
-                if (touch_points.size() > 0) {
-                    inject_native_touch_points(touch_points, true);
-                }
-
                 // slow down
                 std::this_thread::sleep_for(std::chrono::milliseconds(50));
             }
 
-            if (!touch_points.empty()) {
-                inject_native_touch_points(touch_points, false);
+            if (touch_down) {
+                nativetouch::inject::inject_synthetic_touch({}, false);
             }
 
             return nullptr;
