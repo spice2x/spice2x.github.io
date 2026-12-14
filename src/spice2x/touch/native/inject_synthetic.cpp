@@ -21,6 +21,7 @@ namespace nativetouch::inject {
         Up, // used by callers releasing a contact
         DownGameSpace, // coordinates are relative to the game's logical touch surface
         DownScreenSpace, // coordinates are absolute pixels in Windows desktop coordinates
+        Refresh,
     };
 
     static std::once_flag synthetic_initialization_once;
@@ -96,6 +97,11 @@ namespace nativetouch::inject {
                 case SyntheticTouchMessage::DownScreenSpace:
                     begin_synthetic_contact(window, position, true);
                     break;
+                case SyntheticTouchMessage::Refresh:
+                    if (contact_is_owned_by(ContactOwner::Synthetic, window)) {
+                        refresh_contact_lifetime();
+                    }
+                    break;
                 default:
                     end_synthetic_contact(window);
                     break;
@@ -131,6 +137,11 @@ namespace nativetouch::inject {
             synthetic_touch_message,
             static_cast<WPARAM>(message),
             MAKELPARAM(position.x, position.y)) != FALSE;
+    }
+
+    bool refresh_synthetic_touch() {
+        const auto window = prepare_synthetic_touch();
+        return window != nullptr && post_synthetic_touch(window, {}, SyntheticTouchMessage::Refresh);
     }
 
     // inject a point expressed in the game's synthetic touch coordinate space

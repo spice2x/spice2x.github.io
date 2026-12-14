@@ -180,8 +180,17 @@ namespace games::iidx::poke {
 
                 } // for all units
 
-                // slow down
-                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                const auto next_poll = std::chrono::steady_clock::now() +
+                    std::chrono::milliseconds(50);
+                if (touch_down && GRAPHICS_WINDOWED) {
+                    // give windowed IIDX a held sample before release, so it can process
+                    // the press separately whether or not a dedicated subscreen is in use
+                    std::this_thread::sleep_for(std::chrono::milliseconds(16));
+                    if (!nativetouch::inject::refresh_synthetic_touch()) {
+                        log_warning("poke", "could not post keypad touch update");
+                    }
+                }
+                std::this_thread::sleep_until(next_poll);
             }
 
             if (touch_down) {
