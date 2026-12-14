@@ -12,5 +12,6 @@ namespace nativetouch::inject {
     bool hook(HMODULE module);
     bool inject_synthetic_touch(POINT position, bool down);
     bool inject_synthetic_touch_from_canvas(POINT position, SIZE canvas, bool down);
+    bool refresh_synthetic_touch();
     bool transform_touch_input(tagTOUCHINPUT *point);
 }
