@@ -2,7 +2,10 @@
 
 namespace games::rb {
     inline constexpr int TOUCH_SCALE_DEFAULT = 1000;
-    inline constexpr int TOUCH_PACKET_SIZE = 20;
+
+    // the reader consumes a trailing zero after the 17 sensor bytes
+    // otherwise it eats the next header
+    inline constexpr int TOUCH_PACKET_SIZE = 21;
     inline constexpr int TOUCH_PACKET_DATA_OFFSET = 3;
 
     inline constexpr int X_SENSOR_COUNT = 48;
