@@ -1198,6 +1198,8 @@ HRESULT STDMETHODCALLTYPE WrappedIDirect3D9::CreateDeviceEx(
 
         pPresentationParameters->Windowed = true;
         pPresentationParameters->FullScreen_RefreshRateInHz = 0;
+        graphics_d3d9_sdvx_windowed_force_vsync(pPresentationParameters);
+
         update_backbuffer_dimensions(pPresentationParameters);
         pFullscreenDisplayMode = nullptr;
     } else if (GRAPHICS_FORCE_REFRESH > 0) {
@@ -1456,8 +1458,26 @@ IDirect3DSurface9 *graphics_d3d9_ldj_get_sub_screen() {
     return surface;
 }
 
+// SDVX valkyrie mode falls back to D3DPRESENT_INTERVAL_IMMEDIATE and paces frames with its own
+// timer when it decides the main display can't do the target frame rate. in windowed mode that
+// leaves presents unsynchronized with the compositor, which shows up as uneven display intervals
+// even though the present rate is a steady 120. force vsync on the main window only; the sub
+// window stays immediate so it never blocks on another monitor's vblank.
+//
+// must be applied on device creation as well as Reset / ResetEx, since the game passes its
+// original presentation parameters again on reset.
+void graphics_d3d9_sdvx_windowed_force_vsync(D3DPRESENT_PARAMETERS *params) {
+    if (params == nullptr || !GRAPHICS_WINDOWED || !games::sdvx::is_valkyrie_model()) {
+        return;
+    }
+    if (params->PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE) {
+        log_info("graphics::d3d9", "sdvx windowed mode: forcing D3DPRESENT_INTERVAL_ONE on main window");
+        params->PresentationInterval = D3DPRESENT_INTERVAL_ONE;
+    }
+}
+
 void graphics_d3d9_notify_subscreen_present() {
-    if (SUBSCREEN_FORCE_REDRAW && !SUBSCREEN_FORCE_REDRAW_IN_PROGRESS) {
+    if (!SUBSCREEN_FORCE_REDRAW_IN_PROGRESS) {
         SUBSCREEN_PRESENTED_SINCE_LAST_MAIN.store(true, std::memory_order_relaxed);
     }
 }
@@ -1492,10 +1512,14 @@ static void graphics_d3d9_ldj_on_present(IDirect3DDevice9 *wrapped_device) {
         //
         // treat forced redraw as a fallback so it does not duplicate a successful game present.
 
-        const bool force_redraw = SUBSCREEN_FORCE_REDRAW &&
-            !SUBSCREEN_PRESENTED_SINCE_LAST_MAIN.exchange(false, std::memory_order_relaxed);
+        //
+        // the same applies to windowed mode: presenting the sub window again on top of the
+        // game's own present doubles the per-frame present cost on the render thread.
 
-        if (GRAPHICS_WINDOWED || force_redraw) {
+        const bool game_presented =
+            SUBSCREEN_PRESENTED_SINCE_LAST_MAIN.exchange(false, std::memory_order_relaxed);
+
+        if ((GRAPHICS_WINDOWED || SUBSCREEN_FORCE_REDRAW) && !game_presented) {
             SUBSCREEN_FORCE_REDRAW_IN_PROGRESS = true;
             SUB_SWAP_CHAIN->Present(nullptr, nullptr, nullptr, nullptr, 0);
             SUBSCREEN_FORCE_REDRAW_IN_PROGRESS = false;
