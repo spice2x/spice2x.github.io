@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
@@ -110,6 +111,15 @@ namespace GameAPI {
         float getState(rawinput::RawInputManager *manager, rawinput::Device *device, Analog &analog);
         float getState(rawinput::RawInputManager *manager, Analog &analog);
         float getState(std::unique_ptr<rawinput::RawInputManager> &manager, Analog &analog);
+
+        template<unsigned int Positions>
+        unsigned int getCircularPosition(
+                std::unique_ptr<rawinput::RawInputManager> &manager, Analog &analog) {
+            static_assert(Positions > 0);
+            // use equal-width bins, keeping an exact 1.0 in the last bin
+            const float value = getState(manager, analog);
+            return static_cast<unsigned int>(std::clamp(value * Positions, 0.f, Positions - 1.f));
+        }
     }
 
     namespace Lights {

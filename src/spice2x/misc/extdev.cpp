@@ -615,8 +615,8 @@ static long __cdecl gfdm_unit_get_input_p(int device, size_t player) {
 
         // analog override
         if (analogs.at(gitadora_analog_mapping[player * 4 + 3]).isSet()) {
-            value = (size_t) (Analogs::getState(
-                    RI_MGR, analogs.at(gitadora_analog_mapping[player * 4 + 3])) * 5.999f);
+            value = Analogs::getCircularPosition<6>(
+                    RI_MGR, analogs.at(gitadora_analog_mapping[player * 4 + 3]));
         }
 
         // apply value
