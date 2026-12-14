@@ -126,7 +126,7 @@ namespace games::iidx {
      */
 
     AIO_IOB2_BI2X_TDJ *custom_node = nullptr;
-    static std::array<std::array<double, 7>, 2> last_key_poll {};
+    static std::array<std::array<GameAPI::Buttons::PollCursor, 7>, 2> key_polls {};
     static uint8_t sample_counter = 0;
     AC_HNDLIF *acHndlif = nullptr;
     AIO_NMGR_IOB2 *aioNmgrIob2 = nullptr;
@@ -144,7 +144,7 @@ namespace games::iidx {
 
             custom_node = new AIO_IOB2_BI2X_TDJ;
             memset(&custom_node->data, 0, sizeof(custom_node->data));
-            last_key_poll = {};
+            key_polls = {};
             sample_counter = 0;
 
             return custom_node;
@@ -207,14 +207,12 @@ namespace games::iidx {
             const int first = player == 0 ? Buttons::P1_1 : Buttons::P2_1;
             for (int key = 0; key < 7; ++key) {
                 auto &button = buttons[first + key];
-                auto &last_poll = last_key_poll[player][key];
-                GameAPI::Buttons::TapTiming tap;
-                if (GameAPI::Buttons::getState(RI_MGR.get(), button, tap)) {
+                const auto input = GameAPI::Buttons::poll(RI_MGR.get(), button, key_polls[player][key]);
+                if (input.pressed) {
                     status->buffer[27 + player * 7 + key] = 0xFF;
-                } else if (last_poll != 0.0 && tap.last_tap > last_poll) {
+                } else if (input.tapped) {
                     taps[player] |= 1u << key;
                 }
-                last_poll = tap.sampled_at;
             }
         }
 

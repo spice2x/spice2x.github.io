@@ -72,13 +72,17 @@ namespace GameAPI {
         State getState(rawinput::RawInputManager *manager, Button &button, bool check_alts = true);
         State getState(std::unique_ptr<rawinput::RawInputManager> &manager, Button &button, bool check_alts = true);
 
-        // press time of the latest completed tap across bindings, in performance-clock seconds
-        struct TapTiming {
-            double last_tap = 0.0;
-            double sampled_at = 0.0;
+        // keep one cursor per logical button per consumer, primary binding first
+        struct PollCursor {
+            std::vector<double> last_poll;
         };
 
-        State getState(rawinput::RawInputManager *manager, Button &button, TapTiming &tap);
+        struct PollResult {
+            bool pressed = false;
+            bool tapped = false;
+        };
+
+        PollResult poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor);
 
         /**
          * Returns the current velocity of a button.

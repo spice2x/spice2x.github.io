@@ -68,6 +68,11 @@ std::vector<Button> GameAPI::Buttons::sortButtons(
 }
 
 namespace GameAPI::Buttons {
+    struct TapTiming {
+        double last_tap = 0.0;
+        double sampled_at = 0.0;
+    };
+
     static State get_button_state(
         rawinput::RawInputManager *manager,
         Button &button,
@@ -79,21 +84,22 @@ namespace GameAPI::Buttons {
 
     static State read_button(
             Button &button,
-            rawinput::ButtonTiming &timing,
+            const rawinput::ButtonTiming &timing,
             TapTiming *tap) {
 
         const double down = button.getDebounceDown();
         const double up = button.getDebounceUp();
         const auto now = (tap || down > 0.0 || up > 0.0) ? get_performance_seconds() : 0.0;
-        const auto state = timing.read(down, up, now, button.debounce);
 
-        // modifier state at the time of an edge is unavailable
-        if (tap && !button.getModifierMask()) {
-            // pair edges on the same binding before combining alternatives
+        // read the live state (with debouncing accounted for)
+        const auto state = button.readDebounced(timing, now);
+
+        // capture the sample time under the same device lock as the button state
+        if (tap) {
             const auto press = button.getInvert() ? state.last_up : state.last_down;
             const auto release = button.getInvert() ? state.last_down : state.last_up;
             if (press <= release) {
-                tap->last_tap = std::max(tap->last_tap, press);
+                tap->last_tap = press;
             }
             tap->sampled_at = now;
         }
@@ -512,14 +518,29 @@ Buttons::State Buttons::getState(rawinput::RawInputManager *manager, Button &but
     return get_button_state(manager, button, check_alts, true);
 }
 
-Buttons::State Buttons::getState(rawinput::RawInputManager *manager, Button &button,
-                                 TapTiming &tap) {
-    tap = {};
-    const auto state = get_button_state(manager, button, true, true, &tap);
-    if (tap.sampled_at == 0.0) {
-        tap.sampled_at = get_performance_seconds();
+Buttons::PollResult Buttons::poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor) {
+    auto &alternatives = button.getAlternatives();
+    cursor.last_poll.resize(1 + alternatives.size());
+    PollResult result;
+
+    // compare each binding against its own sample time before combining the results
+    for (size_t i = 0; i < cursor.last_poll.size(); ++i) {
+        auto &binding = i == 0 ? button : alternatives[i - 1];
+        TapTiming tap;
+        result.pressed = get_button_state(manager, binding, false, true, &tap) == BUTTON_PRESSED;
+        auto &last_poll = cursor.last_poll[i];
+        if (last_poll != 0.0 && tap.last_tap > last_poll) {
+            result.tapped = true;
+        }
+        last_poll = tap.sampled_at != 0.0 ? tap.sampled_at : get_performance_seconds();
+
+        // match getState's early return without replaying skipped taps on release
+        if (result.pressed || button.override_enabled) {
+            std::fill(cursor.last_poll.begin() + i + 1, cursor.last_poll.end(), last_poll);
+            break;
+        }
     }
-    return state;
+    return result;
 }
 
 Buttons::State Buttons::getState(std::unique_ptr<rawinput::RawInputManager> &manager, Button &button, bool check_alts) {

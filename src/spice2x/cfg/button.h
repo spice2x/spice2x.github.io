@@ -1,14 +1,14 @@
 #pragma once
 
 #include <cstdint>
-#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "rawinput/button.h"
+
 namespace rawinput {
     class RawInputManager;
-    struct ButtonDebounce;
 }
 
 namespace GameAPI {
@@ -59,6 +59,11 @@ private:
     ButtonAnalogType analog_type = BAT_NONE;
     double debounce_up = 0.0;
     double debounce_down = 0.0;
+    struct {
+        uint64_t source = 0;
+        uint64_t next = 0;
+        rawinput::ButtonState stable;
+    } debounce;
     int bat_threshold = 0; // for positive/negative only, value in percentage, zero is default
     bool invert = false;
     bool is_temporary = false;
@@ -71,7 +76,7 @@ private:
     std::string getBindingDisplayString(rawinput::RawInputManager *manager);
 
 public:
-    std::shared_ptr<rawinput::ButtonDebounce> debounce;
+    rawinput::ButtonState readDebounced(const rawinput::ButtonTiming &timing, double now);
 
     std::string getVKeyString();
 
@@ -175,6 +180,9 @@ public:
     }
 
     inline void setDebounceUp(double debounce_time_up) {
+        if (debounce_up != debounce_time_up) {
+            debounce = {};
+        }
         this->debounce_up = debounce_time_up;
     }
 
@@ -183,6 +191,9 @@ public:
     }
 
     inline void setDebounceDown(double debounce_time_down) {
+        if (debounce_down != debounce_time_down) {
+            debounce = {};
+        }
         this->debounce_down = debounce_time_down;
     }
 
