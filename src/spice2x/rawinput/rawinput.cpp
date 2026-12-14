@@ -1995,14 +1995,11 @@ LRESULT CALLBACK rawinput::RawInputManager::input_wnd_proc(
                                     }
                                     for (int button_num = 0; button_num < button_count; button_num++) {
                                         const bool new_state = new_states[button_num] != 0;
-                                        if (!new_state && button_states[button_num]) {
+                                        if (new_state != button_states[button_num]) {
                                             device.updated = true;
                                             button_states[button_num] = new_state;
-                                            button_down[button_num] = input_time;
-                                        } else if (new_state && !button_states[button_num]) {
-                                            device.updated = true;
-                                            button_states[button_num] = new_state;
-                                            button_up[button_num] = input_time;
+                                            auto &timestamps = new_state ? button_down : button_up;
+                                            timestamps[button_num] = input_time;
                                         }
                                     }
                                 }

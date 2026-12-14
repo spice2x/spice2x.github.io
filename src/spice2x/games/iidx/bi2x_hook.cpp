@@ -2,10 +2,13 @@
 
 #if SPICE64
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include "api/client.h"
 #include "util/detour.h"
 #include "util/logging.h"
+#include "util/time.h"
 #include "util/utils.h"
 #include "rawinput/rawinput.h"
 #include "misc/eamuse.h"
@@ -125,6 +128,8 @@ namespace games::iidx {
      */
 
     AIO_IOB2_BI2X_TDJ *custom_node = nullptr;
+    static std::array<std::array<double, 7>, 2> last_key_poll {};
+    static uint8_t sample_counter = 0;
     AC_HNDLIF *acHndlif = nullptr;
     AIO_NMGR_IOB2 *aioNmgrIob2 = nullptr;
 
@@ -141,6 +146,8 @@ namespace games::iidx {
 
             custom_node = new AIO_IOB2_BI2X_TDJ;
             memset(&custom_node->data, 0, sizeof(custom_node->data));
+            last_key_poll = {};
+            sample_counter = 0;
 
             return custom_node;
         } else {
@@ -148,6 +155,11 @@ namespace games::iidx {
             // call original
             return aioIob2Bi2xTDJ_Create_orig(nmgr, a2);
         }
+    }
+
+    static bool tapped_between_polls(const GameAPI::Buttons::TransitionTimes &times, double since) {
+        const auto pressed = times.last_press + times.press_debounce;
+        return since != 0.0 && pressed > since && pressed <= times.last_release;
     }
 
     static void __fastcall AIO_IOB2_BI2X_TDJ__GetDeviceStatus(AIO_IOB2_BI2X_TDJ *This,
@@ -189,41 +201,45 @@ namespace games::iidx {
         // coin stock
         status->buffer[22] += eamuse_coin_get_stock();
 
-        // player 1 buttons
+        // start buttons
         if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::P1_Start]))
             status->buffer[8] = 0xFF;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::P1_1]))
-            status->buffer[27] = 0xFF;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::P1_2]))
-            status->buffer[28] = 0xFF;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::P1_3]))
-            status->buffer[29] = 0xFF;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::P1_4]))
-            status->buffer[30] = 0xFF;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::P1_5]))
-            status->buffer[31] = 0xFF;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::P1_6]))
-            status->buffer[32] = 0xFF;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::P1_7]))
-            status->buffer[33] = 0xFF;
-
-        // player 2 buttons
         if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::P2_Start]))
             status->buffer[9] = 0xFF;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::P2_1]))
-            status->buffer[34] = 0xFF;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::P2_2]))
-            status->buffer[35] = 0xFF;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::P2_3]))
-            status->buffer[36] = 0xFF;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::P2_4]))
-            status->buffer[37] = 0xFF;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::P2_5]))
-            status->buffer[38] = 0xFF;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::P2_6]))
-            status->buffer[39] = 0xFF;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::P2_7]))
-            status->buffer[40] = 0xFF;
+
+        // bytes 27-40 report live keys. a tap that starts and ends between polls
+        // is already released here, so report it through the board's key history.
+        static thread_local std::vector<GameAPI::Buttons::TransitionTimes> times;
+        uint8_t taps[2] {};
+        const auto now = get_performance_seconds();
+        for (int player = 0; player < 2; ++player) {
+            const int first = player == 0 ? Buttons::P1_1 : Buttons::P2_1;
+            for (int key = 0; key < 7; ++key) {
+                auto &button = buttons[first + key];
+                const auto state = GameAPI::Buttons::getState(RI_MGR.get(), button, times);
+
+                if (state) {
+                    status->buffer[27 + player * 7 + key] = 0xFF;
+                }
+                auto &last_poll = last_key_poll[player][key];
+                const auto since = last_poll;
+                last_poll = now;
+                for (const auto &sample : times) {
+                    if (!state && tapped_between_polls(sample, since)) {
+                        taps[player] |= 1u << key;
+                    }
+                    last_poll = std::max(last_poll, sample.sampled_at);
+                }
+            }
+        }
+
+        // byte 3 is a rolling sample counter. its delta tells TDJ how many
+        // samples to read from bytes 136-201 (up to 33 P1/P2 byte pairs).
+        // bits 0-6 map to keys 1-7. TDJ ORs all new samples into the live
+        // keys, so one combined sample per poll preserves every tapped key.
+        status->buffer[3] = ++sample_counter;
+        status->buffer[136] = taps[0];
+        status->buffer[137] = taps[1];
 
         // turntables
         status->buffer[20] += get_tt(0, false);

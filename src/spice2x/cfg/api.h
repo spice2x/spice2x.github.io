@@ -72,6 +72,19 @@ namespace GameAPI {
         State getState(rawinput::RawInputManager *manager, Button &button, bool check_alts = true);
         State getState(std::unique_ptr<rawinput::RawInputManager> &manager, Button &button, bool check_alts = true);
 
+        // latest logical edges in performance-clock seconds, not an ordered event history.
+        // a press qualifies only if it lasts through the binding's press debounce.
+        struct TransitionTimes {
+            double last_press;
+            double last_release;
+            double press_debounce;
+            double sampled_at;
+        };
+
+        // replaces times with snapshots of eligible bindings visited during this read.
+        // each consumer tracks its own poll interval; reading does not consume edges.
+        State getState(rawinput::RawInputManager *manager, Button &button, std::vector<TransitionTimes> &times);
+
         /**
          * Returns the current velocity of a button.
          * When not pressed, the returned velocity is 0.

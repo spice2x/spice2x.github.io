@@ -1,6 +1,7 @@
 #include "api.h"
 
 #include <cassert>
+#include <mutex>
 #include <optional>
 
 #include "games/io.h"
@@ -70,9 +71,41 @@ namespace GameAPI::Buttons {
         rawinput::RawInputManager *manager,
         Button &button,
         bool check_alts,
-        bool check_modifiers);
+        bool check_modifiers,
+        std::vector<TransitionTimes> *times = nullptr);
 
     static bool modifiers_pressed(rawinput::RawInputManager *manager, Button &button);
+
+    static State read_button(
+            Button &button,
+            bool down,
+            double last_up,
+            double last_down,
+            std::vector<TransitionTimes> *times) {
+        const auto delay = down ? button.getDebounceDown() : button.getDebounceUp();
+        const auto now = (times || delay > 0.0) ? get_performance_seconds() : 0.0;
+        // modifier state at the time of an edge is unavailable
+        if (times && !button.getModifierMask()) {
+            if (button.getInvert()) {
+                times->push_back({last_up, last_down, button.getDebounceUp(), now});
+            } else {
+                times->push_back({last_down, last_up, button.getDebounceDown(), now});
+            }
+        }
+
+        const auto edge = down ? last_down : last_up;
+        if (delay <= 0.0 || now >= edge + delay) {
+            return down ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
+        }
+
+        // a pulse shorter than its debounce interval must not appear on release
+        const auto previous = down ? last_up + button.getDebounceUp()
+                                   : last_down + button.getDebounceDown();
+        if (previous > edge) {
+            return button.getLastState();
+        }
+        return down ? BUTTON_NOT_PRESSED : BUTTON_PRESSED;
+    }
 }
 
 bool GameAPI::Buttons::modifiers_pressed(rawinput::RawInputManager *manager, Button &button) {
@@ -101,7 +134,8 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
         rawinput::RawInputManager *manager,
         Button &_button,
         bool check_alts,
-        bool check_modifiers) {
+        bool check_modifiers,
+        std::vector<TransitionTimes> *times) {
 
     // check override
     if (_button.override_enabled) {
@@ -193,13 +227,12 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
         }
 
         // get state if device was marked as updated
-        GameAPI::Buttons::State state = current_button->getLastState();
-        double *last_up = nullptr;
-        double *last_down = nullptr;
+        GameAPI::Buttons::State state;
         if (device) {
 
             // lock device
-            device->mutex->lock();
+            std::lock_guard<std::mutex> lock(*device->mutex);
+            state = current_button->getLastState();
 
             // get vkey
             auto vKey = current_button->getVKey();
@@ -209,18 +242,16 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
                 case rawinput::MOUSE: {
                     if (vKey < sizeof(device->mouseInfo->key_states)) {
                         auto mouse = device->mouseInfo;
-                        state = mouse->key_states[vKey] ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
-                        last_up = &mouse->key_up[vKey];
-                        last_down = &mouse->key_down[vKey];
+                        state = read_button(*current_button, mouse->key_states[vKey],
+                                mouse->key_up[vKey], mouse->key_down[vKey], times);
                     }
                     break;
                 }
                 case rawinput::KEYBOARD: {
                     if (vKey < sizeof(device->keyboardInfo->key_states)) {
                         auto kb = device->keyboardInfo;
-                        state = kb->key_states[vKey] ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
-                        last_up = &kb->key_up[vKey];
-                        last_down = &kb->key_down[vKey];
+                        state = read_button(*current_button, kb->key_states[vKey],
+                                kb->key_up[vKey], kb->key_down[vKey], times);
                     }
                     break;
                 }
@@ -235,9 +266,8 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
                             while (button_states_it != hid->button_states.end()) {
                                 auto size = button_states_it->size();
                                 if (vKey < size) {
-                                    state = (*button_states_it)[vKey] ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
-                                    last_up = &(*button_up_it)[vKey];
-                                    last_down = &(*button_down_it)[vKey];
+                                    state = read_button(*current_button, (*button_states_it)[vKey],
+                                            (*button_up_it)[vKey], (*button_down_it)[vKey], times);
                                     break;
                                 } else {
                                     vKey -= size;
@@ -477,29 +507,10 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
                     break;
             }
 
-            // unlock device
-            device->mutex->unlock();
-        }
-
-        // debounce
-        if (state == BUTTON_NOT_PRESSED) {
-            if (last_up) {
-                auto debounce_up = current_button->getDebounceUp();
-                if (debounce_up > 0.0 && get_performance_seconds() - *last_up < debounce_up) {
-                    state = BUTTON_PRESSED;
-                }
-            }
+            current_button->setLastState(state);
         } else {
-            if (last_down) {
-                auto debounce_down = current_button->getDebounceDown();
-                if (debounce_down > 0.0 && get_performance_seconds() - *last_down < debounce_down) {
-                    state = BUTTON_NOT_PRESSED;
-                }
-            }
+            state = current_button->getLastState();
         }
-
-        // set last state
-        current_button->setLastState(state);
 
         // invert
         if (current_button->getInvert()) {
@@ -527,6 +538,12 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
 
 Buttons::State Buttons::getState(rawinput::RawInputManager *manager, Button &button, bool check_alts) {
     return get_button_state(manager, button, check_alts, true);
+}
+
+Buttons::State Buttons::getState(rawinput::RawInputManager *manager, Button &button,
+                                 std::vector<TransitionTimes> &times) {
+    times.clear();
+    return get_button_state(manager, button, true, true, &times);
 }
 
 Buttons::State Buttons::getState(std::unique_ptr<rawinput::RawInputManager> &manager, Button &button, bool check_alts) {
