@@ -37,7 +37,7 @@ static uint64_t PREV_TIME_P2 = 0;
 static std::mutex MUTEX_P1;
 static std::mutex MUTEX_P2;
 
-static bool IS_MDXF_ACTIVE = false;
+static std::atomic<bool> IS_MDXF_ACTIVE{false};
 
 static const uint8_t BACKFILL_INTERVAL_MS = 4;
 static const uint8_t BACKFILL_PADDING_MS = 2;
@@ -405,11 +405,15 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
                 left_right |= 0x0F;
             }
             current_state = (uint16_t(up_down) << 8) | left_right;
-        } else {
-            current_state = *prev_state;
         }
         
         std::lock_guard<std::mutex> lock(*mutex);
+
+        // an input event may have updated the ring while this poll was waiting
+        if (source != EXTERNAL_POLL) {
+            current_state = *prev_state;
+        }
+        current_time = std::max<uint64_t>(current_time, *prev_time);
         
         const bool has_state_changed = *prev_state != current_state;
         const bool has_time_changed = *prev_time < current_time;
