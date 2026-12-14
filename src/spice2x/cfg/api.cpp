@@ -82,8 +82,11 @@ namespace GameAPI::Buttons {
             double last_up,
             double last_down,
             std::vector<TransitionTimes> *times) {
+        
+        // which debounce value to use?
         const auto delay = down ? button.getDebounceDown() : button.getDebounceUp();
         const auto now = (times || delay > 0.0) ? get_performance_seconds() : 0.0;
+
         // modifier state at the time of an edge is unavailable
         if (times && !button.getModifierMask()) {
             if (button.getInvert()) {
@@ -93,6 +96,7 @@ namespace GameAPI::Buttons {
             }
         }
 
+        // calculate rising/falling edge timestamp
         const auto edge = down ? last_down : last_up;
         if (delay <= 0.0 || now >= edge + delay) {
             return down ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
@@ -104,6 +108,7 @@ namespace GameAPI::Buttons {
         if (previous > edge) {
             return button.getLastState();
         }
+
         return down ? BUTTON_NOT_PRESSED : BUTTON_PRESSED;
     }
 }
