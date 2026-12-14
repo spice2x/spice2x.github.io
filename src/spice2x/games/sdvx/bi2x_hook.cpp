@@ -242,8 +242,8 @@ namespace games::sdvx {
         auto vol_left = VOL_L;
         auto vol_right = VOL_R;
         if (analogs[0].isSet() || analogs[1].isSet()) {
-            vol_left += (uint16_t) (GameAPI::Analogs::getState(RI_MGR, analogs[Analogs::VOL_L]) * 65535);
-            vol_right += (uint16_t) (GameAPI::Analogs::getState(RI_MGR, analogs[Analogs::VOL_R]) * 65535);
+            vol_left += GameAPI::Analogs::getCircularPosition<65536>(RI_MGR, analogs[Analogs::VOL_L]);
+            vol_right += GameAPI::Analogs::getCircularPosition<65536>(RI_MGR, analogs[Analogs::VOL_R]);
         }
 
         status->AnalogLeft = vol_left;

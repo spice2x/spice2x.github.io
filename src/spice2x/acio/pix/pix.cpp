@@ -309,7 +309,7 @@ static bool __cdecl ac_io_pix_rvol_update_control_status_buffer() {
         for (size_t i = 0; i < 5; i++) {
             auto &analog_item = analog_list.at(analog_mapping[i]);
             if (analog_item.isSet()) {
-                set_values[i] = analogs[i] + (uint8_t) (Analogs::getState(RI_MGR, analog_item) * 255.99f);
+                set_values[i] = analogs[i] + Analogs::getCircularPosition<256>(RI_MGR, analog_item);
             }
         }
 
@@ -408,7 +408,7 @@ static bool __cdecl ac_io_pix_rvol_update_control_status_buffer() {
         for (size_t i = 0; i < 4; i++) {
             auto &analog_item = analogs.at(analog_mappings[i]);
             if (analog_item.isSet()) {
-                set_values[i] = analog_states[i] + (uint8_t) (Analogs::getState(RI_MGR, analog_item) * 255.99f);
+                set_values[i] = analog_states[i] + Analogs::getCircularPosition<256>(RI_MGR, analog_item);
             }
         }
 

@@ -380,10 +380,10 @@ static char __cdecl ac_io_kfca_update_control_status_buffer() {
         auto vol_left = KFCA_VOLL;
         auto vol_right = KFCA_VOLR;
         if (analogs.at(0).isSet() || analogs.at(1).isSet()) {
-            vol_left += (unsigned int) (Analogs::getState(RI_MGR,
-                                                          analogs.at(games::sdvx::Analogs::VOL_L)) * 1023.99f);
-            vol_right += (unsigned int) (Analogs::getState(RI_MGR,
-                                                           analogs.at(games::sdvx::Analogs::VOL_R)) * 1023.99f);
+            vol_left += Analogs::getCircularPosition<1024>(
+                    RI_MGR, analogs.at(games::sdvx::Analogs::VOL_L));
+            vol_right += Analogs::getCircularPosition<1024>(
+                    RI_MGR, analogs.at(games::sdvx::Analogs::VOL_R));
         }
 
         // proper loops

@@ -800,8 +800,7 @@ namespace games::iidx {
         auto &analog = analogs[player != 0 ? Analogs::TT_P2 : Analogs::TT_P1];
         auto ret_value = IIDXIO_TT_STATE[player];
         if (analog.isSet()) {
-            ret_value = IIDXIO_TT_STATE[player];
-            ret_value += (uint16_t) (GameAPI::Analogs::getState(RI_MGR, analog) * 1023.999f);
+            ret_value += GameAPI::Analogs::getCircularPosition<1024>(RI_MGR, analog);
         }
 
         // return higher 8 bit

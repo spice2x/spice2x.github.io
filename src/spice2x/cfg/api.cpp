@@ -669,6 +669,32 @@ float Buttons::getVelocity(std::unique_ptr<rawinput::RawInputManager> &manager, 
     }
 }
 
+static float apply_hid_circular_multiplier(
+        const rawinput::DeviceHIDInfo &hid, Analog &analog, float value) {
+    const auto index = analog.getIndex();
+    const auto multiplier = analog.getMultiplier();
+    if (multiplier <= 1 || index >= hid.value_caps_list.size() ||
+            index >= hid.value_states_raw.size()) {
+        return analog.applyMultiplier(value);
+    }
+
+    const auto &caps = hid.value_caps_list[index];
+    const int64_t raw = hid.value_states_raw[index];
+    if (caps.LogicalMax <= caps.LogicalMin || raw < caps.LogicalMin || raw > caps.LogicalMax) {
+        return analog.applyMultiplier(value);
+    }
+
+    // HID normalizes by max - min, but both endpoints are distinct encoder positions.
+    // multiply before normalizing: at 2x on a 0..255 axis, position 128 should
+    // wrap to 0 (256 % 256), not 1 (256 % 255).
+    const auto positions = static_cast<int64_t>(caps.LogicalMax) - caps.LogicalMin + 1;
+    const auto position = analog.getInvert() ? caps.LogicalMax - raw : raw - caps.LogicalMin;
+    const auto scaled = (position * multiplier) % positions;
+
+    // zero stays at zero, with one full step between the last position and the wrap
+    return static_cast<float>(static_cast<double>(scaled) / positions);
+}
+
 float GameAPI::Analogs::getState(rawinput::RawInputManager *manager, rawinput::Device *device, Analog &analog) {
     float value = 0.5f;
     if (!device) {
@@ -754,7 +780,7 @@ float GameAPI::Analogs::getState(rawinput::RawInputManager *manager, rawinput::D
 
                 } else {
                     // integer multiplier
-                    value = analog.applyMultiplier(value);
+                    value = apply_hid_circular_multiplier(*device->hidInfo, analog, value);
 
                     // smoothing/sensitivity
                     if (analog.getSmoothing() || analog.isSensitivitySet()) {
