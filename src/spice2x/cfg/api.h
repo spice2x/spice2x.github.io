@@ -72,14 +72,13 @@ namespace GameAPI {
         State getState(rawinput::RawInputManager *manager, Button &button, bool check_alts = true);
         State getState(std::unique_ptr<rawinput::RawInputManager> &manager, Button &button, bool check_alts = true);
 
-        // debounced edge values, in performance-clock seconds
-        struct TransitionTimes {
-            double last_press;
-            double last_release;
-            double sampled_at;
+        // press time of the latest completed tap across bindings, in performance-clock seconds
+        struct TapTiming {
+            double last_tap = 0.0;
+            double sampled_at = 0.0;
         };
 
-        State getState(rawinput::RawInputManager *manager, Button &button, std::vector<TransitionTimes> &times);
+        State getState(rawinput::RawInputManager *manager, Button &button, TapTiming &tap);
 
         /**
          * Returns the current velocity of a button.

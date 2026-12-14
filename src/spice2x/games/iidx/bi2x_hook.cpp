@@ -2,13 +2,11 @@
 
 #if SPICE64
 
-#include <algorithm>
 #include <array>
 #include <cstdint>
 #include "api/client.h"
 #include "util/detour.h"
 #include "util/logging.h"
-#include "util/time.h"
 #include "util/utils.h"
 #include "rawinput/rawinput.h"
 #include "misc/eamuse.h"
@@ -157,12 +155,6 @@ namespace games::iidx {
         }
     }
 
-    static bool tapped_between_polls(const GameAPI::Buttons::TransitionTimes &times, double since) {
-        return (since != 0.0 &&
-            times.last_press > since &&
-            times.last_press <= times.last_release);
-    }
-
     static void __fastcall AIO_IOB2_BI2X_TDJ__GetDeviceStatus(AIO_IOB2_BI2X_TDJ *This,
             AIO_IOB2_BI2X_TDJ__DEVSTATUS *status) {
 
@@ -210,27 +202,19 @@ namespace games::iidx {
 
         // bytes 27-40 report live keys. a tap that starts and ends between polls
         // is already released here, so report it through the board's key history.
-        static thread_local std::vector<GameAPI::Buttons::TransitionTimes> times;
         uint8_t taps[2] {};
-        const auto now = get_performance_seconds();
         for (int player = 0; player < 2; ++player) {
             const int first = player == 0 ? Buttons::P1_1 : Buttons::P2_1;
             for (int key = 0; key < 7; ++key) {
                 auto &button = buttons[first + key];
-                const auto state = GameAPI::Buttons::getState(RI_MGR.get(), button, times);
-
-                if (state) {
-                    status->buffer[27 + player * 7 + key] = 0xFF;
-                }
                 auto &last_poll = last_key_poll[player][key];
-                const auto since = last_poll;
-                last_poll = now;
-                for (const auto &sample : times) {
-                    if (!state && tapped_between_polls(sample, since)) {
-                        taps[player] |= 1u << key;
-                    }
-                    last_poll = std::max(last_poll, sample.sampled_at);
+                GameAPI::Buttons::TapTiming tap;
+                if (GameAPI::Buttons::getState(RI_MGR.get(), button, tap)) {
+                    status->buffer[27 + player * 7 + key] = 0xFF;
+                } else if (last_poll != 0.0 && tap.last_tap > last_poll) {
+                    taps[player] |= 1u << key;
                 }
+                last_poll = tap.sampled_at;
             }
         }
 

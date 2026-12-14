@@ -1,5 +1,6 @@
 #include "api.h"
 
+#include <algorithm>
 #include <cassert>
 #include <mutex>
 #include <optional>
@@ -72,27 +73,29 @@ namespace GameAPI::Buttons {
         Button &button,
         bool check_alts,
         bool check_modifiers,
-        std::vector<TransitionTimes> *times = nullptr);
+        TapTiming *tap = nullptr);
 
     static bool modifiers_pressed(rawinput::RawInputManager *manager, Button &button);
 
     static State read_button(
             Button &button,
             rawinput::ButtonTiming &timing,
-            std::vector<TransitionTimes> *times) {
+            TapTiming *tap) {
 
         const double down = button.getDebounceDown();
         const double up = button.getDebounceUp();
-        const auto now = (times || down > 0.0 || up > 0.0) ? get_performance_seconds() : 0.0;
+        const auto now = (tap || down > 0.0 || up > 0.0) ? get_performance_seconds() : 0.0;
         const auto state = timing.read(down, up, now, button.debounce);
 
         // modifier state at the time of an edge is unavailable
-        if (times && !button.getModifierMask()) {
-            if (button.getInvert()) {
-                times->push_back({state.last_up, state.last_down, now});
-            } else {
-                times->push_back({state.last_down, state.last_up, now});
+        if (tap && !button.getModifierMask()) {
+            // pair edges on the same binding before combining alternatives
+            const auto press = button.getInvert() ? state.last_up : state.last_down;
+            const auto release = button.getInvert() ? state.last_down : state.last_up;
+            if (press <= release) {
+                tap->last_tap = std::max(tap->last_tap, press);
             }
+            tap->sampled_at = now;
         }
 
         return state.down ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
@@ -126,7 +129,7 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
         Button &_button,
         bool check_alts,
         bool check_modifiers,
-        std::vector<TransitionTimes> *times) {
+        TapTiming *tap) {
 
     // check override
     if (_button.override_enabled) {
@@ -233,7 +236,7 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
                 case rawinput::MOUSE:
                 case rawinput::KEYBOARD: {
                     if (auto timing = device->button_timing(vKey)) {
-                        state = read_button(*current_button, *timing, times);
+                        state = read_button(*current_button, *timing, tap);
                     }
                     break;
                 }
@@ -243,7 +246,7 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
                     switch (bat) {
                         case BAT_NONE: {
                             if (auto timing = device->button_timing(vKey)) {
-                                state = read_button(*current_button, *timing, times);
+                                state = read_button(*current_button, *timing, tap);
                             }
                             break;
                         }
@@ -510,9 +513,13 @@ Buttons::State Buttons::getState(rawinput::RawInputManager *manager, Button &but
 }
 
 Buttons::State Buttons::getState(rawinput::RawInputManager *manager, Button &button,
-                                 std::vector<TransitionTimes> &times) {
-    times.clear();
-    return get_button_state(manager, button, true, true, &times);
+                                 TapTiming &tap) {
+    tap = {};
+    const auto state = get_button_state(manager, button, true, true, &tap);
+    if (tap.sampled_at == 0.0) {
+        tap.sampled_at = get_performance_seconds();
+    }
+    return state;
 }
 
 Buttons::State Buttons::getState(std::unique_ptr<rawinput::RawInputManager> &manager, Button &button, bool check_alts) {
