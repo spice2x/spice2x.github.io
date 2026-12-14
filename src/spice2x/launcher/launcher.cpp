@@ -492,6 +492,9 @@ int main_implementation(int argc, char *argv[]) {
     if (options.EnableAMI2000Module.value_bool()) {
         attach_ami2000 = true;
     }
+    if (options.EnableSCIUNITModule.value_bool()) {
+        attach_sciunit = true;
+    }
     if (options.EnableDevicePassthrough.value_bool()) {
         hooks::device::ENABLE = false;
     }
