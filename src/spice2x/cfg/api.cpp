@@ -78,38 +78,24 @@ namespace GameAPI::Buttons {
 
     static State read_button(
             Button &button,
-            bool down,
-            double last_up,
-            double last_down,
+            rawinput::ButtonTiming &timing,
             std::vector<TransitionTimes> *times) {
-        
-        // which debounce value to use?
-        const auto delay = down ? button.getDebounceDown() : button.getDebounceUp();
-        const auto now = (times || delay > 0.0) ? get_performance_seconds() : 0.0;
+
+        const double down = button.getDebounceDown();
+        const double up = button.getDebounceUp();
+        const auto now = (times || down > 0.0 || up > 0.0) ? get_performance_seconds() : 0.0;
+        const auto state = timing.read(down, up, now, button.debounce);
 
         // modifier state at the time of an edge is unavailable
         if (times && !button.getModifierMask()) {
             if (button.getInvert()) {
-                times->push_back({last_up, last_down, button.getDebounceUp(), now});
+                times->push_back({state.last_up, state.last_down, now});
             } else {
-                times->push_back({last_down, last_up, button.getDebounceDown(), now});
+                times->push_back({state.last_down, state.last_up, now});
             }
         }
 
-        // calculate rising/falling edge timestamp
-        const auto edge = down ? last_down : last_up;
-        if (delay <= 0.0 || now >= edge + delay) {
-            return down ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
-        }
-
-        // a pulse shorter than its debounce interval must not appear on release
-        const auto previous = down ? last_up + button.getDebounceUp()
-                                   : last_down + button.getDebounceDown();
-        if (previous > edge) {
-            return button.getLastState();
-        }
-
-        return down ? BUTTON_NOT_PRESSED : BUTTON_PRESSED;
+        return state.down ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
     }
 }
 
@@ -244,19 +230,10 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
 
             // update state based on device type
             switch (device->type) {
-                case rawinput::MOUSE: {
-                    if (vKey < sizeof(device->mouseInfo->key_states)) {
-                        auto mouse = device->mouseInfo;
-                        state = read_button(*current_button, mouse->key_states[vKey],
-                                mouse->key_up[vKey], mouse->key_down[vKey], times);
-                    }
-                    break;
-                }
+                case rawinput::MOUSE:
                 case rawinput::KEYBOARD: {
-                    if (vKey < sizeof(device->keyboardInfo->key_states)) {
-                        auto kb = device->keyboardInfo;
-                        state = read_button(*current_button, kb->key_states[vKey],
-                                kb->key_up[vKey], kb->key_down[vKey], times);
+                    if (auto timing = device->button_timing(vKey)) {
+                        state = read_button(*current_button, *timing, times);
                     }
                     break;
                 }
@@ -265,21 +242,8 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
                     auto bat = current_button->getAnalogType();
                     switch (bat) {
                         case BAT_NONE: {
-                            auto button_states_it = hid->button_states.begin();
-                            auto button_up_it = hid->button_up.begin();
-                            auto button_down_it = hid->button_down.begin();
-                            while (button_states_it != hid->button_states.end()) {
-                                auto size = button_states_it->size();
-                                if (vKey < size) {
-                                    state = read_button(*current_button, (*button_states_it)[vKey],
-                                            (*button_up_it)[vKey], (*button_down_it)[vKey], times);
-                                    break;
-                                } else {
-                                    vKey -= size;
-                                    ++button_states_it;
-                                    ++button_up_it;
-                                    ++button_down_it;
-                                }
+                            if (auto timing = device->button_timing(vKey)) {
+                                state = read_button(*current_button, *timing, times);
                             }
                             break;
                         }

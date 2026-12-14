@@ -158,8 +158,9 @@ namespace games::iidx {
     }
 
     static bool tapped_between_polls(const GameAPI::Buttons::TransitionTimes &times, double since) {
-        const auto pressed = times.last_press + times.press_debounce;
-        return since != 0.0 && pressed > since && pressed <= times.last_release;
+        return (since != 0.0 &&
+            times.last_press > since &&
+            times.last_press <= times.last_release);
     }
 
     static void __fastcall AIO_IOB2_BI2X_TDJ__GetDeviceStatus(AIO_IOB2_BI2X_TDJ *This,

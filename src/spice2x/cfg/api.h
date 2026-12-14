@@ -72,11 +72,10 @@ namespace GameAPI {
         State getState(rawinput::RawInputManager *manager, Button &button, bool check_alts = true);
         State getState(std::unique_ptr<rawinput::RawInputManager> &manager, Button &button, bool check_alts = true);
 
-        // edge values, in performance-clock seconds
+        // debounced edge values, in performance-clock seconds
         struct TransitionTimes {
             double last_press;
             double last_release;
-            double press_debounce;
             double sampled_at;
         };
 

@@ -14,6 +14,7 @@ extern "C" {
 
 #include "util/unique_plain_ptr.h"
 
+#include "button.h"
 #include "smxdedicab.h"
 #include "smxstage.h"
 #include "sextet.h"
@@ -62,8 +63,7 @@ namespace rawinput {
     struct DeviceMouseInfo {
         bool key_states[16];
         bool key_states_bind[16];
-        double key_up[16];
-        double key_down[16];
+        ButtonTiming key_timing[16];
         long pos_x, pos_y;
         long pos_wheel;
         int32_t wheel_remainder = 0;
@@ -71,8 +71,7 @@ namespace rawinput {
 
     struct DeviceKeyboardInfo {
         bool key_states[1024];
-        double key_up[1024];
-        double key_down[1024];
+        ButtonTiming key_timing[1024];
     };
 
     enum class HIDDriver {
@@ -132,7 +131,7 @@ namespace rawinput {
         std::vector<std::string> value_output_caps_names;
 
         std::vector<std::vector<bool>> button_states;
-        std::vector<std::vector<double>> button_up, button_down;
+        std::vector<std::vector<ButtonTiming>> button_timing;
         std::vector<std::vector<uint8_t>> button_report_states;
         std::vector<std::vector<bool>> button_output_states;
         std::vector<HIDButtonInputGroup> button_input_groups;
@@ -226,5 +225,23 @@ namespace rawinput {
         double input_hz_max = 0.f;
 
         // when adding or removing a field, update replace_device_slot to match
+
+        ButtonTiming *button_timing(size_t key) {
+            if (type == MOUSE && key < std::size(mouseInfo->key_timing)) {
+                return &mouseInfo->key_timing[key];
+            }
+            if (type == KEYBOARD && key < std::size(keyboardInfo->key_timing)) {
+                return &keyboardInfo->key_timing[key];
+            }
+            if (type == HID) {
+                for (auto &group : hidInfo->button_timing) {
+                    if (key < group.size()) {
+                        return &group[key];
+                    }
+                    key -= group.size();
+                }
+            }
+            return nullptr;
+        }
     };
 }

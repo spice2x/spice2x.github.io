@@ -1,12 +1,14 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace rawinput {
     class RawInputManager;
+    struct ButtonDebounce;
 }
 
 namespace GameAPI {
@@ -69,6 +71,8 @@ private:
     std::string getBindingDisplayString(rawinput::RawInputManager *manager);
 
 public:
+    std::shared_ptr<rawinput::ButtonDebounce> debounce;
+
     std::string getVKeyString();
 
     // overrides
