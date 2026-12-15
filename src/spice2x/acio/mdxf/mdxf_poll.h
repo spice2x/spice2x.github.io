@@ -1,5 +1,4 @@
-// mdxf_poll.h
 #pragma once
 
-// Called from rawinput thread whenever inputs have just been updated
-void mdxf_poll(bool isExternal);
+// capture inputs without transition history between game updates
+void mdxf_poll(bool override_changed = false);
