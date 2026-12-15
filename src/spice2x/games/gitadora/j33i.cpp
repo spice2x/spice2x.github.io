@@ -137,19 +137,19 @@ bool games::gitadora::J33ISerialDevice::parse_msg(
 
             // get x,y,z analog values [-0.5f, 0.5f]
             float x = is_player_lefty(0) ? 0.3f : -0.5f;
-            auto x_analog = analogs[Analogs::GuitarP1WailX];
+            auto &x_analog = analogs[Analogs::GuitarP1WailX];
             if (x_analog.isSet()) {
                 x = GameAPI::Analogs::getState(RI_MGR, x_analog) - 0.5f;
             }
 
             float y = 0.f;
-            auto y_analog = analogs[Analogs::GuitarP1WailY];
+            auto &y_analog = analogs[Analogs::GuitarP1WailY];
             if (y_analog.isSet()) {
                 y = GameAPI::Analogs::getState(RI_MGR, y_analog) - 0.5f;
             }
 
             float z = 0.f;
-            auto z_analog = analogs[Analogs::GuitarP1WailZ];
+            auto &z_analog = analogs[Analogs::GuitarP1WailZ];
             if (z_analog.isSet()) {
                 z = GameAPI::Analogs::getState(RI_MGR, z_analog) - 0.5f;
             }

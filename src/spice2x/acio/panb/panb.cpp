@@ -248,13 +248,14 @@ static bool __cdecl ac_io_panb_update_control_status_buffer() {
             // while 15 is technically allowed by the I/O board & is recognized correctly in test
             // menu, when you play recital mode, 15 fails to register Elegant in yellow sections.
             // therefore, cap the value at 14. tested with Nostroller.
+            // a disconnected piano key must read as released, not centered or held
             auto &analog0 = analogs.at(analog_mapping[key_pair * 2 + 0]);
             auto &analog1 = analogs.at(analog_mapping[key_pair * 2 + 1]);
             if (analog0.isSet()) {
-                state0 = std::min((uint8_t)(Analogs::getState(RI_MGR, analog0) * 15.999f), (uint8_t)14);
+                state0 = std::min((uint8_t)(Analogs::getStateOr(RI_MGR, analog0, 0.f) * 15.999f), (uint8_t)14);
             }
             if (analog1.isSet()) {
-                state1 = std::min((uint8_t)(Analogs::getState(RI_MGR, analog1) * 15.999f), (uint8_t)14);
+                state1 = std::min((uint8_t)(Analogs::getStateOr(RI_MGR, analog1, 0.f) * 15.999f), (uint8_t)14);
             }
 
             // check digital buttons
