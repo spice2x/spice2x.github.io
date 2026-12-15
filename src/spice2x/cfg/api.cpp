@@ -785,10 +785,13 @@ static float apply_hid_circular_multiplier(
     return static_cast<float>(static_cast<double>(scaled) / positions);
 }
 
-float GameAPI::Analogs::getState(rawinput::RawInputManager *manager, rawinput::Device *device, Analog &analog) {
+static float read_analog_device(rawinput::RawInputManager *manager, rawinput::Device *device,
+        Analog &analog, float fallback) {
+    using Analogs::AnalogType;
+
     float value = 0.5f;
     if (!device) {
-        return value;
+        return fallback;
     }
 
     auto index = analog.getIndex();
@@ -797,6 +800,9 @@ float GameAPI::Analogs::getState(rawinput::RawInputManager *manager, rawinput::D
 
     // get value from device
     switch (device->type) {
+        case rawinput::DESTROYED:
+            value = fallback;
+            break;
         case rawinput::MOUSE: {
 
             // check for focus
@@ -1070,7 +1076,7 @@ void GameAPI::Analogs::sortAnalogsWithType(
     }
 }
 
-float GameAPI::Analogs::getState(rawinput::RawInputManager *manager, Analog &analog) {
+static float read_analog_state(rawinput::RawInputManager *manager, Analog &analog, std::optional<float> fallback) {
 
     // check override
     if (analog.override_enabled) {
@@ -1079,17 +1085,25 @@ float GameAPI::Analogs::getState(rawinput::RawInputManager *manager, Analog &ana
 
     // get device
     auto &devid = analog.getDeviceIdentifier();
-    auto device = manager->devices_get(devid, false); // TODO: fix to update only
+    auto device = manager ? manager->devices_get(devid, false) : nullptr;
 
-    // return last state if device wasn't updated
+    // preserve the last reading unless the caller requires a specific idle value
     if (!device) {
-        return analog.getLastState();
+        return fallback.value_or(analog.getLastState());
     }
 
-    float state = getState(manager, device, analog);
+    float state = read_analog_device(manager, device, analog, fallback.value_or(0.5f));
     analog.setLastState(state);
 
     return state;
+}
+
+float Analogs::getState(rawinput::RawInputManager *manager, rawinput::Device *device, Analog &analog) {
+    return read_analog_device(manager, device, analog, 0.5f);
+}
+
+float Analogs::getState(rawinput::RawInputManager *manager, Analog &analog) {
+    return read_analog_state(manager, analog, std::nullopt);
 }
 
 float Analogs::getState(std::unique_ptr<rawinput::RawInputManager> &manager, Analog &analog) {
@@ -1098,6 +1112,10 @@ float Analogs::getState(std::unique_ptr<rawinput::RawInputManager> &manager, Ana
     } else {
         return analog.getLastState();
     }
+}
+
+float Analogs::getStateOr(std::unique_ptr<rawinput::RawInputManager> &manager, Analog &analog, float fallback) {
+    return read_analog_state(manager.get(), analog, fallback);
 }
 
 std::vector<Light> GameAPI::Lights::getLights(const std::string &game_name) {

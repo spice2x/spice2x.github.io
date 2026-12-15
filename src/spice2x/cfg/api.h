@@ -137,6 +137,7 @@ namespace GameAPI {
         float getState(rawinput::RawInputManager *manager, rawinput::Device *device, Analog &analog);
         float getState(rawinput::RawInputManager *manager, Analog &analog);
         float getState(std::unique_ptr<rawinput::RawInputManager> &manager, Analog &analog);
+        float getStateOr(std::unique_ptr<rawinput::RawInputManager> &manager, Analog &analog, float fallback);
 
         template<unsigned int Positions>
         unsigned int getCircularPosition(
