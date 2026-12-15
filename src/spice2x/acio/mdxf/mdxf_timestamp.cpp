@@ -181,20 +181,17 @@ namespace acio::mdxf::timestamp {
 
     // map Axis Fix to the same arrow masks, allowing opposite directions together
     static uint16_t read_axis_fix(int player) {
-        bool axes[4] {};
         auto &pad = pads[player];
-        auto &group = pad.group;
-        games::ddr::get_analog_y_axis(player + 1, axes[0], axes[1], &group);
-        const auto y_time = group.value_time;
-        games::ddr::get_analog_x_axis(player + 1, axes[2], axes[3], &group);
+        const auto y = games::ddr::get_analog_y_axis(player + 1, &pad.group);
+        const auto x = games::ddr::get_analog_x_axis(player + 1, &pad.group);
+        const bool axes[] = {y.negative, y.positive, x.negative, x.positive};
         uint16_t axis_fix = 0;
         for (size_t i = 0; i < std::size(PANEL_MASKS); ++i) {
             if (axes[i]) {
                 axis_fix |= PANEL_MASKS[i];
             }
             if ((axis_fix ^ pad.axis_fix) & PANEL_MASKS[i]) {
-                const auto time = i < 2 ? y_time : group.value_time;
-                pad.changes.push_back({time, PANEL_MASKS[i], axes[i], true});
+                pad.changes.push_back({i < 2 ? y.time : x.time, PANEL_MASKS[i], axes[i], true});
             }
         }
         return axis_fix;

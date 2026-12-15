@@ -28,6 +28,12 @@ namespace games::ddr {
         void register_codecs();
     };
 
-    void get_analog_x_axis(int player, bool &left, bool &right, GameAPI::PollGroup *group = nullptr);
-    void get_analog_y_axis(int player, bool &up, bool &down, GameAPI::PollGroup *group = nullptr);
+    struct AxisSample {
+        bool negative;
+        bool positive;
+        double time;
+    };
+
+    AxisSample get_analog_x_axis(int player, const GameAPI::PollGroup *group = nullptr);
+    AxisSample get_analog_y_axis(int player, const GameAPI::PollGroup *group = nullptr);
 }

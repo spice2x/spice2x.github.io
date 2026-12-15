@@ -539,38 +539,32 @@ int games::ddr::DDRP3IOHandle::device_io(
         };
 
         // get analogs
-        struct {
-            bool up;
-            bool down;
-            bool left;
-            bool right;
-        } analog_values[2] = {};
-        games::ddr::get_analog_x_axis(1, analog_values[0].left, analog_values[0].right);
-        games::ddr::get_analog_y_axis(1, analog_values[0].up, analog_values[0].down);
-        games::ddr::get_analog_x_axis(2, analog_values[1].left, analog_values[1].right);
-        games::ddr::get_analog_y_axis(2, analog_values[1].up, analog_values[1].down);
-        if (analog_values[0].up) {
+        const auto x1 = games::ddr::get_analog_x_axis(1);
+        const auto y1 = games::ddr::get_analog_y_axis(1);
+        const auto x2 = games::ddr::get_analog_x_axis(2);
+        const auto y2 = games::ddr::get_analog_y_axis(2);
+        if (y1.negative) {
             controls |= 1 << 9;
         }
-        if (analog_values[0].down) {
+        if (y1.positive) {
             controls |= 1 << 10;
         }
-        if (analog_values[0].left) {
+        if (x1.negative) {
             controls |= 1 << 11;
         }
-        if (analog_values[0].right) {
+        if (x1.positive) {
             controls |= 1 << 12;
         }
-        if (analog_values[1].up) {
+        if (y2.negative) {
             controls |= 1 << 17;
         }
-        if (analog_values[1].down) {
+        if (y2.positive) {
             controls |= 1 << 18;
         }
-        if (analog_values[1].left) {
+        if (x2.negative) {
             controls |= 1 << 19;
         }
-        if (analog_values[1].right) {
+        if (x2.positive) {
             controls |= 1 << 20;
         }
 

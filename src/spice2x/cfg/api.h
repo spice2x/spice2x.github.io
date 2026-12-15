@@ -23,20 +23,23 @@ class Game;
 class Option;
 
 namespace GameAPI {
+    struct AnalogSample {
+        float value;
+        double time;
+    };
+
     // sample button histories, axes and hats at the same point in time
     struct PollGroup {
         double cutoff = 0.0;
         double previous = 0.0;
-        double value_time = 0.0;
 
         void begin(double time) {
             previous = cutoff;
             cutoff = time;
-            value_time = time;
         }
 
         // caller holds the device mutex
-        float hid_value(const rawinput::Device *device, unsigned short index);
+        AnalogSample hid_value(const rawinput::Device *device, unsigned short index) const;
     };
 
     namespace Buttons {
@@ -107,7 +110,7 @@ namespace GameAPI {
         // mouse, keyboard and HID buttons retain up to 32 debounced transitions per binding.
         // timestamps use performance-clock seconds; other inputs use the poll time.
         // call group.begin() once before polling the first button in each group
-        State poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor, PollGroup *group = nullptr);
+        State poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor, const PollGroup *group = nullptr);
 
         /**
          * Returns the current velocity of a button.
@@ -145,10 +148,10 @@ namespace GameAPI {
             }
         }
 
-        float getState(rawinput::RawInputManager *manager, rawinput::Device *device, Analog &analog,
-                PollGroup *group = nullptr);
-        float getState(rawinput::RawInputManager *manager, Analog &analog, PollGroup *group = nullptr);
-        float getState(std::unique_ptr<rawinput::RawInputManager> &manager, Analog &analog, PollGroup *group = nullptr);
+        AnalogSample poll(rawinput::RawInputManager *manager, Analog &analog, const PollGroup *group);
+        float getState(rawinput::RawInputManager *manager, rawinput::Device *device, Analog &analog);
+        float getState(rawinput::RawInputManager *manager, Analog &analog);
+        float getState(std::unique_ptr<rawinput::RawInputManager> &manager, Analog &analog);
 
         template<unsigned int Positions>
         unsigned int getCircularPosition(

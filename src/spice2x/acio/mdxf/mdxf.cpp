@@ -298,25 +298,21 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
             auto &buttons = games::ddr::get_buttons();
             
             // get analogs
-            bool analog_left = false;
-            bool analog_right = false;
-            games::ddr::get_analog_x_axis(player, analog_left, analog_right);
-            bool analog_up = false;
-            bool analog_down = false;
-            games::ddr::get_analog_y_axis(player, analog_up, analog_down);
+            const auto x = games::ddr::get_analog_x_axis(player);
+            const auto y = games::ddr::get_analog_y_axis(player);
             
             uint8_t up_down = 0;
             uint8_t left_right = 0;
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[0])) || analog_up) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[0])) || y.negative) {
                 up_down |= 0xF0;
             }
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[1])) || analog_down) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[1])) || y.positive) {
                 up_down |= 0x0F;
             }
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[2])) || analog_left) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[2])) || x.negative) {
                 left_right |= 0xF0;
             }
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[3])) || analog_right) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[3])) || x.positive) {
                 left_right |= 0x0F;
             }
             current_state = (uint16_t(up_down) << 8) | left_right;
