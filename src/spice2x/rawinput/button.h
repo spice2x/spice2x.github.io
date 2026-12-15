@@ -11,10 +11,10 @@ namespace rawinput {
     struct ButtonTiming {
         struct Edge {
             double time;
-            bool down;
+            bool pressed; // true for a press, false for a release
         };
         static constexpr std::size_t CAPACITY = 32;
-        bool down = false;
+        bool pressed = false;
         uint64_t id = 0;
         uint64_t count = 0;
         std::vector<Edge> edges;
@@ -27,8 +27,8 @@ namespace rawinput {
             return edges[index % CAPACITY];
         }
 
-        void update(bool pressed, double now) {
-            if (down == pressed) {
+        void update(bool new_pressed, double now) {
+            if (pressed == new_pressed) {
                 return;
             }
 
@@ -37,8 +37,8 @@ namespace rawinput {
                 id = ++next_id;
                 edges.resize(CAPACITY);
             }
-            down = pressed;
-            edges[count % CAPACITY] = {now, down};
+            pressed = new_pressed;
+            edges[count % CAPACITY] = {now, pressed};
             ++count;
         }
     };

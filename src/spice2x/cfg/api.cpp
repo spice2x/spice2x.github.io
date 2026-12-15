@@ -73,11 +73,11 @@ namespace GameAPI::Buttons {
         std::vector<Transition> &transitions;
         double sampled_at = 0.0;
 
-        void record(double time, bool down) {
-            if (binding.sampled_at != 0.0 && down != binding.pressed) {
-                transitions.push_back({time, down});
+        void record(double time, bool pressed) {
+            if (binding.sampled_at != 0.0 && pressed != binding.pressed) {
+                transitions.push_back({time, pressed});
             }
-            binding.pressed = down;
+            binding.pressed = pressed;
         }
 
         void read(const rawinput::ButtonTiming &history, double now, bool invert) {
@@ -92,7 +92,7 @@ namespace GameAPI::Buttons {
             }
             for (auto i = first; i < history.count; ++i) {
                 const auto &edge = history.edge(i);
-                record(edge.time, edge.down != invert);
+                record(edge.time, edge.pressed != invert);
             }
         }
     };
@@ -116,7 +116,7 @@ namespace GameAPI::Buttons {
         if (sample) {
             sample->read(history, now, button.getInvert());
         }
-        return history.down ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
+        return history.pressed ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
     }
 }
 
@@ -540,7 +540,7 @@ static void merge_transitions(std::vector<Buttons::Transition> &events, int held
         const double time = events[i].time;
         const bool before = held > 0;
         do {
-            held += events[i].down ? 1 : -1;
+            held += events[i].pressed ? 1 : -1;
             ++i;
         } while (i < events.size() && events[i].time == time);
         if (before != (held > 0)) {

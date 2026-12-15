@@ -208,14 +208,19 @@ namespace games::iidx {
             for (int key = 0; key < 7; ++key) {
                 auto &button = buttons[first + key];
                 auto &cursor = key_polls[player][key];
+
                 if (GameAPI::Buttons::poll(RI_MGR.get(), button, cursor)) {
+                    // key is currently pressed, report it as live
                     status->buffer[27 + player * 7 + key] = 0xFF;
                     continue;
-                }
-                for (const auto &edge : cursor.transitions) {
-                    if (edge.down) {
-                        taps[player] |= 1u << key;
-                        break;
+                } else {
+                    // key is not currently pressed, check for taps (on-off since
+                    // last poll)
+                    for (const auto &edge : cursor.transitions) {
+                        if (edge.pressed) {
+                            taps[player] |= 1u << key;
+                            break;
+                        }
                     }
                 }
             }

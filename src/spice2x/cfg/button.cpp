@@ -40,12 +40,12 @@ const rawinput::ButtonTiming &Button::readDebounced(const rawinput::ButtonTiming
     debounce.next = std::max(debounce.next, timing.oldest());
     while (debounce.next < timing.count) {
         const auto &edge = timing.edge(debounce.next);
-        const auto deadline = edge.time + (edge.down ? debounce_down : debounce_up);
+        const auto deadline = edge.time + (edge.pressed ? debounce_down : debounce_up);
         const bool current = debounce.next + 1 == timing.count;
         const auto end = current ? now : timing.edge(debounce.next + 1).time;
         // don't let release debounce stretch a zero-length pulse into a press
         if (deadline <= end && (current || edge.time < end)) {
-            debounce.stable.update(edge.down, deadline);
+            debounce.stable.update(edge.pressed, deadline);
         } else if (current) {
             break;
         }
