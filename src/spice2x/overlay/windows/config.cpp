@@ -2366,11 +2366,17 @@ namespace overlay::windows {
                     (device->type == rawinput::HID && button->getAnalogType() == BAT_NONE)
                 ))) {
 
+                // synchronize debounce resets with reads
+                auto lock_device = [device]() {
+                    return device ? std::unique_lock<std::mutex>(*device->mutex)
+                                  : std::unique_lock<std::mutex>();
+                };
+
                 // debounce up
                 auto debounce_up = button->getDebounceUp() * 1000;
                 if (ImGui::InputDouble("Debounce Up (ms)", &debounce_up, 1, 1, "%.2f")) {
-                    debounce_up = std::max(0.0, debounce_up);
-                    button->setDebounceUp(debounce_up * 0.001);
+                    auto lock = lock_device();
+                    button->setDebounceUp(std::max(0.0, debounce_up) * 0.001);
                 }
                 if (ImGui::IsItemDeactivatedAfterEdit()) {
                     dirty = true;
@@ -2382,8 +2388,8 @@ namespace overlay::windows {
                 // debounce down
                 auto debounce_down = button->getDebounceDown() * 1000;
                 if (ImGui::InputDouble("Debounce Down (ms)", &debounce_down, 1, 1, "%.2f")) {
-                    debounce_down = std::max(0.0, debounce_down);
-                    button->setDebounceDown(debounce_down * 0.001);
+                    auto lock = lock_device();
+                    button->setDebounceDown(std::max(0.0, debounce_down) * 0.001);
                 }
                 if (ImGui::IsItemDeactivatedAfterEdit()) {
                     dirty = true;
