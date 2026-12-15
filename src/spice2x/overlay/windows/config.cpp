@@ -946,17 +946,28 @@ namespace overlay::windows {
                     Button &primary_button = buttons->at(button_it);
 
                     // primary
-                    build_button(name, primary_button, &primary_button, button_it, button_it_max, 0);
+                    bool append_alternate = build_button(
+                            name, primary_button, &primary_button, button_it, button_it_max, 0);
                     ImGui::HighlightTableRowOnHover();
 
                     // alternatives
                     int alt_index = 1; // 0 is primary
                     for (auto &alt : primary_button.getAlternatives()) {
                         if (alt.isValid()) {
-                            build_button(name, primary_button, &alt, button_it, button_it_max, alt_index);
+                            append_alternate |= build_button(
+                                    name, primary_button, &alt, button_it, button_it_max, alt_index);
                             ImGui::HighlightTableRowOnHover();
                         }
                         alt_index++;
+                    }
+
+                    // growing the vector invalidates both the active row and the loop iterators
+                    if (append_alternate) {
+                        auto &alternatives = primary_button.getAlternatives();
+                        auto &alt = alternatives.emplace_back(primary_button.getName());
+                        alt.setTemporary(true);
+                        ::Config::getInstance().updateBinding(
+                                games_list[games_selected], alt, alternatives.size() - 1);
                     }
                 }
             }
@@ -966,7 +977,7 @@ namespace overlay::windows {
         ImGui::PopStyleVar(); // ImGuiStyleVar_CellPadding
     }
 
-    void Config::build_button(
+    bool Config::build_button(
             const std::string &name,
             Button &primary_button,
             Button *button,
@@ -1199,6 +1210,7 @@ namespace overlay::windows {
         }
         bool open_edit = false;
 
+        bool append_alternate = false;
         // context menu for ... button
         if (ImGui::BeginPopupContextItem("ButtonContextMenu")) {
 
@@ -1215,15 +1227,7 @@ namespace overlay::windows {
                 }
                 // old pages UI allowed 99 alternatives, which is a little excessive
                 // here, limit to 8 (1 + 7 alts) here as a reasonable upper bound
-                if (!available && primary_button.getAlternatives().size() < 7) {
-                    // add a new one to end of the list
-                    Button temp_button(button->getName());
-                    temp_button.setTemporary(true);
-                    primary_button.getAlternatives().push_back(temp_button);
-                    ::Config::getInstance().updateBinding(
-                            games_list[games_selected], temp_button,
-                            primary_button.getAlternatives().size() - 1);
-                }
+                append_alternate = !available && primary_button.getAlternatives().size() < 7;
                 ImGui::CloseCurrentPopup();
             }
             if (ImGui::IsItemHovered(ImGui::TOOLTIP_FLAGS)) {
@@ -1281,6 +1285,7 @@ namespace overlay::windows {
 
         // clean up
         ImGui::PopID();
+        return append_alternate;
     }
 
     void Config::clear_button(Button *button, const int alt_index, std::optional<unsigned short> vKey_default) {
