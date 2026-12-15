@@ -1553,6 +1553,8 @@ int main_implementation(int argc, char *argv[]) {
             acio::MDXF_BUFFER_FILL_MODE = acio::MDXFBufferFillMode::THREAD_MODE;
         } else if (options.DDRP4IOBufferMode.value_text() == "backfill") {
             acio::MDXF_BUFFER_FILL_MODE = acio::MDXFBufferFillMode::BACKFILL_MODE;
+        } else if (options.DDRP4IOBufferMode.value_text() == "timestamp") {
+            acio::MDXF_BUFFER_FILL_MODE = acio::MDXFBufferFillMode::TIMESTAMP_MODE;
         }
     }
 
