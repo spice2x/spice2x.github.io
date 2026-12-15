@@ -182,7 +182,7 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
     std::optional<bool> window_has_focus;
     while (true) {
 
-        // skip bindings whose required modifiers are not held
+        // modifiers are live gates, independent of the gameplay button's report cutoff
         //
         // note that modifiers cannot process MIDI as the logic is written
         // below, since MIDI buttons are event-based (on event, off event, etc)

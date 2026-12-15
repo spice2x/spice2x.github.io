@@ -36,6 +36,7 @@ static uint64_t PREV_TIME_P2 = 0;
 
 static std::mutex MUTEX_P1;
 static std::mutex MUTEX_P2;
+static std::mutex EXTERNAL_POLL_MUTEX;
 
 static std::atomic<bool> IS_MDXF_ACTIVE{false};
 
@@ -490,6 +491,12 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer(int node) {
 // Used for triggering updates of the controller states from outside arkmdxp4.dll main refresh loop (i.e. within rawinput.cpp on controller events)
 void mdxf_poll(bool isExternal) {
     if (IS_MDXF_ACTIVE) {
+        // serialize input callbacks through publication so an older sample can't overwrite a newer one
+        std::unique_lock<std::mutex> lock(EXTERNAL_POLL_MUTEX, std::defer_lock);
+        if (isExternal) {
+            lock.lock();
+        }
+
         const MDXFPollSource source = isExternal ? EXTERNAL_POLL : INTERNAL_POLL;
         const uint64_t call_time_ms = arkGetTickTime64();
         ac_io_mdxf_update_control_status_buffer_impl(17, source, call_time_ms);
