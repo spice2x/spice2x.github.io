@@ -67,11 +67,20 @@ std::vector<Button> GameAPI::Buttons::sortButtons(
     return sorted;
 }
 
+// raw input calls MDXF before processing the next report, so only one can overlap a poll
+float GameAPI::PollGroup::hid_value(const rawinput::Device *device, unsigned short index) {
+    const auto &hid = *device->hidInfo;
+    const auto &change = hid.value_changes.at(index);
+    value_time = previous != 0.0 && previous < change.time && change.time <= cutoff ? change.time : cutoff;
+    return change.time > cutoff ? change.previous : hid.value_states[index];
+}
+
 namespace GameAPI::Buttons {
     struct PollSample {
         PollCursor::Binding &binding;
         std::vector<Transition> &transitions;
-        double cutoff;
+        PollGroup *group;
+        double value_time = 0.0;
         double sampled_at = 0.0;
         bool pressed = false;
 
@@ -85,7 +94,7 @@ namespace GameAPI::Buttons {
         void read(const rawinput::ButtonTiming &history, double now, bool invert) {
             // a report arriving during a group poll belongs to the next poll.
             // rewind only this consumer's view, not the shared live state.
-            sampled_at = cutoff > 0.0 ? cutoff : now;
+            sampled_at = group ? group->cutoff : now;
             auto end = history.count;
             while (end > history.oldest() && history.edge(end - 1).time > sampled_at) {
                 --end;
@@ -269,8 +278,16 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
                     break;
                 }
                 case rawinput::HID: {
-                    auto hid = device->hidInfo;
                     auto bat = current_button->getAnalogType();
+                    const auto &values = device->hidInfo->value_states;
+                    const auto read_value = [&]() {
+                        if (sample && sample->group) {
+                            const auto value = sample->group->hid_value(device, vKey);
+                            sample->value_time = sample->group->value_time;
+                            return value;
+                        }
+                        return values[vKey];
+                    };
                     switch (bat) {
                         case BAT_NONE: {
                             if (auto timing = device->button_timing(vKey)) {
@@ -281,9 +298,8 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
                         case BAT_NEGATIVE:
                         case BAT_POSITIVE:
                         case BAT_ANY: {
-                            auto value_states = &hid->value_states;
-                            if (vKey < value_states->size()) {
-                                auto value = value_states->at(vKey);
+                            if (vKey < values.size()) {
+                                auto value = read_value();
                                 if (current_button->getAnalogType() == BAT_POSITIVE) {
                                     float threshold = 0.6f;
                                     if (current_button->getBatThreshold() > 0) {
@@ -315,9 +331,8 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
                         case BAT_HS_LEFT:
                         case BAT_HS_UPLEFT:
                         case BAT_HS_NEUTRAL: {
-                            auto &value_states = hid->value_states;
-                            if (vKey < value_states.size()) {
-                                auto value = value_states.at(vKey);
+                            if (vKey < values.size()) {
+                                auto value = read_value();
 
                                 // get hat switch values
                                 ButtonAnalogType buffer[3];
@@ -560,7 +575,7 @@ static void merge_transitions(std::vector<Buttons::Transition> &events, int held
     events.resize(written);
 }
 
-Buttons::State Buttons::poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor, double cutoff) {
+Buttons::State Buttons::poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor, PollGroup *group) {
     auto &alternatives = button.getAlternatives();
     const size_t binding_count = 1 + alternatives.size();
     cursor.transitions.clear();
@@ -576,7 +591,7 @@ Buttons::State Buttons::poll(rawinput::RawInputManager *manager, Button &button,
         auto &binding = i == 0 ? button : alternatives[i - 1];
         auto &previous = cursor.bindings[i];
         held += previous.pressed;
-        PollSample sample {previous, cursor.transitions, cutoff};
+        PollSample sample {previous, cursor.transitions, group};
         const bool live = (i == 0 || !button.override_enabled) &&
                 get_button_state(manager, binding, false, true, &sample) == BUTTON_PRESSED;
         const bool down = sample.sampled_at != 0.0 ? sample.pressed : live;
@@ -586,9 +601,12 @@ Buttons::State Buttons::poll(rawinput::RawInputManager *manager, Button &button,
         if (binding.getModifierMask() || (sample.sampled_at == 0.0 && binding.isValid())) {
             cursor.needs_live_updates = true;
         }
-        const double now = sample.sampled_at != 0.0 ? sample.sampled_at : get_performance_seconds();
-        sample.record(now, down);
-        previous.sampled_at = now;
+        // give live bindings in a group one observation time (e.g. both axes of a hat)
+        if (sample.sampled_at == 0.0) {
+            sample.sampled_at = group ? group->cutoff : get_performance_seconds();
+        }
+        sample.record(sample.value_time != 0.0 ? sample.value_time : sample.sampled_at, down);
+        previous.sampled_at = sample.sampled_at;
     }
     if (!cursor.transitions.empty()) {
         merge_transitions(cursor.transitions, held);
@@ -762,7 +780,8 @@ static float apply_hid_circular_multiplier(
     return static_cast<float>(static_cast<double>(scaled) / positions);
 }
 
-float GameAPI::Analogs::getState(rawinput::RawInputManager *manager, rawinput::Device *device, Analog &analog) {
+float GameAPI::Analogs::getState(rawinput::RawInputManager *manager, rawinput::Device *device, Analog &analog,
+        PollGroup *group) {
     float value = 0.5f;
     if (!device) {
         return value;
@@ -770,7 +789,7 @@ float GameAPI::Analogs::getState(rawinput::RawInputManager *manager, rawinput::D
 
     auto index = analog.getIndex();
     auto inverted = analog.getInvert();
-    device->mutex->lock();
+    std::lock_guard<std::mutex> lock(*device->mutex);
 
     // get value from device
     switch (device->type) {
@@ -825,11 +844,11 @@ float GameAPI::Analogs::getState(rawinput::RawInputManager *manager, rawinput::D
         case rawinput::HID: {
 
             // get value
-            if (index < device->hidInfo->value_states.size()) {
+            const auto &values = device->hidInfo->value_states;
+            if (index < values.size()) {
+                value = group ? group->hid_value(device, index) : values[index];
                 if (inverted) {
-                    value = 1.f - device->hidInfo->value_states[index];
-                } else {
-                    value = device->hidInfo->value_states[index];
+                    value = 1.f - value;
                 }
             }
 
@@ -976,8 +995,6 @@ float GameAPI::Analogs::getState(rawinput::RawInputManager *manager, rawinput::D
             break;
     }
 
-    device->mutex->unlock();
-
     return value;
 }
 
@@ -1047,7 +1064,7 @@ void GameAPI::Analogs::sortAnalogsWithType(
     }
 }
 
-float GameAPI::Analogs::getState(rawinput::RawInputManager *manager, Analog &analog) {
+float GameAPI::Analogs::getState(rawinput::RawInputManager *manager, Analog &analog, PollGroup *group) {
 
     // check override
     if (analog.override_enabled) {
@@ -1063,15 +1080,15 @@ float GameAPI::Analogs::getState(rawinput::RawInputManager *manager, Analog &ana
         return analog.getLastState();
     }
 
-    float state = getState(manager, device, analog);
+    float state = getState(manager, device, analog, group);
     analog.setLastState(state);
 
     return state;
 }
 
-float Analogs::getState(std::unique_ptr<rawinput::RawInputManager> &manager, Analog &analog) {
+float Analogs::getState(std::unique_ptr<rawinput::RawInputManager> &manager, Analog &analog, PollGroup *group) {
     if (manager) {
-        return getState(manager.get(), analog);
+        return getState(manager.get(), analog, group);
     } else {
         return analog.getLastState();
     }

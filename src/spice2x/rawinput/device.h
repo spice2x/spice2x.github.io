@@ -139,6 +139,11 @@ namespace rawinput {
         std::vector<USAGE> button_output_usages;
         std::vector<USAGE> button_output_usages_off;
 
+        struct ValueChange {
+            double time = 0.0;
+            float previous = 0.f;
+        };
+        std::vector<ValueChange> value_changes;
         std::vector<float> value_states;
         std::vector<LONG> value_states_raw;
         std::vector<float> value_output_states;

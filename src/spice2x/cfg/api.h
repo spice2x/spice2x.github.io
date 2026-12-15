@@ -23,6 +23,22 @@ class Game;
 class Option;
 
 namespace GameAPI {
+    // sample button histories, axes and hats at the same point in time
+    struct PollGroup {
+        double cutoff = 0.0;
+        double previous = 0.0;
+        double value_time = 0.0;
+
+        void begin(double time) {
+            previous = cutoff;
+            cutoff = time;
+            value_time = time;
+        }
+
+        // caller holds the device mutex
+        float hid_value(const rawinput::Device *device, unsigned short index);
+    };
+
     namespace Buttons {
         /**
          * Parses the config and returns the buttons set by the user.
@@ -90,8 +106,8 @@ namespace GameAPI {
         // the first poll leaves cursor.transitions empty. Alternatives count as one button.
         // mouse, keyboard and HID buttons retain up to 32 debounced transitions per binding.
         // timestamps use performance-clock seconds; other inputs use the poll time.
-        // pass the same cutoff to sample multiple history-backed buttons at one instant
-        State poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor, double cutoff = 0.0);
+        // call group.begin() once before polling the first button in each group
+        State poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor, PollGroup *group = nullptr);
 
         /**
          * Returns the current velocity of a button.
@@ -129,9 +145,10 @@ namespace GameAPI {
             }
         }
 
-        float getState(rawinput::RawInputManager *manager, rawinput::Device *device, Analog &analog);
-        float getState(rawinput::RawInputManager *manager, Analog &analog);
-        float getState(std::unique_ptr<rawinput::RawInputManager> &manager, Analog &analog);
+        float getState(rawinput::RawInputManager *manager, rawinput::Device *device, Analog &analog,
+                PollGroup *group = nullptr);
+        float getState(rawinput::RawInputManager *manager, Analog &analog, PollGroup *group = nullptr);
+        float getState(std::unique_ptr<rawinput::RawInputManager> &manager, Analog &analog, PollGroup *group = nullptr);
 
         template<unsigned int Positions>
         unsigned int getCircularPosition(

@@ -3,6 +3,10 @@
 #include "games/game.h"
 #include <cstdint>
 
+namespace GameAPI {
+    struct PollGroup;
+}
+
 namespace games::ddr {
 
     // settings
@@ -24,6 +28,6 @@ namespace games::ddr {
         void register_codecs();
     };
 
-    void get_analog_x_axis(int player, bool &left, bool &right);
-    void get_analog_y_axis(int player, bool &up, bool &down);
+    void get_analog_x_axis(int player, bool &left, bool &right, GameAPI::PollGroup *group = nullptr);
+    void get_analog_y_axis(int player, bool &up, bool &down, GameAPI::PollGroup *group = nullptr);
 }
