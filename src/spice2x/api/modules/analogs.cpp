@@ -103,9 +103,9 @@ namespace api::modules {
         if (params.Size() == 0) {
             if (analogs != nullptr) {
                 for (auto &analog : *this->analogs) {
-                    analog.override_enabled = false;
+                    GameAPI::Analogs::setOverride(analog, std::nullopt);
                 }
-                mdxf_poll(true);
+                mdxf_poll_legacy();
             }
             return;
         }
@@ -148,9 +148,8 @@ namespace api::modules {
         // find analog
         for (auto &analog : *this->analogs) {
             if (analog.getName() == name) {
-                analog.override_state = CLAMP(state, 0.f, 1.f);
-                analog.override_enabled = true;
-                mdxf_poll(true);
+                GameAPI::Analogs::setOverride(analog, CLAMP(state, 0.f, 1.f));
+                mdxf_poll_legacy();
                 return true;
             }
         }
@@ -169,8 +168,8 @@ namespace api::modules {
         // find analog
         for (auto &analog : *this->analogs) {
             if (analog.getName() == name) {
-                analog.override_enabled = false;
-                mdxf_poll(true);
+                GameAPI::Analogs::setOverride(analog, std::nullopt);
+                mdxf_poll_legacy();
                 return true;
             }
         }

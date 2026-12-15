@@ -427,17 +427,14 @@ static void legacy_poll(MDXFPollSource source) {
     ac_io_mdxf_update_control_status_buffer_impl(NODE_P2, source, call_time_ms);
 }
 
-void mdxf_poll(bool override_changed) {
-    if (!IS_MDXF_ACTIVE) {
+void mdxf_poll_legacy() {
+    if (!IS_MDXF_ACTIVE ||
+        acio::MDXF_BUFFER_FILL_MODE == acio::MDXFBufferFillMode::TIMESTAMP_MODE) {
         return;
     }
-    if (acio::MDXF_BUFFER_FILL_MODE == acio::MDXFBufferFillMode::TIMESTAMP_MODE) {
-        acio::mdxf::timestamp::on_input_changed(override_changed);
-    } else {
-        // serialize input callbacks through publication so an older sample can't overwrite a newer one
-        std::lock_guard<std::mutex> lock(EXTERNAL_POLL_MUTEX);
-        legacy_poll(EXTERNAL_POLL);
-    }
+    // serialize input callbacks through publication so an older sample can't overwrite a newer one
+    std::lock_guard<std::mutex> lock(EXTERNAL_POLL_MUTEX);
+    legacy_poll(EXTERNAL_POLL);
 }
 
 /*

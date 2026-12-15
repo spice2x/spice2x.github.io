@@ -961,7 +961,6 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
             }
             new_device.hidInfo->button_output_usages.reserve(max_button_output_count);
             new_device.hidInfo->button_output_usages_off.reserve(max_button_output_count);
-            new_device.hidInfo->value_changes.resize(value_states.size());
             new_device.hidInfo->value_states = std::move(value_states);
             new_device.hidInfo->value_states_raw = std::move(value_states_raw);
             new_device.hidInfo->value_output_states = std::move(value_output_states);
@@ -2054,10 +2053,9 @@ LRESULT CALLBACK rawinput::RawInputManager::input_wnd_proc(
                                 // store value
                                 auto &cur_state = device.hidInfo->value_states[cap_num];
                                 if (cur_state != value) {
-                                    // preserve the pre-report value for a poll already in progress
-                                    auto &change = device.hidInfo->value_changes[cap_num];
-                                    if (change.time != input_time) {
-                                        change = {input_time, cur_state};
+                                    auto &history = device.hidInfo->value_changes;
+                                    if (!history.empty() && history[cap_num]) {
+                                        history[cap_num]->update(cur_state, value, input_time);
                                     }
                                     device.updated = true;
                                     cur_state = value;
@@ -2084,8 +2082,7 @@ LRESULT CALLBACK rawinput::RawInputManager::input_wnd_proc(
                 acquired_device.lock.unlock();
             }
             
-            // update controller state ring buffers (DDR/MDXF)
-            mdxf_poll();
+            mdxf_poll_legacy();
 
             // call the default window handler for cleanup
             DefWindowProc(hWnd, msg, wparam, lParam);

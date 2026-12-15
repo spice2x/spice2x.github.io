@@ -3,10 +3,6 @@
 #include "games/game.h"
 #include <cstdint>
 
-namespace GameAPI::Buttons {
-    struct PollContext;
-}
-
 namespace games::ddr {
 
     // settings
@@ -31,9 +27,9 @@ namespace games::ddr {
     struct AxisSample {
         bool negative;
         bool positive;
-        double time;
     };
 
-    AxisSample get_analog_x_axis(int player, const GameAPI::Buttons::PollContext *context = nullptr);
-    AxisSample get_analog_y_axis(int player, const GameAPI::Buttons::PollContext *context = nullptr);
+    AxisSample decode_axis(float value);
+    AxisSample get_analog_x_axis(int player);
+    AxisSample get_analog_y_axis(int player);
 }

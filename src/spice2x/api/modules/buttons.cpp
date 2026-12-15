@@ -106,9 +106,9 @@ namespace api::modules {
         if (params.Size() == 0) {
             if (buttons != nullptr) {
                 for (auto &button : *this->buttons) {
-                    button.override_enabled = false;
+                    GameAPI::Buttons::setOverride(button, std::nullopt);
                 }
-                mdxf_poll(true);
+                mdxf_poll_legacy();
             }
             return;
         }
@@ -151,11 +151,10 @@ namespace api::modules {
         // find button
         for (auto &button : *this->buttons) {
             if (button.getName() == name) {
-                button.override_state = state > 0.f ?
-                        GameAPI::Buttons::BUTTON_PRESSED : GameAPI::Buttons::BUTTON_NOT_PRESSED;
-                button.override_velocity = CLAMP(state, 0.f, 1.f);
-                button.override_enabled = true;
-                mdxf_poll(true);
+                GameAPI::Buttons::setOverride(button, state > 0.f ?
+                        GameAPI::Buttons::BUTTON_PRESSED : GameAPI::Buttons::BUTTON_NOT_PRESSED,
+                        CLAMP(state, 0.f, 1.f));
+                mdxf_poll_legacy();
                 return true;
             }
         }
@@ -174,8 +173,8 @@ namespace api::modules {
         // find button
         for (auto &button : *this->buttons) {
             if (button.getName() == name) {
-                button.override_enabled = false;
-                mdxf_poll(true);
+                GameAPI::Buttons::setOverride(button, std::nullopt);
+                mdxf_poll_legacy();
                 return true;
             }
         }

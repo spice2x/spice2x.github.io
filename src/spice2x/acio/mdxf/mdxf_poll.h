@@ -1,4 +1,4 @@
 #pragma once
 
-// capture inputs without transition history between game updates
-void mdxf_poll(bool override_changed = false);
+// only the legacy thread and backfill modes sample on input callbacks
+void mdxf_poll_legacy();

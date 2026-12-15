@@ -293,12 +293,7 @@ namespace games::ddr {
     }
 
     // decode both directions from one Axis Fix sample
-    static AxisSample get_analog_xy_axis(Analog &analog, const GameAPI::Buttons::PollContext *context) {
-        if (!analog.isSet()) {
-            return {false, false, context ? context->cutoff : 0.0};
-        }
-        const auto [value, time] = GameAPI::Analogs::poll(RI_MGR.get(), analog, context);
-
+    AxisSample decode_axis(float value) {
         // stepmania linux source:
         // https://github.com/stepmania/stepmania/blob/d55acb1ba26f1c5b5e3048d6d6c0bd116625216f/src/arch/InputHandler/InputHandler_Linux_Event.cpp#L410
 
@@ -309,26 +304,26 @@ namespace games::ddr {
         // assumptions about bit width of the HID value cap and how the adapter reports
         // neutral/both values, but this is good enough for parity with stepmania and its many forks
         const bool both = 0.5001f < value && value < 0.75f;
-        return {both || value <= 0.25f, both || value >= 0.75f, time};
+        return {both || value <= 0.25f, both || value >= 0.75f};
     }
 
-    AxisSample get_analog_x_axis(int player, const GameAPI::Buttons::PollContext *context) {
+    AxisSample get_analog_x_axis(int player) {
         if (player != 1 && player != 2) {
             log_fatal("ddr", "invalid player number: {}, expected 1 or 2", player);
             return {};
         }
 
         auto &analog = get_analogs().at(player == 1 ? Analogs::P1_LEFT_RIGHT : Analogs::P2_LEFT_RIGHT);
-        return get_analog_xy_axis(analog, context);
+        return analog.isSet() ? decode_axis(GameAPI::Analogs::getState(RI_MGR, analog)) : AxisSample {};
     }
 
-    AxisSample get_analog_y_axis(int player, const GameAPI::Buttons::PollContext *context) {
+    AxisSample get_analog_y_axis(int player) {
         if (player != 1 && player != 2) {
             log_fatal("ddr", "invalid player number: {}, expected 1 or 2", player);
             return {};
         }
 
         auto &analog = get_analogs().at(player == 1 ? Analogs::P1_UP_DOWN : Analogs::P2_UP_DOWN);
-        return get_analog_xy_axis(analog, context);
+        return analog.isSet() ? decode_axis(GameAPI::Analogs::getState(RI_MGR, analog)) : AxisSample {};
     }
 }

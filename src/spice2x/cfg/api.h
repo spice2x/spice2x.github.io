@@ -25,13 +25,8 @@ class Game;
 class Option;
 
 namespace GameAPI {
-    // keep the calibrated value paired with its report time for mixed digital/axis inputs
-    struct AnalogSample {
-        float value;
-        double time;
-    };
-
     namespace Buttons {
+        void setOverride(Button &button, std::optional<State> state, float velocity = 0.f);
         /**
          * Parses the config and returns the buttons set by the user.
          *
@@ -71,10 +66,10 @@ namespace GameAPI {
             }
         }
 
-        // create once per gameplay report. Overrides and untimed bindings stay live.
+        // create once per gameplay report
         struct PollContext {
             const double cutoff = get_performance_seconds();
-            // consumers sampling every HID report can also track axis and hat changes
+            // opt in to replaying HID values and overrides since the previous report
             std::optional<double> previous_cutoff = std::nullopt;
         };
 
@@ -96,8 +91,6 @@ namespace GameAPI {
             };
             std::vector<Binding> bindings;
             std::vector<Transition> transitions;
-            // live-only bindings need sampling on input events to preserve short taps
-            bool needs_live_updates = false;
         };
 
         // return the current state and list changes since the last poll in time order.
@@ -145,7 +138,17 @@ namespace GameAPI {
             }
         }
 
-        AnalogSample poll(rawinput::RawInputManager *manager, Analog &analog, const Buttons::PollContext *context);
+        void setOverride(Analog &analog, std::optional<float> value);
+        struct PollCursor {
+            struct Sample {
+                double time;
+                float value;
+            };
+            float physical = 0.5f;
+            std::vector<Sample> samples;
+        };
+        float poll(rawinput::RawInputManager *manager, Analog &analog, PollCursor &cursor,
+                const Buttons::PollContext &context);
         float getState(rawinput::RawInputManager *manager, Analog &analog);
         float getState(std::unique_ptr<rawinput::RawInputManager> &manager, Analog &analog);
 

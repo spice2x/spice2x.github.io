@@ -16,6 +16,5 @@ namespace acio::mdxf {
 
     namespace timestamp {
         void on_game_poll(int player);
-        void on_input_changed(bool override_changed);
     }
 }

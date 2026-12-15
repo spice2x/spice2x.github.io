@@ -67,24 +67,72 @@ std::vector<Button> GameAPI::Buttons::sortButtons(
     return sorted;
 }
 
-// raw input calls MDXF before processing the next report, so only one can overlap a poll
-static AnalogSample read_hid_value(const rawinput::Device *device, unsigned short index,
-        const Buttons::PollContext &context) {
-    const auto &hid = *device->hidInfo;
-    const auto &change = hid.value_changes.at(index);
-    if (change.time > context.cutoff) {
-        return {change.previous, context.cutoff};
+static std::mutex override_mutex;
+
+void GameAPI::Buttons::setOverride(Button &button, std::optional<State> state, float velocity) {
+    std::lock_guard lock(override_mutex);
+    const std::optional<bool> before = button.override_enabled ?
+            std::optional<bool>(button.override_state) : std::nullopt;
+    const auto after = state ? std::optional(*state == BUTTON_PRESSED) : std::nullopt;
+    button.override_history.update(before, after, get_performance_seconds());
+    if (state) {
+        button.override_state = *state;
+        button.override_velocity = velocity;
     }
-    const auto previous = *context.previous_cutoff;
-    const bool changed = previous != 0.0 && previous < change.time;
-    return {hid.value_states[index], changed ? change.time : context.cutoff};
+    button.override_enabled = state.has_value();
+}
+
+void GameAPI::Analogs::setOverride(Analog &analog, std::optional<float> value) {
+    std::lock_guard lock(override_mutex);
+    const auto before = analog.override_enabled ? std::optional(analog.override_state) : std::nullopt;
+    analog.override_history.update(before, value, get_performance_seconds());
+    if (value) {
+        analog.override_state = *value;
+    }
+    analog.override_enabled = value.has_value();
+}
+
+// an override masks physical changes until reset, then reveals the physical state at that instant
+template<class Control, class T, class Event>
+static T apply_overrides(Control &control, const Buttons::PollContext &context, T physical, T current,
+        std::vector<Event> &events, T Event::*value) {
+    std::lock_guard lock(override_mutex);
+    const auto live = control.override_enabled ? std::optional<T>(control.override_state) : std::nullopt;
+    std::vector<Event> merged;
+    size_t next = 0;
+    bool changed = false;
+    const auto copy_until = [&](double time, std::optional<T> active) {
+        while (next < events.size() && events[next].time <= time) {
+            physical = events[next].*value;
+            if (!active) {
+                merged.push_back(events[next]);
+            }
+            ++next;
+        }
+    };
+    const auto active = control.override_history.read(live, *context.previous_cutoff, context.cutoff,
+            [&](const auto &change) {
+                changed = true;
+                copy_until(change.time, change.before);
+                const auto before = change.before.value_or(physical);
+                const auto after = change.after.value_or(physical);
+                if (before != after) {
+                    merged.push_back({change.time, after});
+                }
+            });
+    if (changed) {
+        copy_until(context.cutoff, active);
+        events.swap(merged);
+    } else if (active) {
+        events.clear();
+    }
+    return active.value_or(current);
 }
 
 namespace GameAPI::Buttons {
     struct PollSample {
         PollCursor::Binding &binding;
         std::vector<Transition> &transitions;
-        double value_time = 0.0;
         double sampled_at = 0.0;
 
         void record(double time, bool pressed) {
@@ -185,7 +233,7 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
         const PollContext *context) {
 
     // check override
-    if (_button.override_enabled) {
+    if (!(sample && context && context->previous_cutoff) && _button.override_enabled) {
         return _button.override_state;
     }
 
@@ -295,14 +343,19 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
                 case rawinput::HID: {
                     auto bat = current_button->getAnalogType();
                     const auto &values = device->hidInfo->value_states;
-                    const auto read_value = [&]() {
-                        if (sample && context && context->previous_cutoff) {
-                            const auto value = read_hid_value(device, vKey, *context);
-                            sample->sampled_at = context->cutoff;
-                            sample->value_time = value.time;
-                            return value.value;
+                    const auto read_value = [&](auto decode) {
+                        if (vKey >= values.size()) {
+                            return BUTTON_NOT_PRESSED;
                         }
-                        return values[vKey];
+                        auto value = values[vKey];
+                        if (sample && context && context->previous_cutoff) {
+                            sample->sampled_at = context->cutoff;
+                            value = device->hidInfo->track_value(vKey).read(value,
+                                    sample->binding.sampled_at, context->cutoff, [&](const auto &change) {
+                                        sample->record(change.time, decode(change.after) != current_button->getInvert());
+                                    });
+                        }
+                        return decode(value) ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
                     };
                     switch (bat) {
                         case BAT_NONE: {
@@ -312,28 +365,16 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
                         case BAT_NEGATIVE:
                         case BAT_POSITIVE:
                         case BAT_ANY: {
-                            if (vKey < values.size()) {
-                                auto value = read_value();
-                                if (current_button->getAnalogType() == BAT_POSITIVE) {
-                                    float threshold = 0.6f;
-                                    if (current_button->getBatThreshold() > 0) {
-                                        threshold = std::clamp(current_button->getBatThreshold() / 100.f, 0.01f, 0.99f);
-                                    }
-                                    state = value > threshold ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
-
-                                } else if (current_button->getAnalogType() == BAT_NEGATIVE) {
-                                    float threshold = 0.4f;
-                                    if (current_button->getBatThreshold() > 0) {
-                                        threshold = std::clamp((100 - current_button->getBatThreshold()) / 100.f, 0.01f, 0.99f);
-                                    }
-                                    state = value < threshold ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
-
-                                } else {
-                                    state = value > 0.01f ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
+                            const auto threshold = current_button->getBatThreshold();
+                            state = read_value([&](float value) {
+                                if (bat == BAT_POSITIVE) {
+                                    return value > (threshold > 0 ? std::clamp(threshold / 100.f, 0.01f, 0.99f) : 0.6f);
                                 }
-                            } else {
-                                state = BUTTON_NOT_PRESSED;
-                            }
+                                if (bat == BAT_NEGATIVE) {
+                                    return value < (threshold > 0 ? std::clamp((100 - threshold) / 100.f, 0.01f, 0.99f) : 0.4f);
+                                }
+                                return value > 0.01f;
+                            });
                             break;
                         }
                         case BAT_HS_UP:
@@ -345,24 +386,11 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
                         case BAT_HS_LEFT:
                         case BAT_HS_UPLEFT:
                         case BAT_HS_NEUTRAL: {
-                            if (vKey < values.size()) {
-                                auto value = read_value();
-
-                                // get hat switch values
+                            state = read_value([&](float value) {
                                 ButtonAnalogType buffer[3];
                                 Button::getHatSwitchValues(value, buffer);
-
-                                // check if one of the values match our analog type
-                                state = BUTTON_NOT_PRESSED;
-                                for (ButtonAnalogType &buffer_bat : buffer) {
-                                    if (buffer_bat == bat) {
-                                        state = BUTTON_PRESSED;
-                                        break;
-                                    }
-                                }
-
-                            } else
-                                state = BUTTON_NOT_PRESSED;
+                                return std::find(std::begin(buffer), std::end(buffer), bat) != std::end(buffer);
+                            });
                             break;
                         }
                         default:
@@ -610,7 +638,7 @@ Buttons::State Buttons::poll(rawinput::RawInputManager *manager, Button &button,
     auto &alternatives = button.getAlternatives();
     const size_t binding_count = 1 + alternatives.size();
     cursor.transitions.clear();
-    cursor.needs_live_updates = false;
+    const bool replay = context && context->previous_cutoff;
     if (cursor.bindings.size() != binding_count) {
         cursor.bindings.assign(binding_count, {});
     }
@@ -623,21 +651,20 @@ Buttons::State Buttons::poll(rawinput::RawInputManager *manager, Button &button,
         auto &previous = cursor.bindings[i];
         held += previous.pressed;
         PollSample sample {previous, cursor.transitions};
-        const bool down = (i == 0 || !button.override_enabled) &&
+        const bool down = (replay || i == 0 || !button.override_enabled) &&
                 get_button_state(manager, binding, false, true, &sample, context) == BUTTON_PRESSED;
         pressed |= down;
 
-        // only digital histories can replay multiple reports without input callbacks
-        if (binding.getModifierMask() || sample.value_time != 0.0 ||
-                (sample.sampled_at == 0.0 && binding.isValid())) {
-            cursor.needs_live_updates = true;
-        }
-        const double now = sample.sampled_at != 0.0 ? sample.sampled_at : get_performance_seconds();
-        sample.record(sample.value_time != 0.0 ? sample.value_time : now, down);
+        const double now = replay ? context->cutoff :
+                (sample.sampled_at != 0.0 ? sample.sampled_at : get_performance_seconds());
+        sample.record(now, down);
         previous.sampled_at = now;
     }
     if (!cursor.transitions.empty()) {
         merge_transitions(cursor.transitions, held);
+    }
+    if (replay) {
+        pressed = apply_overrides(button, *context, held > 0, pressed, cursor.transitions, &Transition::pressed);
     }
     return pressed ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
 }
@@ -811,18 +838,14 @@ static float apply_hid_circular_multiplier(
     return static_cast<float>(static_cast<double>(scaled) / positions);
 }
 
-// keep the HID report time through calibration unless the binding delays its output
-static AnalogSample read_analog(rawinput::RawInputManager *manager, rawinput::Device *device, Analog &analog,
-        const Buttons::PollContext *context) {
+// caller holds the device lock; replayed linear HID values use the same calibration as live reads
+static float read_analog(rawinput::RawInputManager *manager, rawinput::Device *device, Analog &analog,
+        std::optional<float> hid_value = std::nullopt) {
     using GameAPI::Analogs::AnalogType;
-    const auto cutoff = context ? context->cutoff : 0.0;
-    double time = cutoff;
     float value = 0.5f;
 
     auto index = analog.getIndex();
     auto inverted = analog.getInvert();
-    std::lock_guard<std::mutex> lock(*device->mutex);
-
     // get value from device
     switch (device->type) {
         case rawinput::MOUSE: {
@@ -878,13 +901,7 @@ static AnalogSample read_analog(rawinput::RawInputManager *manager, rawinput::De
             // get value
             const auto &values = device->hidInfo->value_states;
             if (index < values.size()) {
-                if (context && context->previous_cutoff) {
-                    const auto sample = read_hid_value(device, index, *context);
-                    value = sample.value;
-                    time = sample.time;
-                } else {
-                    value = values[index];
-                }
+                value = hid_value.value_or(values[index]);
                 if (inverted) {
                     value = 1.f - value;
                 }
@@ -981,9 +998,8 @@ static AnalogSample read_analog(rawinput::RawInputManager *manager, rawinput::De
             }
 
             // delay
-            if (analog.getDelayMs() > 0) {
+            if (!hid_value && analog.getDelayMs() > 0) {
                 value = analog.getDelayedValue(value);
-                time = cutoff;
             }
 
             break;
@@ -1034,7 +1050,7 @@ static AnalogSample read_analog(rawinput::RawInputManager *manager, rawinput::De
             break;
     }
 
-    return {value, time};
+    return value;
 }
 
 std::vector<Analog> GameAPI::Analogs::getAnalogs(const std::string &game_name) {
@@ -1103,35 +1119,48 @@ void GameAPI::Analogs::sortAnalogsWithType(
     }
 }
 
-// overrides and disconnected devices have no report time of their own
-AnalogSample GameAPI::Analogs::poll(rawinput::RawInputManager *manager, Analog &analog,
-        const Buttons::PollContext *context) {
-    const auto cutoff = context ? context->cutoff : 0.0;
-    if (!manager) {
-        return {analog.getLastState(), cutoff};
-    }
-
-    // check override
-    if (analog.override_enabled) {
-        return {analog.override_state, cutoff};
-    }
-
-    // get device
-    auto &devid = analog.getDeviceIdentifier();
-    auto device = manager->devices_get(devid, false); // TODO: fix to update only
-
-    // return last state if device wasn't updated
+static float analog_state(rawinput::RawInputManager *manager, Analog &analog,
+        Analogs::PollCursor *cursor = nullptr, const Buttons::PollContext *context = nullptr) {
+    auto device = manager->devices_get(analog.getDeviceIdentifier(), false);
     if (!device) {
-        return {analog.getLastState(), cutoff};
+        return analog.getLastState();
     }
+    std::lock_guard lock(*device->mutex);
+    std::optional<float> raw;
+    const auto index = analog.getIndex();
+    if (cursor && context && device->type == rawinput::HID &&
+            analog.getType() == Analogs::AnalogType::LinearCentered && index < device->hidInfo->value_states.size()) {
+        // shift the replay window instead of feeding old samples into the live delay queue
+        const double delay = analog.getDelayMs() / 1000.0;
+        const double previous = *context->previous_cutoff;
+        raw = device->hidInfo->track_value(index).read(device->hidInfo->value_states[index],
+                previous == 0.0 ? 0.0 : previous - delay, context->cutoff - delay,
+                [&](const auto &change) {
+                    cursor->samples.push_back({change.time + delay, read_analog(manager, device, analog, change.after)});
+                });
+    }
+    const auto value = read_analog(manager, device, analog, raw);
+    analog.setLastState(value);
+    return value;
+}
 
-    const auto sample = read_analog(manager, device, analog, context);
-    analog.setLastState(sample.value);
-    return sample;
+float GameAPI::Analogs::poll(rawinput::RawInputManager *manager, Analog &analog, PollCursor &cursor,
+        const Buttons::PollContext &context) {
+    cursor.samples.clear();
+    if (!context.previous_cutoff) {
+        return getState(manager, analog);
+    }
+    const auto previous = cursor.physical;
+    cursor.physical = manager && analog.hasBinding() ?
+            analog_state(manager, analog, &cursor, &context) : 0.5f;
+    return apply_overrides(analog, context, previous, cursor.physical, cursor.samples, &PollCursor::Sample::value);
 }
 
 float GameAPI::Analogs::getState(rawinput::RawInputManager *manager, Analog &analog) {
-    return poll(manager, analog, nullptr).value;
+    if (!manager) {
+        return analog.getLastState();
+    }
+    return analog.override_enabled ? analog.override_state : analog_state(manager, analog);
 }
 
 float Analogs::getState(std::unique_ptr<rawinput::RawInputManager> &manager, Analog &analog) {

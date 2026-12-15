@@ -5,6 +5,9 @@
 #include <string>
 #include <cmath>
 #include <queue>
+#include <optional>
+
+#include "rawinput/value.h"
 
 #define ANALOG_HISTORY_CNT 10
 #define M_TAU (2 * M_PI)
@@ -87,6 +90,7 @@ public:
     // overrides
     bool override_enabled = false;
     float override_state = 0.5f;
+    rawinput::ValueHistory<std::optional<float>> override_history;
 
     explicit Analog(std::string name) : name(std::move(name)) {
     };
@@ -101,11 +105,12 @@ public:
     float getRelativeModeValue(float raw_value);
     float getDelayedValue(float raw_value);
 
-    inline bool isSet() {
-        if (this->override_enabled) {
-            return true;
-        }
+    inline bool hasBinding() const {
         return this->index != 0xFF;
+    }
+
+    inline bool isSet() {
+        return this->override_enabled || hasBinding();
     }
 
     inline void resetValues() {

@@ -1,11 +1,13 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "rawinput/button.h"
+#include "rawinput/value.h"
 
 namespace rawinput {
     class RawInputManager;
@@ -84,6 +86,7 @@ public:
     bool override_enabled = false;
     GameAPI::Buttons::State override_state = GameAPI::Buttons::BUTTON_NOT_PRESSED;
     float override_velocity = 0.f;
+    rawinput::ValueHistory<std::optional<bool>> override_history;
 
     explicit Button(std::string name) : name(std::move(name)) {};
 

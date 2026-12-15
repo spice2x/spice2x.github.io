@@ -1,7 +1,6 @@
 #include "mdxf_timestamp.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <iterator>
@@ -38,16 +37,16 @@ namespace acio::mdxf::timestamp {
 
     struct Pad {
         // collect changes from all four arrows between polls
-        std::atomic<bool> needs_live_updates {false};
         double previous_cutoff = 0.0;
         GameAPI::Buttons::PollCursor panels[std::size(PANEL_MASKS)];
+        GameAPI::Analogs::PollCursor axes[2];
         std::vector<PanelChange> changes;
 
         // track each input source separately from the last combined report
         uint16_t buttons = 0;
         uint16_t axis_fix = 0;
 
-        // keep actual changes separate from padding until DDR asks for the reports
+        // reserve space for real changes before padding this poll
         Report last {};
         std::vector<Report> pending;
 
@@ -146,53 +145,55 @@ namespace acio::mdxf::timestamp {
         auto &buttons = get_buttons();
 
         uint16_t button_state = 0;
-        bool needs_live_updates = false;
         for (size_t i = 0; i < std::size(PANEL_MASKS); ++i) {
             auto &cursor = pad.panels[i];
             if (GameAPI::Buttons::poll(RI_MGR.get(), buttons.at(first + i), cursor, &context)) {
                 button_state |= PANEL_MASKS[i];
             }
-            needs_live_updates |= cursor.needs_live_updates;
 
             for (const auto &edge : cursor.transitions) {
                 pad.changes.push_back({edge.time, PANEL_MASKS[i], edge.pressed});
             }
         }
 
-        // keep raw input callbacks for bindings without history, including Axis Fix
-        auto &analogs = get_analogs();
-        const auto x = player == 0 ? Analogs::P1_LEFT_RIGHT : Analogs::P2_LEFT_RIGHT;
-        const auto y = player == 0 ? Analogs::P1_UP_DOWN : Analogs::P2_UP_DOWN;
-        pad.needs_live_updates = needs_live_updates ||
-                !analogs.at(x).getDeviceIdentifier().empty() ||
-                !analogs.at(y).getDeviceIdentifier().empty();
         return button_state;
     }
 
     // map Axis Fix to the same arrow masks, allowing opposite directions together
     static uint16_t read_axis_fix(int player, const GameAPI::Buttons::PollContext &context) {
         auto &pad = pads[player];
-        const auto y = games::ddr::get_analog_y_axis(player + 1, &context);
-        const auto x = games::ddr::get_analog_x_axis(player + 1, &context);
-        const bool axes[] = {y.negative, y.positive, x.negative, x.positive};
-        uint16_t axis_fix = 0;
-        for (size_t i = 0; i < std::size(PANEL_MASKS); ++i) {
-            if (axes[i]) {
-                axis_fix |= PANEL_MASKS[i];
+        using namespace games::ddr;
+        auto &analogs = get_analogs();
+        const auto y = player == 0 ? Analogs::P1_UP_DOWN : Analogs::P2_UP_DOWN;
+        const auto x = player == 0 ? Analogs::P1_LEFT_RIGHT : Analogs::P2_LEFT_RIGHT;
+        uint16_t state = pad.axis_fix;
+        const auto poll_axis = [&](size_t axis, Analog &analog) {
+            auto &cursor = pad.axes[axis];
+            const auto value = GameAPI::Analogs::poll(RI_MGR.get(), analog, cursor, context);
+            const auto record = [&](float sample, double time) {
+                const auto directions = decode_axis(sample);
+                const bool pressed[] = {directions.negative, directions.positive};
+                for (size_t i = 0; i < 2; ++i) {
+                    const auto mask = PANEL_MASKS[axis * 2 + i];
+                    if (pressed[i] != ((state & mask) != 0)) {
+                        state ^= mask;
+                        pad.changes.push_back({time, mask, pressed[i], true});
+                    }
+                }
+            };
+            for (const auto &sample : cursor.samples) {
+                record(sample.value, sample.time);
             }
-            if ((axis_fix ^ pad.axis_fix) & PANEL_MASKS[i]) {
-                pad.changes.push_back({i < 2 ? y.time : x.time, PANEL_MASKS[i], axes[i], true});
-            }
-        }
-        return axis_fix;
+            record(value, context.cutoff);
+        };
+        poll_axis(0, analogs.at(y));
+        poll_axis(1, analogs.at(x));
+        return state;
     }
 
     // merge all four arrows into chronological reports using DDR's clock
-    static void replay_changes(Pad &pad, uint16_t axis_fix, double now, uint64_t ticks) {
-        // preserve a Buttons-to-Axis Fix handoff without backdating new arrows
-        const uint16_t handoff = axis_fix & pad.buttons;
-
-        std::sort(pad.changes.begin(), pad.changes.end(), [](const auto &a, const auto &b) {
+    static void replay_changes(Pad &pad, double now, uint64_t ticks) {
+        std::stable_sort(pad.changes.begin(), pad.changes.end(), [](const auto &a, const auto &b) {
             return a.time < b.time;
         });
 
@@ -210,18 +211,17 @@ namespace acio::mdxf::timestamp {
             } while (i < pad.changes.size() && pad.changes[i].time == time);
 
             const auto age = std::llround(std::max(0.0, now - time) * 1000.0);
-            queue_change(pad, pad.buttons | pad.axis_fix | handoff, ticks - std::min<uint64_t>(ticks, age));
+            queue_change(pad, pad.buttons | pad.axis_fix, ticks - std::min<uint64_t>(ticks, age));
         }
     }
 
-    // replay one player's pending changes, then reconcile them with the live pad state
-    static void update_pad_history(int player, bool game_poll) {
+    // only the requested player's cursor and report ring advance
+    void on_game_poll(int player) {
         auto &pad = pads[player];
         std::lock_guard<std::mutex> lock(rings[player].mutex);
 
         // resume from the live state rather than replaying taps made while frozen
         if (STATUS_BUFFER_FREEZE) {
-            pad.pending.clear();
             pad.previous_cutoff = 0.0;
             for (auto &cursor : pad.panels) {
                 cursor.bindings.clear();
@@ -241,7 +241,7 @@ namespace acio::mdxf::timestamp {
 
         // the first poll and thaw establish one baseline, not separate axis and button events
         if (pad.previous_cutoff != 0.0 && !pad.changes.empty()) {
-            replay_changes(pad, axis_fix, context.cutoff, ticks);
+            replay_changes(pad, context.cutoff, ticks);
         }
 
         // finish with the live state, including Axis Fix and any binding changes
@@ -250,23 +250,6 @@ namespace acio::mdxf::timestamp {
         pad.axis_fix = axis_fix;
         queue_change(pad, button_state | axis_fix, ticks);
 
-        // callbacks collect changes without modifying the game's current snapshot
-        if (game_poll) {
-            publish_history(player, ticks);
-        }
-    }
-
-    // finish this player's history window when DDR polls the pad
-    void on_game_poll(int player) {
-        update_pad_history(player, true);
-    }
-
-    // capture overrides and bindings without history between game polls
-    void on_input_changed(bool override_changed) {
-        for (int player = 0; player < 2; ++player) {
-            if (override_changed || pads[player].needs_live_updates) {
-                update_pad_history(player, false);
-            }
-        }
+        publish_history(player, ticks);
     }
 }

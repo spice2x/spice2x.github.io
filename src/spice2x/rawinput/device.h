@@ -3,6 +3,7 @@
 #include <string>
 #include <thread>
 #include <mutex>
+#include <optional>
 #include <vector>
 
 #include <windows.h>
@@ -15,6 +16,7 @@ extern "C" {
 #include "util/unique_plain_ptr.h"
 
 #include "button.h"
+#include "value.h"
 #include "smxdedicab.h"
 #include "smxstage.h"
 #include "sextet.h"
@@ -139,11 +141,16 @@ namespace rawinput {
         std::vector<USAGE> button_output_usages;
         std::vector<USAGE> button_output_usages_off;
 
-        struct ValueChange {
-            double time = 0.0;
-            float previous = 0.f;
-        };
-        std::vector<ValueChange> value_changes;
+        // only allocate histories for controls requested by a replay consumer
+        std::vector<std::optional<ValueHistory<float>>> value_changes;
+        ValueHistory<float> &track_value(size_t index) {
+            if (value_changes.empty()) {
+                value_changes.resize(value_states.size());
+            }
+            auto &history = value_changes.at(index);
+            return history ? *history : history.emplace();
+        }
+
         std::vector<float> value_states;
         std::vector<LONG> value_states_raw;
         std::vector<float> value_output_states;

@@ -402,12 +402,9 @@ sdk_set_button (
     }
 
     Button &button = (*buttons)[button_id];
-    if (pressed) {
-        button.override_state = pressed ? GameAPI::Buttons::BUTTON_PRESSED : GameAPI::Buttons::BUTTON_NOT_PRESSED;
-        button.override_velocity = velocity;
-    }
-    button.override_enabled = pressed;
-    mdxf_poll(true);
+    GameAPI::Buttons::setOverride(button, pressed ?
+            std::optional(GameAPI::Buttons::BUTTON_PRESSED) : std::nullopt, velocity);
+    mdxf_poll_legacy();
     return SPICE_SDK_STATUS_SUCCESS;
 }
 
@@ -462,11 +459,8 @@ sdk_set_analog (
     }
 
     Analog &analog = (*analogs)[analog_id];
-    if (override_active) {
-        analog.override_state = value;
-    }
-    analog.override_enabled = override_active;
-    mdxf_poll(true);
+    GameAPI::Analogs::setOverride(analog, override_active ? std::optional(value) : std::nullopt);
+    mdxf_poll_legacy();
     return SPICE_SDK_STATUS_SUCCESS;
 }
 
