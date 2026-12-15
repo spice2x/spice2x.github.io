@@ -71,7 +71,9 @@ namespace GameAPI::Buttons {
     struct PollSample {
         PollCursor::Binding &binding;
         std::vector<Transition> &transitions;
+        double cutoff;
         double sampled_at = 0.0;
+        bool pressed = false;
 
         void record(double time, bool pressed) {
             if (binding.sampled_at != 0.0 && pressed != binding.pressed) {
@@ -81,16 +83,24 @@ namespace GameAPI::Buttons {
         }
 
         void read(const rawinput::ButtonTiming &history, double now, bool invert) {
-            sampled_at = now;
+            // a report arriving during a group poll belongs to the next poll.
+            // rewind only this consumer's view, not the shared live state.
+            sampled_at = cutoff > 0.0 ? cutoff : now;
+            auto end = history.count;
+            while (end > history.oldest() && history.edge(end - 1).time > sampled_at) {
+                --end;
+            }
+            const bool at_cutoff = end == history.count ? history.pressed : !history.edge(end).pressed;
+            pressed = at_cutoff != invert;
             if (binding.sampled_at == 0.0) {
                 return;
             }
 
-            auto first = history.count;
+            auto first = end;
             while (first > history.oldest() && history.edge(first - 1).time > binding.sampled_at) {
                 --first;
             }
-            for (auto i = first; i < history.count; ++i) {
+            for (auto i = first; i < end; ++i) {
                 const auto &edge = history.edge(i);
                 record(edge.time, edge.pressed != invert);
             }
@@ -550,7 +560,7 @@ static void merge_transitions(std::vector<Buttons::Transition> &events, int held
     events.resize(written);
 }
 
-Buttons::State Buttons::poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor) {
+Buttons::State Buttons::poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor, double cutoff) {
     auto &alternatives = button.getAlternatives();
     const size_t binding_count = 1 + alternatives.size();
     cursor.transitions.clear();
@@ -566,9 +576,10 @@ Buttons::State Buttons::poll(rawinput::RawInputManager *manager, Button &button,
         auto &binding = i == 0 ? button : alternatives[i - 1];
         auto &previous = cursor.bindings[i];
         held += previous.pressed;
-        PollSample sample {previous, cursor.transitions};
-        const bool down = (i == 0 || !button.override_enabled) &&
+        PollSample sample {previous, cursor.transitions, cutoff};
+        const bool live = (i == 0 || !button.override_enabled) &&
                 get_button_state(manager, binding, false, true, &sample) == BUTTON_PRESSED;
+        const bool down = sample.sampled_at != 0.0 ? sample.pressed : live;
         pressed |= down;
 
         // untimed sources and live gates change at observation

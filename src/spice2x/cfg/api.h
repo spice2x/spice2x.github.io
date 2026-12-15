@@ -90,7 +90,8 @@ namespace GameAPI {
         // the first poll leaves cursor.transitions empty. Alternatives count as one button.
         // mouse, keyboard and HID buttons retain up to 32 debounced transitions per binding.
         // timestamps use performance-clock seconds; other inputs use the poll time.
-        State poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor);
+        // pass the same cutoff to sample multiple history-backed buttons at one instant
+        State poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor, double cutoff = 0.0);
 
         /**
          * Returns the current velocity of a button.
