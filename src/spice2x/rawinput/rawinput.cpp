@@ -565,7 +565,7 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
             std::vector<HIDP_BUTTON_CAPS> button_caps_list;
             std::vector<std::string> button_caps_names;
             std::vector<std::vector<bool>> button_states;
-            std::vector<std::vector<double>> button_up, button_down;
+            std::vector<std::vector<ButtonTiming>> button_timing;
             std::vector<std::vector<uint8_t>> button_report_states;
             std::vector<HIDButtonInputGroup> button_input_groups;
             std::map<std::pair<USAGE, ULONG>, size_t> button_input_group_indices;
@@ -599,8 +599,7 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
                 const size_t cap_index = button_caps_list.size();
                 button_caps_list.emplace_back(button_caps);
                 button_states.emplace_back(std::vector<bool>(static_cast<unsigned int>(button_count), false));
-                button_up.emplace_back(std::vector<double>(static_cast<unsigned int>(button_count), 0.0));
-                button_down.emplace_back(std::vector<double>(static_cast<unsigned int>(button_count), 0.0));
+                button_timing.emplace_back(static_cast<size_t>(button_count));
                 button_report_states.emplace_back(static_cast<size_t>(button_count), 0);
 
                 const auto group_key = std::make_pair(
@@ -949,8 +948,7 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
             new_device.hidInfo->value_output_caps_list = std::move(value_output_caps_list);
             new_device.hidInfo->value_output_caps_names = std::move(value_output_caps_names);
             new_device.hidInfo->button_states = std::move(button_states);
-            new_device.hidInfo->button_up = std::move(button_up);
-            new_device.hidInfo->button_down = std::move(button_down);
+            new_device.hidInfo->button_timing = std::move(button_timing);
             new_device.hidInfo->button_report_states = std::move(button_report_states);
             new_device.hidInfo->button_output_states = std::move(button_output_states);
             new_device.hidInfo->button_input_groups = std::move(button_input_groups);
@@ -1776,87 +1774,86 @@ LRESULT CALLBACK rawinput::RawInputManager::input_wnd_proc(
                         // check buttons
                         if (data_mouse.usButtonFlags) {
                             auto &key_states = device.mouseInfo->key_states;
-                            auto &key_up = device.mouseInfo->key_up;
-                            auto &key_down = device.mouseInfo->key_down;
+                            auto &timing = device.mouseInfo->key_timing;
                             if (data_mouse.usButtonFlags & RI_MOUSE_LEFT_BUTTON_DOWN) {
                                 device.updated = true;
                                 key_states[MOUSEBTN_LEFT] = true;
-                                key_down[MOUSEBTN_LEFT] = input_time;
+                                timing[MOUSEBTN_LEFT].update(true, input_time);
                             }
                             if (data_mouse.usButtonFlags & RI_MOUSE_LEFT_BUTTON_UP) {
                                 device.updated = true;
                                 key_states[MOUSEBTN_LEFT] = false;
-                                key_up[MOUSEBTN_LEFT] = input_time;
+                                timing[MOUSEBTN_LEFT].update(false, input_time);
                             }
                             if (data_mouse.usButtonFlags & RI_MOUSE_RIGHT_BUTTON_DOWN) {
                                 device.updated = true;
                                 key_states[MOUSEBTN_RIGHT] = true;
-                                key_down[MOUSEBTN_RIGHT] = input_time;
+                                timing[MOUSEBTN_RIGHT].update(true, input_time);
                             }
                             if (data_mouse.usButtonFlags & RI_MOUSE_RIGHT_BUTTON_UP) {
                                 device.updated = true;
                                 key_states[MOUSEBTN_RIGHT] = false;
-                                key_up[MOUSEBTN_RIGHT] = input_time;
+                                timing[MOUSEBTN_RIGHT].update(false, input_time);
                             }
                             if (data_mouse.usButtonFlags & RI_MOUSE_MIDDLE_BUTTON_DOWN) {
                                 device.updated = true;
                                 key_states[MOUSEBTN_MIDDLE] = true;
-                                key_down[MOUSEBTN_MIDDLE] = input_time;
+                                timing[MOUSEBTN_MIDDLE].update(true, input_time);
                             }
                             if (data_mouse.usButtonFlags & RI_MOUSE_MIDDLE_BUTTON_UP) {
                                 device.updated = true;
                                 key_states[MOUSEBTN_MIDDLE] = false;
-                                key_up[MOUSEBTN_MIDDLE] = input_time;
+                                timing[MOUSEBTN_MIDDLE].update(false, input_time);
                             }
                             if (data_mouse.usButtonFlags & RI_MOUSE_BUTTON_1_DOWN) {
                                 device.updated = true;
                                 key_states[MOUSEBTN_1] = true;
-                                key_down[MOUSEBTN_1] = input_time;
+                                timing[MOUSEBTN_1].update(true, input_time);
                             }
                             if (data_mouse.usButtonFlags & RI_MOUSE_BUTTON_1_UP) {
                                 device.updated = true;
                                 key_states[MOUSEBTN_1] = false;
-                                key_up[MOUSEBTN_1] = input_time;
+                                timing[MOUSEBTN_1].update(false, input_time);
                             }
                             if (data_mouse.usButtonFlags & RI_MOUSE_BUTTON_2_DOWN) {
                                 device.updated = true;
                                 key_states[MOUSEBTN_2] = true;
-                                key_down[MOUSEBTN_2] = input_time;
+                                timing[MOUSEBTN_2].update(true, input_time);
                             }
                             if (data_mouse.usButtonFlags & RI_MOUSE_BUTTON_2_UP) {
                                 device.updated = true;
                                 key_states[MOUSEBTN_2] = false;
-                                key_up[MOUSEBTN_2] = input_time;
+                                timing[MOUSEBTN_2].update(false, input_time);
                             }
                             if (data_mouse.usButtonFlags & RI_MOUSE_BUTTON_3_DOWN) {
                                 device.updated = true;
                                 key_states[MOUSEBTN_3] = true;
-                                key_down[MOUSEBTN_3] = input_time;
+                                timing[MOUSEBTN_3].update(true, input_time);
                             }
                             if (data_mouse.usButtonFlags & RI_MOUSE_BUTTON_3_UP) {
                                 device.updated = true;
                                 key_states[MOUSEBTN_3] = false;
-                                key_up[MOUSEBTN_3] = input_time;
+                                timing[MOUSEBTN_3].update(false, input_time);
                             }
                             if (data_mouse.usButtonFlags & RI_MOUSE_BUTTON_4_DOWN) {
                                 device.updated = true;
                                 key_states[MOUSEBTN_4] = true;
-                                key_down[MOUSEBTN_4] = input_time;
+                                timing[MOUSEBTN_4].update(true, input_time);
                             }
                             if (data_mouse.usButtonFlags & RI_MOUSE_BUTTON_4_UP) {
                                 device.updated = true;
                                 key_states[MOUSEBTN_4] = false;
-                                key_up[MOUSEBTN_4] = input_time;
+                                timing[MOUSEBTN_4].update(false, input_time);
                             }
                             if (data_mouse.usButtonFlags & RI_MOUSE_BUTTON_5_DOWN) {
                                 device.updated = true;
                                 key_states[MOUSEBTN_5] = true;
-                                key_down[MOUSEBTN_5] = input_time;
+                                timing[MOUSEBTN_5].update(true, input_time);
                             }
                             if (data_mouse.usButtonFlags & RI_MOUSE_BUTTON_5_UP) {
                                 device.updated = true;
                                 key_states[MOUSEBTN_5] = false;
-                                key_up[MOUSEBTN_5] = input_time;
+                                timing[MOUSEBTN_5].update(false, input_time);
                             }
                         }
 
@@ -1910,14 +1907,10 @@ LRESULT CALLBACK rawinput::RawInputManager::input_wnd_proc(
                         if (vkey < 255) {
                             bool state = (data_keyboard.Flags & RI_KEY_BREAK) == 0;
                             auto &cur_state = device.keyboardInfo->key_states[index + vkey];
-                            if (!cur_state && state) {
+                            if (cur_state != state) {
                                 cur_state = state;
                                 device.updated = true;
-                                device.keyboardInfo->key_down[index + vkey] = input_time;
-                            } else if (cur_state && !state) {
-                                cur_state = state;
-                                device.updated = true;
-                                device.keyboardInfo->key_up[index + vkey] = input_time;
+                                device.keyboardInfo->key_timing[index + vkey].update(state, input_time);
                             }
                         }
 
@@ -1971,8 +1964,7 @@ LRESULT CALLBACK rawinput::RawInputManager::input_wnd_proc(
                                 for (const size_t cap_num : input_group.cap_indices) {
                                     auto &button_caps = device.hidInfo->button_caps_list[cap_num];
                                     auto &button_states = device.hidInfo->button_states[cap_num];
-                                    auto &button_down = device.hidInfo->button_down[cap_num];
-                                    auto &button_up = device.hidInfo->button_up[cap_num];
+                                    auto &timing = device.hidInfo->button_timing[cap_num];
                                     auto &new_states = device.hidInfo->button_report_states[cap_num];
 
                                     // get button count
@@ -1995,14 +1987,10 @@ LRESULT CALLBACK rawinput::RawInputManager::input_wnd_proc(
                                     }
                                     for (int button_num = 0; button_num < button_count; button_num++) {
                                         const bool new_state = new_states[button_num] != 0;
-                                        if (!new_state && button_states[button_num]) {
+                                        if (new_state != button_states[button_num]) {
                                             device.updated = true;
                                             button_states[button_num] = new_state;
-                                            button_down[button_num] = input_time;
-                                        } else if (new_state && !button_states[button_num]) {
-                                            device.updated = true;
-                                            button_states[button_num] = new_state;
-                                            button_up[button_num] = input_time;
+                                            timing[button_num].update(new_state, input_time);
                                         }
                                     }
                                 }

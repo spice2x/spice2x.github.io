@@ -1,5 +1,7 @@
 #include "button.h"
 
+#include <algorithm>
+
 #include "rawinput/rawinput.h"
 #include "util/logging.h"
 #include "util/utils.h"
@@ -24,6 +26,33 @@ const char *ButtonAnalogTypeStr[] = {
         "MIDI Pitch Up",
         "Any Direction",
 };
+
+const rawinput::ButtonTiming &Button::readDebounced(const rawinput::ButtonTiming &timing, double now) {
+    if (debounce_down <= 0.0 && debounce_up <= 0.0) {
+        return timing;
+    }
+    // start over on rebind or reconnect
+    if (debounce.source != timing.id) {
+        debounce = {timing.id, 0, {}};
+    }
+
+    // process completed holds and leave the current one pending until it qualifies
+    debounce.next = std::max(debounce.next, timing.oldest());
+    while (debounce.next < timing.count) {
+        const auto &edge = timing.edge(debounce.next);
+        const auto deadline = edge.time + (edge.pressed ? debounce_down : debounce_up);
+        const bool current = debounce.next + 1 == timing.count;
+        const auto end = current ? now : timing.edge(debounce.next + 1).time;
+        // don't let release debounce stretch a zero-length pulse into a press
+        if (deadline <= end && (current || edge.time < end)) {
+            debounce.stable.update(edge.pressed, deadline);
+        } else if (current) {
+            break;
+        }
+        ++debounce.next;
+    }
+    return debounce.stable;
+}
 
 std::string Button::getVKeyString() {
     switch (this->getVKey() % 256) {

@@ -1,6 +1,8 @@
 #include "api.h"
 
+#include <algorithm>
 #include <cassert>
+#include <mutex>
 #include <optional>
 
 #include "games/io.h"
@@ -66,13 +68,56 @@ std::vector<Button> GameAPI::Buttons::sortButtons(
 }
 
 namespace GameAPI::Buttons {
+    struct PollSample {
+        PollCursor::Binding &binding;
+        std::vector<Transition> &transitions;
+        double sampled_at = 0.0;
+
+        void record(double time, bool pressed) {
+            if (binding.sampled_at != 0.0 && pressed != binding.pressed) {
+                transitions.push_back({time, pressed});
+            }
+            binding.pressed = pressed;
+        }
+
+        void read(const rawinput::ButtonTiming &history, double now, bool invert) {
+            sampled_at = now;
+            if (binding.sampled_at == 0.0) {
+                return;
+            }
+
+            auto first = history.count;
+            while (first > history.oldest() && history.edge(first - 1).time > binding.sampled_at) {
+                --first;
+            }
+            for (auto i = first; i < history.count; ++i) {
+                const auto &edge = history.edge(i);
+                record(edge.time, edge.pressed != invert);
+            }
+        }
+    };
+
     static State get_button_state(
         rawinput::RawInputManager *manager,
         Button &button,
         bool check_alts,
-        bool check_modifiers);
+        bool check_modifiers,
+        PollSample *sample = nullptr);
 
     static bool modifiers_pressed(rawinput::RawInputManager *manager, Button &button);
+
+    static State read_button(
+            Button &button,
+            const rawinput::ButtonTiming &timing,
+            PollSample *sample) {
+        const bool timed = sample || button.getDebounceDown() > 0.0 || button.getDebounceUp() > 0.0;
+        const double now = timed ? get_performance_seconds() : 0.0;
+        const auto &history = button.readDebounced(timing, now);
+        if (sample) {
+            sample->read(history, now, button.getInvert());
+        }
+        return history.pressed ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
+    }
 }
 
 bool GameAPI::Buttons::modifiers_pressed(rawinput::RawInputManager *manager, Button &button) {
@@ -101,7 +146,8 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
         rawinput::RawInputManager *manager,
         Button &_button,
         bool check_alts,
-        bool check_modifiers) {
+        bool check_modifiers,
+        PollSample *sample) {
 
     // check override
     if (_button.override_enabled) {
@@ -193,34 +239,22 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
         }
 
         // get state if device was marked as updated
-        GameAPI::Buttons::State state = current_button->getLastState();
-        double *last_up = nullptr;
-        double *last_down = nullptr;
+        GameAPI::Buttons::State state;
         if (device) {
 
             // lock device
-            device->mutex->lock();
+            std::lock_guard<std::mutex> lock(*device->mutex);
+            state = current_button->getLastState();
 
             // get vkey
             auto vKey = current_button->getVKey();
 
             // update state based on device type
             switch (device->type) {
-                case rawinput::MOUSE: {
-                    if (vKey < sizeof(device->mouseInfo->key_states)) {
-                        auto mouse = device->mouseInfo;
-                        state = mouse->key_states[vKey] ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
-                        last_up = &mouse->key_up[vKey];
-                        last_down = &mouse->key_down[vKey];
-                    }
-                    break;
-                }
+                case rawinput::MOUSE:
                 case rawinput::KEYBOARD: {
-                    if (vKey < sizeof(device->keyboardInfo->key_states)) {
-                        auto kb = device->keyboardInfo;
-                        state = kb->key_states[vKey] ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
-                        last_up = &kb->key_up[vKey];
-                        last_down = &kb->key_down[vKey];
+                    if (auto timing = device->button_timing(vKey)) {
+                        state = read_button(*current_button, *timing, sample);
                     }
                     break;
                 }
@@ -229,22 +263,8 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
                     auto bat = current_button->getAnalogType();
                     switch (bat) {
                         case BAT_NONE: {
-                            auto button_states_it = hid->button_states.begin();
-                            auto button_up_it = hid->button_up.begin();
-                            auto button_down_it = hid->button_down.begin();
-                            while (button_states_it != hid->button_states.end()) {
-                                auto size = button_states_it->size();
-                                if (vKey < size) {
-                                    state = (*button_states_it)[vKey] ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
-                                    last_up = &(*button_up_it)[vKey];
-                                    last_down = &(*button_down_it)[vKey];
-                                    break;
-                                } else {
-                                    vKey -= size;
-                                    ++button_states_it;
-                                    ++button_up_it;
-                                    ++button_down_it;
-                                }
+                            if (auto timing = device->button_timing(vKey)) {
+                                state = read_button(*current_button, *timing, sample);
                             }
                             break;
                         }
@@ -477,29 +497,10 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
                     break;
             }
 
-            // unlock device
-            device->mutex->unlock();
-        }
-
-        // debounce
-        if (state == BUTTON_NOT_PRESSED) {
-            if (last_up) {
-                auto debounce_up = current_button->getDebounceUp();
-                if (debounce_up > 0.0 && get_performance_seconds() - *last_up < debounce_up) {
-                    state = BUTTON_PRESSED;
-                }
-            }
+            current_button->setLastState(state);
         } else {
-            if (last_down) {
-                auto debounce_down = current_button->getDebounceDown();
-                if (debounce_down > 0.0 && get_performance_seconds() - *last_down < debounce_down) {
-                    state = BUTTON_NOT_PRESSED;
-                }
-            }
+            state = current_button->getLastState();
         }
-
-        // set last state
-        current_button->setLastState(state);
 
         // invert
         if (current_button->getInvert()) {
@@ -527,6 +528,57 @@ GameAPI::Buttons::State GameAPI::Buttons::get_button_state(
 
 Buttons::State Buttons::getState(rawinput::RawInputManager *manager, Button &button, bool check_alts) {
     return get_button_state(manager, button, check_alts, true);
+}
+
+// alternatives are OR'd: only crossing between zero and one or more held bindings matters
+static void merge_transitions(std::vector<Buttons::Transition> &events, int held) {
+    std::sort(events.begin(), events.end(), [](const auto &a, const auto &b) {
+        return a.time < b.time;
+    });
+    size_t written = 0;
+    for (size_t i = 0; i < events.size();) {
+        const double time = events[i].time;
+        const bool before = held > 0;
+        do {
+            held += events[i].pressed ? 1 : -1;
+            ++i;
+        } while (i < events.size() && events[i].time == time);
+        if (before != (held > 0)) {
+            events[written++] = {time, held > 0};
+        }
+    }
+    events.resize(written);
+}
+
+Buttons::State Buttons::poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor) {
+    auto &alternatives = button.getAlternatives();
+    const size_t binding_count = 1 + alternatives.size();
+    cursor.transitions.clear();
+    if (cursor.bindings.size() != binding_count) {
+        cursor.bindings.assign(binding_count, {});
+    }
+
+    // read every binding, even when a different binding is held
+    bool pressed = false;
+    int held = 0;
+    for (size_t i = 0; i < cursor.bindings.size(); ++i) {
+        auto &binding = i == 0 ? button : alternatives[i - 1];
+        auto &previous = cursor.bindings[i];
+        held += previous.pressed;
+        PollSample sample {previous, cursor.transitions};
+        const bool down = (i == 0 || !button.override_enabled) &&
+                get_button_state(manager, binding, false, true, &sample) == BUTTON_PRESSED;
+        pressed |= down;
+
+        // untimed sources and live gates change at observation
+        const double now = sample.sampled_at != 0.0 ? sample.sampled_at : get_performance_seconds();
+        sample.record(now, down);
+        previous.sampled_at = now;
+    }
+    if (!cursor.transitions.empty()) {
+        merge_transitions(cursor.transitions, held);
+    }
+    return pressed ? BUTTON_PRESSED : BUTTON_NOT_PRESSED;
 }
 
 Buttons::State Buttons::getState(std::unique_ptr<rawinput::RawInputManager> &manager, Button &button, bool check_alts) {
