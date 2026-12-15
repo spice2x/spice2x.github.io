@@ -13,15 +13,6 @@
 #include "util/precise_timer.h"
 #include "util/utils.h"
 
-#define MDFX_DEBUG_VERBOSE 0
-
-#if MDFX_DEBUG_VERBOSE
-#define log_debug(module, format_str, ...) logger::push( \
-    LOG_FORMAT("M", module, format_str, ## __VA_ARGS__), logger::Style::GREY)
-#else
-#define log_debug(module, format_str, ...)
-#endif
-
 // constants
 constexpr int NODE_P1 = 17;
 constexpr int NODE_P2 = 18;
@@ -228,18 +219,6 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
 
     // Dance Dance Revolution
     if (avs::game::is_model("MDX")) {
-        // Marks this module as actively being used, allowing this function to be called from other sources
-        if (source == ARKMDXP4_POLL) {
-            if (!IS_MDXF_ACTIVE) {
-                log_debug("mdxf", "initializing mdxf I/O support");
-                IS_MDXF_ACTIVE = true;
-                if (acio::MDXF_BUFFER_FILL_MODE == acio::MDXFBufferFillMode::THREAD_MODE) {
-                    IS_THREAD_NEEDED = true;
-                    mdxf_thread_start();
-                }
-            }
-        }
-        
         uint8_t (*buffer)[STATUS_BUFFER_SIZE];
         uint8_t *head = nullptr;
         uint16_t *prev_state = nullptr;
@@ -268,6 +247,16 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
                 return false;
         }
     
+        // activate only when the game polls a valid panel node
+        if (source == ARKMDXP4_POLL && !IS_MDXF_ACTIVE.exchange(true)) {
+            const bool threaded = acio::MDXF_BUFFER_FILL_MODE == acio::MDXFBufferFillMode::THREAD_MODE;
+            log_info("mdxf", "buffer algorithm: {}", threaded ? "thread" : "backfill");
+            if (threaded) {
+                IS_THREAD_NEEDED = true;
+                mdxf_thread_start();
+            }
+        }
+
         // Sensor Map (LDUR):
         // FOOT DOWN = bit 32-35 = byte 4, bit 0-3
         // FOOT UP = bit 36-39 = byte 4, bit 4-7
@@ -435,7 +424,9 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer(int node) {
             return false;
         }
 
-        IS_MDXF_ACTIVE = true;
+        if (!IS_MDXF_ACTIVE.exchange(true)) {
+            log_info("mdxf", "buffer algorithm: timestamp");
+        }
         acio::mdxf::timestamp::on_game_poll(player);
         return true;
     }
