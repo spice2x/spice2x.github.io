@@ -605,42 +605,42 @@ namespace games::iidx {
         SOUND_OUTPUT_DEVICE_IN_EFFECT = device;
     }
 
-    uint32_t get_pad() {
+    uint32_t get_pad(const GameAPI::Buttons::PollContext *context) {
         uint32_t pad = 0;
 
         // get buttons
         auto &buttons = get_buttons();
 
         // player 1 buttons
-        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_1)))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_1), context))
             pad |= 1 << 0x08;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_2)))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_2), context))
             pad |= 1 << 0x09;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_3)))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_3), context))
             pad |= 1 << 0x0A;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_4)))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_4), context))
             pad |= 1 << 0x0B;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_5)))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_5), context))
             pad |= 1 << 0x0C;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_6)))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_6), context))
             pad |= 1 << 0x0D;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_7)))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_7), context))
             pad |= 1 << 0x0E;
 
         // player 2 buttons
-        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_1)))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_1), context))
             pad |= 1 << 0x0F;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_2)))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_2), context))
             pad |= 1 << 0x10;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_3)))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_3), context))
             pad |= 1 << 0x11;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_4)))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_4), context))
             pad |= 1 << 0x12;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_5)))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_5), context))
             pad |= 1 << 0x13;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_6)))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_6), context))
             pad |= 1 << 0x14;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_7)))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_7), context))
             pad |= 1 << 0x15;
 
         // player 1 start
@@ -754,7 +754,7 @@ namespace games::iidx {
         GameAPI::Lights::writeLight(RI_MGR, lights.at(Lights::NeonLamp), value);
     }
 
-    unsigned char get_tt(int player, bool slow) {
+    unsigned char get_tt(int player, bool slow, const GameAPI::Buttons::PollContext *context) {
 
         // check change value for high/low precision
         uint16_t change =
@@ -767,14 +767,14 @@ namespace games::iidx {
         // get buttons
         auto &buttons = get_buttons();
         bool ttp = GameAPI::Buttons::getState(RI_MGR, buttons.at(
-                player != 0 ? Buttons::P2_TTPlus : Buttons::P1_TTPlus));
+                player != 0 ? Buttons::P2_TTPlus : Buttons::P1_TTPlus), context);
         bool ttm = GameAPI::Buttons::getState(RI_MGR, buttons.at(
-                player != 0 ? Buttons::P2_TTMinus : Buttons::P1_TTMinus));
+                player != 0 ? Buttons::P2_TTMinus : Buttons::P1_TTMinus), context);
 
         bool ttpm = GameAPI::Buttons::getState(RI_MGR, buttons.at(
-                player != 0 ? Buttons::P2_TTPlusMinus : Buttons::P1_TTPlusMinus));
+                player != 0 ? Buttons::P2_TTPlusMinus : Buttons::P1_TTPlusMinus), context);
         bool ttpm_alt = GameAPI::Buttons::getState(RI_MGR, buttons.at(
-                player != 0 ? Buttons::P2_TTPlusMinusAlt : Buttons::P1_TTPlusMinusAlt));
+                player != 0 ? Buttons::P2_TTPlusMinusAlt : Buttons::P1_TTPlusMinusAlt), context);
 
         const auto tt_socd = socd::socd_clean(player, ttm, ttp, get_performance_milliseconds());
         if (tt_socd == socd::SocdCW) {

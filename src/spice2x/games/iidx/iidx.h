@@ -9,6 +9,10 @@
 #include "external/robin_hood.h"
 #include "util/tapeled.h"
 
+namespace GameAPI::Buttons {
+    struct PollContext;
+}
+
 namespace games::iidx {
 
     enum class cab_camera_access_mode {
@@ -69,12 +73,12 @@ namespace games::iidx {
     };
 
     // helper methods
-    uint32_t get_pad();
+    uint32_t get_pad(const GameAPI::Buttons::PollContext *context);
     void write_lamp(uint16_t lamp);
     void write_led(uint8_t led);
     void write_top_lamp(uint8_t top_lamp);
     void write_top_neon(uint8_t top_neon);
-    unsigned char get_tt(int player, bool slow);
+    unsigned char get_tt(int player, bool slow, const GameAPI::Buttons::PollContext *context);
     unsigned char get_slider(uint8_t slider);
     const char* get_16seg();
     bool is_tdj_fhd();

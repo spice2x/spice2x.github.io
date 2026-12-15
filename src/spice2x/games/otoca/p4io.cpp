@@ -55,6 +55,7 @@ namespace games::otoca {
 
     static void __cdecl P4ioInput_Polling() {
         auto &buttons = get_buttons();
+        GameAPI::Buttons::PollContext poll_context;
 
         for (size_t i = 0; i < std::size(MAPPING); i++) {
             if (MAPPING[i] != ~0u) {
@@ -65,7 +66,8 @@ namespace games::otoca {
                 }
 
                 // apply new button state
-                auto state = GameAPI::Buttons::getState(RI_MGR, buttons.at(MAPPING[i]));
+                const auto context = MAPPING[i] <= Buttons::CoinMech ? nullptr : &poll_context;
+                auto state = GameAPI::Buttons::getState(RI_MGR, buttons.at(MAPPING[i]), context);
                 if (state && INPUT_STATE[i] < 2) {
                     INPUT_STATE[i]++;
                 } else if (!state && INPUT_STATE[i] > 0 && INPUT_STATE[i] < 3) {

@@ -444,8 +444,9 @@ namespace games::popn {
                 Buttons::Button8,
                 Buttons::Button9,
         };
+        GameAPI::Buttons::PollContext poll_context;
         for (size_t i = 0; i < 9; i++) {
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(mapping[i]))) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(mapping[i]), &poll_context)) {
                 *pad_bits |= 1 << (8 + i);
             }
         }

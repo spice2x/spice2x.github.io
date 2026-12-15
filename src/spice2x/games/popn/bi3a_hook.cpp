@@ -390,39 +390,40 @@ namespace games::popn {
         }
 
         // buttons 1-9
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button1])) {
+        GameAPI::Buttons::PollContext poll_context;
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button1], &poll_context)) {
             o_DevStatus->Input.Buttons_0_8 |= (1 << 0);
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button2])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button2], &poll_context)) {
             o_DevStatus->Input.Buttons_0_8 |= (1 << 1);
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button3])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button3], &poll_context)) {
             o_DevStatus->Input.Buttons_0_8 |= (1 << 2);
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button4])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button4], &poll_context)) {
             o_DevStatus->Input.Buttons_0_8 |= (1 << 3);
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button5])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button5], &poll_context)) {
             o_DevStatus->Input.Buttons_0_8 |= (1 << 4);
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button6])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button6], &poll_context)) {
             o_DevStatus->Input.Buttons_0_8 |= (1 << 5);
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button7])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button7], &poll_context)) {
             o_DevStatus->Input.Buttons_0_8 |= (1 << 6);
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button8])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button8], &poll_context)) {
             o_DevStatus->Input.Buttons_0_8 |= (1 << 7);
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button9])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button9], &poll_context)) {
             o_DevStatus->Input.Button_9 = 1;
         }
 
         // deka pop-kuns
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::RedPop])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::RedPop], &poll_context)) {
             o_DevStatus->Input.JOYL_SW = 1;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::BluePop])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::BluePop], &poll_context)) {
             o_DevStatus->Input.JOYR_SW = 1;
         }
 

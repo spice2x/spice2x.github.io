@@ -381,6 +381,7 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
         if (source == EXTERNAL_POLL) {
             // get buttons
             auto &buttons = games::ddr::get_buttons();
+            GameAPI::Buttons::PollContext poll_context;
             
             // get analogs
             bool analog_left = false;
@@ -392,16 +393,16 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
             
             uint8_t up_down = 0;
             uint8_t left_right = 0;
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[0])) || analog_up) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[0]), &poll_context) || analog_up) {
                 up_down |= 0xF0;
             }
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[1])) || analog_down) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[1]), &poll_context) || analog_down) {
                 up_down |= 0x0F;
             }
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[2])) || analog_left) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[2]), &poll_context) || analog_left) {
                 left_right |= 0xF0;
             }
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[3])) || analog_right) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[3]), &poll_context) || analog_right) {
                 left_right |= 0x0F;
             }
             current_state = (uint16_t(up_down) << 8) | left_right;

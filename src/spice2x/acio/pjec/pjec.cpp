@@ -88,46 +88,47 @@ static bool __cdecl ac_io_pjec_update_control_status_buffer() {
         if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadSelect])) {
             STATUS_BUFFER[4] |= 0x01;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadUp])) {
+        GameAPI::Buttons::PollContext poll_context;
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadUp], &poll_context)) {
             STATUS_BUFFER[4] |= 0x10;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadDown])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadDown], &poll_context)) {
             STATUS_BUFFER[4] |= 0x40;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadLeft])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadLeft], &poll_context)) {
             STATUS_BUFFER[4] |= 0x80;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadRight])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadRight], &poll_context)) {
             STATUS_BUFFER[4] |= 0x20;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadTriangle])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadTriangle], &poll_context)) {
             STATUS_BUFFER[5] |= 0x10;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadCross])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadCross], &poll_context)) {
             STATUS_BUFFER[5] |= 0x40;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadSquare])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadSquare], &poll_context)) {
             STATUS_BUFFER[5] |= 0x80;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadCircle])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadCircle], &poll_context)) {
             STATUS_BUFFER[5] |= 0x20;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadL1])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadL1], &poll_context)) {
             STATUS_BUFFER[5] |= 0x04;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadL2])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadL2], &poll_context)) {
             STATUS_BUFFER[5] |= 0x01;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadL3])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadL3], &poll_context)) {
             STATUS_BUFFER[4] |= 0x02;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadR1])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadR1], &poll_context)) {
             STATUS_BUFFER[5] |= 0x08;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadR2])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadR2], &poll_context)) {
             STATUS_BUFFER[5] |= 0x02;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadR3])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::PadR3], &poll_context)) {
             STATUS_BUFFER[4] |= 0x04;
         }
     }

@@ -202,6 +202,7 @@ namespace games::iidx {
 
         // bytes 27-40 report live keys. a tap that starts and ends between polls
         // is already released here, so report it through the board's key history.
+        GameAPI::Buttons::PollContext poll_context;
         uint8_t taps[2] {};
         for (int player = 0; player < 2; ++player) {
             const int first = player == 0 ? Buttons::P1_1 : Buttons::P2_1;
@@ -209,7 +210,7 @@ namespace games::iidx {
                 auto &button = buttons[first + key];
                 auto &cursor = key_polls[player][key];
 
-                if (GameAPI::Buttons::poll(RI_MGR.get(), button, cursor)) {
+                if (GameAPI::Buttons::poll(RI_MGR.get(), button, cursor, &poll_context)) {
                     // key is currently pressed, report it as live
                     status->buffer[27 + player * 7 + key] = 0xFF;
                     continue;
@@ -235,8 +236,8 @@ namespace games::iidx {
         status->buffer[137] = taps[1];
 
         // turntables
-        status->buffer[20] += get_tt(0, false);
-        status->buffer[21] += get_tt(1, false);
+        status->buffer[20] += get_tt(0, false, &poll_context);
+        status->buffer[21] += get_tt(1, false, &poll_context);
 
         return;
     }

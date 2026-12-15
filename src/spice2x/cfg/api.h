@@ -10,6 +10,7 @@
 #include "button.h"
 #include "analog.h"
 #include "light.h"
+#include "util/time.h"
 
 namespace launcher {
     struct Options;
@@ -63,14 +64,18 @@ namespace GameAPI {
             }
         }
 
-        /**
-         * Returns the state of whether a button is pressed or not.
-         * Highly recommended to use either of these two functions than the other two below them.
-         *
-         * @return either a GameAPI::Buttons::State::BUTTON_PRESSED or a Game::API::Buttons::State::BUTTON_NOT_PRESSED
-         */
-        State getState(rawinput::RawInputManager *manager, Button &button, bool check_alts = true);
-        State getState(std::unique_ptr<rawinput::RawInputManager> &manager, Button &button, bool check_alts = true);
+        // create once per gameplay report. Overrides and untimed bindings stay live.
+        struct PollContext {
+            const double cutoff = get_performance_seconds();
+        };
+
+        // omit the context for live reads (e.g. service buttons and API queries)
+        State getState(rawinput::RawInputManager *manager, Button &button,
+                const PollContext *context = nullptr);
+        State getState(std::unique_ptr<rawinput::RawInputManager> &manager, Button &button,
+                const PollContext *context = nullptr);
+        State getState(rawinput::RawInputManager *manager, Button &button, bool check_alts);
+        State getState(std::unique_ptr<rawinput::RawInputManager> &manager, Button &button, bool check_alts);
 
         using Transition = rawinput::ButtonTiming::Edge;
 
@@ -88,7 +93,8 @@ namespace GameAPI {
         // the first poll leaves cursor.transitions empty. Alternatives count as one button.
         // mouse, keyboard and HID buttons retain up to 32 debounced transitions per binding.
         // timestamps use performance-clock seconds; other inputs use the poll time.
-        State poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor);
+        State poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor,
+                const PollContext *context = nullptr);
 
         /**
          * Returns the current velocity of a button.
@@ -96,8 +102,10 @@ namespace GameAPI {
          * When pressed, the velocity can be anywhere in the range [0, 1]
          * @return velocity in the range [0, 1]
          */
-        float getVelocity(rawinput::RawInputManager *manager, Button &button);
-        float getVelocity(std::unique_ptr<rawinput::RawInputManager> &manager, Button &button);
+        float getVelocity(rawinput::RawInputManager *manager, Button &button,
+                const PollContext *context = nullptr);
+        float getVelocity(std::unique_ptr<rawinput::RawInputManager> &manager, Button &button,
+                const PollContext *context = nullptr);
     }
 
     namespace Analogs {

@@ -72,29 +72,30 @@ bool games::gitadora::J33ISerialDevice::parse_msg(
             memset(&payload, 0, sizeof(J33I_IO_STATUS));
 
             auto &buttons = get_buttons();
-            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1R])) {
+            GameAPI::Buttons::PollContext poll_context;
+            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1R], &poll_context)) {
                 payload.buttons |= 1 << GUITAR_BTN_R;
             }
 
-            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1G])) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1G], &poll_context)) {
                 payload.buttons |= 1 << GUITAR_BTN_G;
             }
 
-            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1B])) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1B], &poll_context)) {
                 payload.buttons |= 1 << GUITAR_BTN_B;
             }
 
-            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1Y])) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1Y], &poll_context)) {
                 payload.buttons |= 1 << GUITAR_BTN_Y;
             }   
 
-            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1P])) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1P], &poll_context)) {
                 payload.buttons |= 1 << GUITAR_BTN_P;
             }
 
 
-            const auto pick_up = GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1PickUp]);
-            const auto pick_down = GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1PickDown]);
+            const auto pick_up = GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1PickUp], &poll_context);
+            const auto pick_down = GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1PickDown], &poll_context);
             if (!games::gitadora::PICK_ALGO.has_value()) {
                 // legacy behavior (detect rising edges only, input for 1 frame)
                 if (pick_up) {
@@ -154,8 +155,8 @@ bool games::gitadora::J33ISerialDevice::parse_msg(
             }
 
             // handle digital wail up/down
-            const auto wail_up = GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1WailUp]);
-            const auto wail_down = GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1WailDown]);
+            const auto wail_up = GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1WailUp], &poll_context);
+            const auto wail_down = GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::GuitarP1WailDown], &poll_context);
             const auto wail_result =
                 socd::get_guitar_wail(0, wail_up, wail_down, get_performance_milliseconds());
             if (!is_player_lefty(0)) {

@@ -47,21 +47,22 @@ static bool __cdecl ac_io_j32d_update_control_status_buffer(size_t a1) {
 
         // process buttons
         auto &buttons = games::ftt::get_buttons();
-        float pad1_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::ftt::Buttons::Pad1));
-        float pad2_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::ftt::Buttons::Pad2));
-        float pad3_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::ftt::Buttons::Pad3));
-        float pad4_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::ftt::Buttons::Pad4));
+        GameAPI::Buttons::PollContext poll_context;
+        float pad1_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::ftt::Buttons::Pad1), &poll_context);
+        float pad2_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::ftt::Buttons::Pad2), &poll_context);
+        float pad3_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::ftt::Buttons::Pad3), &poll_context);
+        float pad4_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::ftt::Buttons::Pad4), &poll_context);
         // FIXME(felix): this logic seems wrong for analog handling but correct for digital inputs
-        if (Buttons::getState(RI_MGR, buttons.at(games::ftt::Buttons::Pad1))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::ftt::Buttons::Pad1), &poll_context)) {
             STATUS_BUFFER[6] = (int) (51.f * pad1_vel + 0.5f);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::ftt::Buttons::Pad2))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::ftt::Buttons::Pad2), &poll_context)) {
             STATUS_BUFFER[7] = (int) (51.f * pad2_vel + 0.5f);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::ftt::Buttons::Pad3))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::ftt::Buttons::Pad3), &poll_context)) {
             STATUS_BUFFER[8] = (int) (51.f * pad3_vel + 0.5f);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::ftt::Buttons::Pad4))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::ftt::Buttons::Pad4), &poll_context)) {
             STATUS_BUFFER[9] = (int) (51.f * pad4_vel + 0.5f);
         }
 
@@ -94,41 +95,42 @@ static bool __cdecl ac_io_j32d_update_control_status_buffer(size_t a1) {
 
         // get buttons
         auto &buttons = games::scotto::get_buttons();
+        GameAPI::Buttons::PollContext poll_context;
 
-        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::Cup1))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::Cup1), &poll_context)) {
             STATUS_BUFFER[5] |= 0x1;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::Cup2))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::Cup2), &poll_context)) {
             STATUS_BUFFER[5] |= 0x2;
         }
 
         // process button emulation for pads
-        float first_pad_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::scotto::Buttons::FirstPad));
-        float pad_a_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::scotto::Buttons::PadA));
-        float pad_b_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::scotto::Buttons::PadB));
-        float pad_c_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::scotto::Buttons::PadC));
-        float pad_d_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::scotto::Buttons::PadD));
-        float pad_e_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::scotto::Buttons::PadE));
-        float pad_f_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::scotto::Buttons::PadF));
-        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::FirstPad))) {
+        float first_pad_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::scotto::Buttons::FirstPad), &poll_context);
+        float pad_a_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::scotto::Buttons::PadA), &poll_context);
+        float pad_b_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::scotto::Buttons::PadB), &poll_context);
+        float pad_c_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::scotto::Buttons::PadC), &poll_context);
+        float pad_d_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::scotto::Buttons::PadD), &poll_context);
+        float pad_e_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::scotto::Buttons::PadE), &poll_context);
+        float pad_f_vel = Buttons::getVelocity(RI_MGR, buttons.at(games::scotto::Buttons::PadF), &poll_context);
+        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::FirstPad), &poll_context)) {
             STATUS_BUFFER[6] = (int) (191.f * first_pad_vel + 0.5f);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::PadA))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::PadA), &poll_context)) {
             STATUS_BUFFER[7] = (int) (51.f * pad_a_vel + 0.5f);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::PadB))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::PadB), &poll_context)) {
             STATUS_BUFFER[8] = (int) (51.f * pad_b_vel + 0.5f);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::PadC))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::PadC), &poll_context)) {
             STATUS_BUFFER[9] = (int) (51.f * pad_c_vel + 0.5f);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::PadD))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::PadD), &poll_context)) {
             STATUS_BUFFER[10] = (int) (51.f * pad_d_vel + 0.5f);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::PadE))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::PadE), &poll_context)) {
             STATUS_BUFFER[11] = (int) (51.f * pad_e_vel + 0.5f);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::PadF))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::scotto::Buttons::PadF), &poll_context)) {
             STATUS_BUFFER[12] = (int) (51.f * pad_f_vel + 0.5f);
         }
 

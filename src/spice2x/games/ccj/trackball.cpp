@@ -196,16 +196,17 @@ namespace games::ccj {
         }
 
         auto &buttons = get_buttons();
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Trackball_Up])) {
+        GameAPI::Buttons::PollContext poll_context;
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Trackball_Up], &poll_context)) {
             rawMouse.lLastY = TRACKBALL_SENSITIVITY;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Trackball_Down])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Trackball_Down], &poll_context)) {
             rawMouse.lLastY = -TRACKBALL_SENSITIVITY;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Trackball_Left])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Trackball_Left], &poll_context)) {
             rawMouse.lLastX = -TRACKBALL_SENSITIVITY;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Trackball_Right])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Trackball_Right], &poll_context)) {
             rawMouse.lLastX = TRACKBALL_SENSITIVITY;
         }
     }

@@ -235,23 +235,24 @@ namespace games::ccj {
             o_DevStatus->Input.bService = 1;
         if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::CoinMech]))
             o_DevStatus->Input.bCoinSw = 1;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Joystick_Up]))
+        GameAPI::Buttons::PollContext poll_context;
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Joystick_Up], &poll_context))
             o_DevStatus->Input.StickY = 65535;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Joystick_Down]))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Joystick_Down], &poll_context))
             o_DevStatus->Input.StickY = 0;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Joystick_Left]))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Joystick_Left], &poll_context))
             o_DevStatus->Input.StickX = 65535;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Joystick_Right]))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Joystick_Right], &poll_context))
             o_DevStatus->Input.StickX = 0;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button_Dash]))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button_Dash], &poll_context))
             o_DevStatus->Input.bTrigger1 = 1;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button_Special]))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button_Special], &poll_context))
             o_DevStatus->Input.bButton0 = 1;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button_Action]))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button_Action], &poll_context))
             o_DevStatus->Input.bButton1 = 1;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button_Jump]))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button_Jump], &poll_context))
             o_DevStatus->Input.bButton2 = 1;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button_Slide]))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button_Slide], &poll_context))
             o_DevStatus->Input.bButton3 = 1;
         if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Headphones]))
             o_DevStatus->Input.bHPDetect = 1;

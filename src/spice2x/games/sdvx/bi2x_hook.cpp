@@ -196,17 +196,18 @@ namespace games::sdvx {
             status->Input.bCoinSw = 0x01;
         if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Start]))
             status->Buttons |= 0x01;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::BT_A]))
+        GameAPI::Buttons::PollContext poll_context;
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::BT_A], &poll_context))
             status->Buttons |= 0x02;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::BT_B]))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::BT_B], &poll_context))
             status->Buttons |= 0x04;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::BT_C]))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::BT_C], &poll_context))
             status->Buttons |= 0x08;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::BT_D]))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::BT_D], &poll_context))
             status->Buttons |= 0x10;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::FX_L]))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::FX_L], &poll_context))
             status->Buttons |= 0x20;
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::FX_R]))
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::FX_R], &poll_context))
             status->Buttons |= 0x40;
         if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Headphone]))
             status->Input.bHPDetect = 0x01;
@@ -217,8 +218,8 @@ namespace games::sdvx {
 
         // volume left
         const auto vol_l_state = socd::socd_clean(0,
-            GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::VOL_L_Left]),
-            GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::VOL_L_Right]),
+            GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::VOL_L_Left], &poll_context),
+            GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::VOL_L_Right], &poll_context),
             now);
         if (vol_l_state == socd::SocdCCW) {
             VOL_L -= ((uint16_t)DIGITAL_KNOB_SENS * 4);
@@ -228,8 +229,8 @@ namespace games::sdvx {
 
         // volume right
         const auto vol_r_state = socd::socd_clean(1,
-            GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::VOL_R_Left]),
-            GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::VOL_R_Right]),
+            GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::VOL_R_Left], &poll_context),
+            GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::VOL_R_Right], &poll_context),
             now);
         if (vol_r_state == socd::SocdCCW) {
             VOL_R -= ((uint16_t)DIGITAL_KNOB_SENS * 4);

@@ -246,29 +246,30 @@ static bool __cdecl ac_io_i36g_update_control_status_buffer(int node) {
             memset(&STATUS_BUFFER[88], 0, 88);
 
             // update buttons
-            if (Buttons::getState(RI_MGR, buttons.at(games::mga::Buttons::TriggerButton))
+            GameAPI::Buttons::PollContext poll_context;
+            if (Buttons::getState(RI_MGR, buttons.at(games::mga::Buttons::TriggerButton), &poll_context)
             || (GetKeyState(VK_LBUTTON) & 0x100) != 0) { // mouse button
                 ARRAY_SETB(&STATUS_BUFFER[88], 109);
             }
-            if (Buttons::getState(RI_MGR, buttons.at(games::mga::Buttons::FrontTop))) {
+            if (Buttons::getState(RI_MGR, buttons.at(games::mga::Buttons::FrontTop), &poll_context)) {
                 ARRAY_SETB(&STATUS_BUFFER[88], 108);
             }
-            if (Buttons::getState(RI_MGR, buttons.at(games::mga::Buttons::FrontBottom))) {
+            if (Buttons::getState(RI_MGR, buttons.at(games::mga::Buttons::FrontBottom), &poll_context)) {
                 ARRAY_SETB(&STATUS_BUFFER[88], 106);
             }
-            if (Buttons::getState(RI_MGR, buttons.at(games::mga::Buttons::SideLeft))) {
+            if (Buttons::getState(RI_MGR, buttons.at(games::mga::Buttons::SideLeft), &poll_context)) {
                 ARRAY_SETB(&STATUS_BUFFER[88], 107);
             }
-            if (Buttons::getState(RI_MGR, buttons.at(games::mga::Buttons::SideRight))) {
+            if (Buttons::getState(RI_MGR, buttons.at(games::mga::Buttons::SideRight), &poll_context)) {
                 ARRAY_SETB(&STATUS_BUFFER[88], 105);
             }
-            if (Buttons::getState(RI_MGR, buttons.at(games::mga::Buttons::SideLever))) {
+            if (Buttons::getState(RI_MGR, buttons.at(games::mga::Buttons::SideLever), &poll_context)) {
                 ARRAY_SETB(&STATUS_BUFFER[88], 104);
             }
-            if (Buttons::getState(RI_MGR, buttons.at(games::mga::Buttons::SwitchButton))) {
+            if (Buttons::getState(RI_MGR, buttons.at(games::mga::Buttons::SwitchButton), &poll_context)) {
                 ARRAY_SETB(&STATUS_BUFFER[88], 125);
             }
-            if (Buttons::getState(RI_MGR, buttons.at(games::mga::Buttons::Top))) {
+            if (Buttons::getState(RI_MGR, buttons.at(games::mga::Buttons::Top), &poll_context)) {
                 ARRAY_SETB(&STATUS_BUFFER[88], 124);
             }
 
@@ -277,19 +278,19 @@ static bool __cdecl ac_io_i36g_update_control_status_buffer(int node) {
             unsigned short joy_y = 0x7FFF;
             bool joy_x_pressed = false;
             bool joy_y_pressed = false;
-            if (Buttons::getState(RI_MGR, buttons[games::mga::Buttons::JoyForwards])) {
+            if (Buttons::getState(RI_MGR, buttons[games::mga::Buttons::JoyForwards], &poll_context)) {
                 joy_y -= 0x7FFF;
                 joy_y_pressed = true;
             }
-            if (Buttons::getState(RI_MGR, buttons[games::mga::Buttons::JoyBackwards])) {
+            if (Buttons::getState(RI_MGR, buttons[games::mga::Buttons::JoyBackwards], &poll_context)) {
                 joy_y += 0x7FFF;
                 joy_y_pressed = true;
             }
-            if (Buttons::getState(RI_MGR, buttons[games::mga::Buttons::JoyLeft])) {
+            if (Buttons::getState(RI_MGR, buttons[games::mga::Buttons::JoyLeft], &poll_context)) {
                 joy_x -= 0x7FFF;
                 joy_x_pressed = true;
             }
-            if (Buttons::getState(RI_MGR, buttons[games::mga::Buttons::JoyRight])) {
+            if (Buttons::getState(RI_MGR, buttons[games::mga::Buttons::JoyRight], &poll_context)) {
                 joy_x += 0x7FFF;
                 joy_x_pressed = true;
             }

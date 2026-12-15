@@ -82,22 +82,23 @@ static bool __cdecl ac_io_bi2a_update_control_status_buffer() {
         if (Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::Start))) {
             ARRAY_SETB(STATUS_BUFFER, 85);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::BT_A))) {
+        GameAPI::Buttons::PollContext poll_context;
+        if (Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::BT_A), &poll_context)) {
             ARRAY_SETB(STATUS_BUFFER, 84);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::BT_B))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::BT_B), &poll_context)) {
             ARRAY_SETB(STATUS_BUFFER, 83);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::BT_C))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::BT_C), &poll_context)) {
             ARRAY_SETB(STATUS_BUFFER, 82);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::BT_D))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::BT_D), &poll_context)) {
             ARRAY_SETB(STATUS_BUFFER, 81);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::FX_L))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::FX_L), &poll_context)) {
             ARRAY_SETB(STATUS_BUFFER, 80);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::FX_R))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::FX_R), &poll_context)) {
             ARRAY_SETB(STATUS_BUFFER, 95);
         }
         if (Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::Headphone))) {
@@ -107,8 +108,8 @@ static bool __cdecl ac_io_bi2a_update_control_status_buffer() {
         // volume left
         const auto now = get_performance_milliseconds();
         const auto vol_l_state = socd::socd_clean(0,
-            Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::VOL_L_Left)),
-            Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::VOL_L_Right)),
+            Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::VOL_L_Left), &poll_context),
+            Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::VOL_L_Right), &poll_context),
             now);
         if (vol_l_state == socd::SocdCCW) {
             BI2A_VOLL = (BI2A_VOLL - games::sdvx::DIGITAL_KNOB_SENS) & 1023;
@@ -118,8 +119,8 @@ static bool __cdecl ac_io_bi2a_update_control_status_buffer() {
 
         // volume right
         const auto vol_r_state = socd::socd_clean(1,
-            Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::VOL_R_Left)),
-            Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::VOL_R_Right)),
+            Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::VOL_R_Left), &poll_context),
+            Buttons::getState(RI_MGR, buttons.at(games::sdvx::Buttons::VOL_R_Right), &poll_context),
             now);
         if (vol_r_state == socd::SocdCCW) {
             BI2A_VOLR = (BI2A_VOLR - games::sdvx::DIGITAL_KNOB_SENS) & 1023;

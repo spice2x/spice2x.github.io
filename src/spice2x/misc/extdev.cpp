@@ -353,11 +353,12 @@ static void *__cdecl gfdm_unit_get_button_p(void *a1, int a2, size_t player) {
 
     // get buttons
     auto &buttons = games::gitadora::get_buttons();
+    GameAPI::Buttons::PollContext poll_context;
     auto &analogs = games::gitadora::get_analogs();
     const auto wail_up =
-        Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[12 + 11 * (size_t) player]));
+        Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[12 + 11 * (size_t) player]), &poll_context);
     const auto wail_down =
-        Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[13 + 11 * (size_t) player]));
+        Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[13 + 11 * (size_t) player]), &poll_context);
     const auto wail_result =
         socd::get_guitar_wail(player, wail_up, wail_down, get_performance_milliseconds());
 
@@ -460,6 +461,7 @@ static long __cdecl gfdm_unit_get_input_p(int device, size_t player) {
 
     // get buttons and analogs
     auto &buttons = games::gitadora::get_buttons();
+    GameAPI::Buttons::PollContext poll_context;
     auto &analogs = games::gitadora::get_analogs();
 
     // drum mania
@@ -470,50 +472,50 @@ static long __cdecl gfdm_unit_get_input_p(int device, size_t player) {
             return 0;
 
         // hi hat
-        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[25])) ||
-                Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[26])) ||
-                Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[27])))
+        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[25]), &poll_context) ||
+                Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[26]), &poll_context) ||
+                Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[27]), &poll_context))
         {
             ret |= 0x20;
         }
 
         // snare
-        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[28]))) {
+        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[28]), &poll_context)) {
             ret |= 0x40;
         }
 
         // hi tom
-        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[29]))) {
+        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[29]), &poll_context)) {
             ret |= 0x80;
         }
 
         // low tom
-        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[30]))) {
+        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[30]), &poll_context)) {
             ret |= 0x100;
         }
 
         // right cymbal
-        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[31]))) {
+        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[31]), &poll_context)) {
             ret |= 0x200;
         }
 
         // bass pedal
-        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[32]))) {
+        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[32]), &poll_context)) {
             ret |= 0x800;
         }
 
         // left cymbal
-        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[33]))) {
+        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[33]), &poll_context)) {
             ret |= 0x4000;
         }
 
         // left pedal
-        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[34]))) {
+        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[34]), &poll_context)) {
             ret |= 0x8000;
         }
 
         // floor tom
-        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[35]))) {
+        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[35]), &poll_context)) {
             ret |= 0x10000;
         }
     }
@@ -522,8 +524,8 @@ static long __cdecl gfdm_unit_get_input_p(int device, size_t player) {
     if (games::gitadora::is_guitar()) {
         auto offset = player * 11;
 
-        const auto pick_up = Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[3 + offset]));
-        const auto pick_down = Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[4 + offset]));
+        const auto pick_up = Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[3 + offset]), &poll_context);
+        const auto pick_down = Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[4 + offset]), &poll_context);
         if (!games::gitadora::PICK_ALGO.has_value()) {
             // legacy behavior (detect rising edges only, input for 1 frame)
             if (pick_up) {
@@ -561,27 +563,27 @@ static long __cdecl gfdm_unit_get_input_p(int device, size_t player) {
         }
 
         // button R
-        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[5 + offset]))) {
+        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[5 + offset]), &poll_context)) {
             ret |= 0x200;
         }
 
         // button G
-        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[6 + offset]))) {
+        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[6 + offset]), &poll_context)) {
             ret |= 0x400;
         }
 
         // button B
-        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[7 + offset]))) {
+        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[7 + offset]), &poll_context)) {
             ret |= 0x800;
         }
 
         // button Y
-        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[8 + offset]))) {
+        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[8 + offset]), &poll_context)) {
             ret |= 0x1000;
         }
 
         // button P
-        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[9 + offset]))) {
+        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[9 + offset]), &poll_context)) {
             ret |= 0x4000;
         }
 
@@ -597,14 +599,14 @@ static long __cdecl gfdm_unit_get_input_p(int device, size_t player) {
         };
 
         // knob up
-        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[10 + offset]))) {
+        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[10 + offset]), &poll_context)) {
             if ((knob[player] >> 2) < 5) {
                 knob[player]++;
             }
         }
 
         // knob down
-        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[11 + offset]))) {
+        if (Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[11 + offset]), &poll_context)) {
             if (knob[player] > 0) {
                 knob[player]--;
             }
@@ -649,12 +651,13 @@ static long __cdecl gfdm_unit_get_sensor_gf_p(int a1, int a2, size_t player) {
 
     // get buttons and analogs
     auto &buttons = games::gitadora::get_buttons();
+    GameAPI::Buttons::PollContext poll_context;
     auto &analogs = games::gitadora::get_analogs();
 
     // figure out digital wail Y
     const size_t offset = (size_t) player * 11;
-    const auto wail_up = Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[12 + offset]));
-    const auto wail_down = Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[13 + offset]));
+    const auto wail_up = Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[12 + offset]), &poll_context);
+    const auto wail_down = Buttons::getState(RI_MGR, buttons.at(gitadora_button_mapping[13 + offset]), &poll_context);
     const auto wail_result = socd::get_guitar_wail(player, wail_up, wail_down, get_performance_milliseconds());
 
     // wail X

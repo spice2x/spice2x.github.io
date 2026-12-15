@@ -511,25 +511,26 @@ static bool __cdecl ac_io_bmpu_update_control_status_buffer() {
         if (Buttons::getState(RI_MGR, buttons.at(games::silentscope::Buttons::START))) {
             STATUS_BUFFER[5] |= 0x1;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::silentscope::Buttons::UP))) {
+        GameAPI::Buttons::PollContext poll_context;
+        if (Buttons::getState(RI_MGR, buttons.at(games::silentscope::Buttons::UP), &poll_context)) {
             STATUS_BUFFER[5] |= 0x2;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::silentscope::Buttons::DOWN))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::silentscope::Buttons::DOWN), &poll_context)) {
             STATUS_BUFFER[5] |= 0x4;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::silentscope::Buttons::LEFT))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::silentscope::Buttons::LEFT), &poll_context)) {
             STATUS_BUFFER[5] |= 0x8;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::silentscope::Buttons::RIGHT))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::silentscope::Buttons::RIGHT), &poll_context)) {
             STATUS_BUFFER[5] |= 0x10;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::silentscope::Buttons::SCOPE_RIGHT))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::silentscope::Buttons::SCOPE_RIGHT), &poll_context)) {
             STATUS_BUFFER[4] |= 0x80;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::silentscope::Buttons::SCOPE_LEFT))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::silentscope::Buttons::SCOPE_LEFT), &poll_context)) {
             STATUS_BUFFER[4] |= 0x40;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::silentscope::Buttons::GUN_PRESSED))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::silentscope::Buttons::GUN_PRESSED), &poll_context)) {
             STATUS_BUFFER[4] |= 0x20;
         }
 

@@ -160,10 +160,11 @@ namespace games::jb {
             1, 5, 9, 13,
             0, 4, 8, 12,
         };
+        GameAPI::Buttons::PollContext poll_context;
         for (size_t status_index = 0; status_index < std::size(PANEL_ORDER); status_index++) {
             const auto panel_index = PANEL_ORDER[status_index];
             if (touched[panel_index] || GameAPI::Buttons::getState(
-                    RI_MGR, buttons[Buttons::Button1 + panel_index])) {
+                    RI_MGR, buttons[Buttons::Button1 + panel_index], &poll_context)) {
                 status->data[0x0F + status_index] = 0xFF;
             }
         }
