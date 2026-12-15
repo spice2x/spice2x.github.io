@@ -20,12 +20,14 @@ namespace acio::mdxf::timestamp {
     // DDR reads the seven newest reports from the 16-entry MDXF ring
     constexpr uint64_t SAMPLE_INTERVAL_MS = 4;
     constexpr size_t GAME_HISTORY = 7;
+    constexpr uint64_t HISTORY_SPAN_MS = (GAME_HISTORY - 1) * SAMPLE_INTERVAL_MS;
 
-    // one button transition, with its performance-clock time in seconds
+    // one panel transition, with its performance-clock time in seconds
     struct PanelChange {
         double time;
         uint16_t mask;
         bool pressed;
+        bool axis = false;
     };
 
     struct Report {
@@ -36,6 +38,7 @@ namespace acio::mdxf::timestamp {
     struct Pad {
         // collect changes from all four arrows between polls
         std::atomic<bool> needs_live_updates {false};
+        GameAPI::PollGroup group;
         GameAPI::Buttons::PollCursor panels[4];
         std::vector<PanelChange> changes;
 
@@ -85,6 +88,31 @@ namespace acio::mdxf::timestamp {
         pad.pending.push_back({std::max(time, previous.time), state});
     }
 
+    // DDR dates a held arrow from the oldest matching report. On a long frame,
+    // don't let an earlier hold of that arrow backdate a new step.
+    static void discard_stale_holds(std::vector<Report> &reports, uint64_t ticks) {
+        if (reports.empty() || ticks - reports.front().time <= HISTORY_SPAN_MS) {
+            return;
+        }
+
+        // a stale hold may also appear in newer reports when another arrow changes
+        uint16_t stale = 0;
+        for (const auto &report : reports) {
+            if (ticks - report.time <= HISTORY_SPAN_MS) {
+                break;
+            }
+            stale |= report.state;
+        }
+
+        // keep each affected arrow back to its most recent release
+        stale &= reports.back().state;
+        uint16_t continuous = stale;
+        for (auto it = reports.rbegin(); it != reports.rend(); ++it) {
+            continuous &= it->state;
+            it->state &= ~stale | continuous;
+        }
+    }
+
     // reserve real changes first, then use spare reports to age out previous steps
     static void publish_history(int player, uint64_t ticks) {
         auto &pad = pads[player];
@@ -92,6 +120,7 @@ namespace acio::mdxf::timestamp {
         if (pad.pending.size() < GAME_HISTORY && ticks > latest.time) {
             pad.pending.push_back({ticks, latest.state});
         }
+        discard_stale_holds(pad.pending, std::max(ticks, latest.time));
 
         // padding before the first change can only displace older frames
         size_t padding = GAME_HISTORY - pad.pending.size();
@@ -153,12 +182,19 @@ namespace acio::mdxf::timestamp {
     // map Axis Fix to the same arrow masks, allowing opposite directions together
     static uint16_t read_axis_fix(int player) {
         bool axes[4] {};
-        games::ddr::get_analog_y_axis(player + 1, axes[0], axes[1]);
-        games::ddr::get_analog_x_axis(player + 1, axes[2], axes[3]);
+        auto &pad = pads[player];
+        auto &group = pad.group;
+        games::ddr::get_analog_y_axis(player + 1, axes[0], axes[1], &group);
+        const auto y_time = group.value_time;
+        games::ddr::get_analog_x_axis(player + 1, axes[2], axes[3], &group);
         uint16_t axis_fix = 0;
         for (size_t i = 0; i < std::size(PANEL_MASKS); ++i) {
             if (axes[i]) {
                 axis_fix |= PANEL_MASKS[i];
+            }
+            if ((axis_fix ^ pad.axis_fix) & PANEL_MASKS[i]) {
+                const auto time = i < 2 ? y_time : group.value_time;
+                pad.changes.push_back({time, PANEL_MASKS[i], axes[i], true});
             }
         }
         return axis_fix;
@@ -169,7 +205,7 @@ namespace acio::mdxf::timestamp {
         auto &pad = pads[player];
 
         // preserve a Buttons-to-Axis Fix handoff without backdating new arrows
-        const uint16_t held_axes = pad.axis_fix | (axis_fix & pad.buttons);
+        const uint16_t handoff = axis_fix & pad.buttons;
 
         std::sort(pad.changes.begin(), pad.changes.end(), [](const auto &a, const auto &b) {
             return a.time < b.time;
@@ -180,16 +216,16 @@ namespace acio::mdxf::timestamp {
             const auto time = pad.changes[i].time;
             do {
                 const auto &change = pad.changes[i++];
+                auto &state = change.axis ? pad.axis_fix : pad.buttons;
                 if (change.pressed) {
-                    pad.buttons |= change.mask;
+                    state |= change.mask;
                 } else {
-                    pad.buttons &= ~change.mask;
+                    state &= ~change.mask;
                 }
             } while (i < pad.changes.size() && pad.changes[i].time == time);
 
-            // subtract the change's age from the game tick without going below zero
             const auto age = std::llround(std::max(0.0, now - time) * 1000.0);
-            queue_change(pad, pad.buttons | held_axes, ticks - std::min<uint64_t>(ticks, age));
+            queue_change(pad, pad.buttons | pad.axis_fix | handoff, ticks - std::min<uint64_t>(ticks, age));
         }
     }
 
@@ -212,6 +248,8 @@ namespace acio::mdxf::timestamp {
 
         // use one cutoff so a HID report arriving between arrows can't split a jump
         GameAPI::Buttons::PollContext context;
+        pad.group.begin(context.cutoff);
+        context.group = &pad.group;
         const auto ticks = arkGetTickTime64();
         const auto button_state = poll_buttons(player, context);
         const auto axis_fix = read_axis_fix(player);

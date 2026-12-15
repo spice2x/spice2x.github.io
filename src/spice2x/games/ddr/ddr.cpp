@@ -292,11 +292,17 @@ namespace games::ddr {
         devicehook_dispose();
     }
 
-    static void get_analog_xy_axis(Analog &analog, bool &less, bool &more) {
+    static void get_analog_xy_axis(Analog &analog, bool &less, bool &more, GameAPI::PollGroup *group) {
+        if (group) {
+            group->value_time = group->cutoff;
+        }
         if (!analog.isSet()) {
             return;
         }
-        const auto value = GameAPI::Analogs::getState(RI_MGR, analog);
+        const auto value = GameAPI::Analogs::getState(RI_MGR, analog, group);
+        if (group && analog.getDelayMs()) {
+            group->value_time = group->cutoff;
+        }
 
         // stepmania linux source:
         // https://github.com/stepmania/stepmania/blob/d55acb1ba26f1c5b5e3048d6d6c0bd116625216f/src/arch/InputHandler/InputHandler_Linux_Event.cpp#L410
@@ -318,23 +324,23 @@ namespace games::ddr {
         }
     }
 
-    void get_analog_x_axis(int player, bool &left, bool &right) {
+    void get_analog_x_axis(int player, bool &left, bool &right, GameAPI::PollGroup *group) {
         if (player != 1 && player != 2) {
             log_fatal("ddr", "invalid player number: {}, expected 1 or 2", player);
             return;
         }
 
         auto &analog = get_analogs().at(player == 1 ? Analogs::P1_LEFT_RIGHT : Analogs::P2_LEFT_RIGHT);
-        get_analog_xy_axis(analog, left, right);
+        get_analog_xy_axis(analog, left, right, group);
     }
 
-    void get_analog_y_axis(int player, bool &up, bool &down) {
+    void get_analog_y_axis(int player, bool &up, bool &down, GameAPI::PollGroup *group) {
         if (player != 1 && player != 2) {
             log_fatal("ddr", "invalid player number: {}, expected 1 or 2", player);
             return;
         }
 
         auto &analog = get_analogs().at(player == 1 ? Analogs::P1_UP_DOWN : Analogs::P2_UP_DOWN);
-        get_analog_xy_axis(analog, up, down);
+        get_analog_xy_axis(analog, up, down, group);
     }
 }
