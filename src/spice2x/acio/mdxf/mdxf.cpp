@@ -1,5 +1,6 @@
 #include "mdxf.h"
 #include "mdxf_poll.h"
+#include "mdxf_timestamp.h"
 
 #include <mutex>
 
@@ -10,18 +11,13 @@
 #include "rawinput/rawinput.h"
 #include "util/logging.h"
 #include "util/precise_timer.h"
-#include "util/utils.h"
-
-#define MDFX_DEBUG_VERBOSE 0
-
-#if MDFX_DEBUG_VERBOSE
-#define log_debug(module, format_str, ...) logger::push( \
-    LOG_FORMAT("M", module, format_str, ## __VA_ARGS__), logger::Style::GREY)
-#else
-#define log_debug(module, format_str, ...)
-#endif
 
 // constants
+constexpr int NODE_P1 = 17;
+constexpr int NODE_P2 = 18;
+constexpr int NODE_P1_ALT = 25;
+constexpr int NODE_P2_ALT = 26;
+
 const size_t STATUS_BUFFER_SIZE = 32;
 const size_t STATUS_BUFFER_NUM_ENTRIES = 16;
 
@@ -43,14 +39,6 @@ static std::atomic<bool> IS_MDXF_ACTIVE{false};
 static const uint8_t BACKFILL_INTERVAL_MS = 4;
 static const uint8_t BACKFILL_PADDING_MS = 2;
 
-// These are used to determine if a thread needs to be spun up to keep pad state ring buffers populated with enough recent polls
-static uint64_t START_TIME = 0;
-static int CALL_COUNT = 0;
-static const int THRESHOLD_REFRESH_RATE = 120;
-
-static std::atomic<bool> IS_REFRESH_RATE_MEASUREMENT_STARTED{false};
-static std::atomic<bool> IS_REFRESH_RATE_DETERMINED{false};
-static std::atomic<bool> IS_THREAD_NEEDED{false};
 static std::atomic<bool> MDXF_THREAD_RUNNING{false};
 
 static std::thread MDXF_THREAD;
@@ -66,17 +54,15 @@ static struct {
 } BUFFERS {};
 #pragma pack(pop)
 
-static bool STATUS_BUFFER_FREEZE = false;
+using acio::mdxf::STATUS_BUFFER_FREEZE;
+bool acio::mdxf::STATUS_BUFFER_FREEZE = false;
 
-// Decides which method to use for populating ring buffer entries for "padding".
-// Overwritten in spicecfg using P4IO Buffer Algorithm option.
-// THREAD_MODE: Spins a thread running at THREAD_REFRESH_RATE_HZ which periodically fills the ring
-//              buffer with auxiliary entries. Falls back on BACKFILL_MODE
-// BACKFILL_MODE: On every update cycle, fill the ring buffer with entries for the last known state
-//                BACKFILL_INTERVAL_MS apart from each other from the time of the last entry to the
-//                current time before adding the entry for the current state.
-// AUTO_MODE: thread mode if <120Hz, backfill if >=120Hz
-acio::MDXFBufferFillMode acio::MDXF_BUFFER_FILL_MODE = acio::MDXFBufferFillMode::AUTO_MODE;
+const acio::mdxf::Ring acio::mdxf::rings[2] = {
+    {BUFFERS.STATUS_BUFFER_P1, HEAD_P1, MUTEX_P1},
+    {BUFFERS.STATUS_BUFFER_P2, HEAD_P2, MUTEX_P2},
+};
+
+acio::MDXFBufferFillMode acio::MDXF_BUFFER_FILL_MODE = acio::MDXFBufferFillMode::TIMESTAMP_MODE;
 
 typedef enum {
     ARKMDXP4_POLL = 0,
@@ -84,20 +70,15 @@ typedef enum {
     EXTERNAL_POLL = 2
 } MDXFPollSource;
 
-typedef uint64_t (__cdecl *ARK_GET_TICK_TIME64_T)();
-
-static uint64_t arkGetTickTime64() {
-    static ARK_GET_TICK_TIME64_T getTickTime64 = nullptr;
-
-    if (!getTickTime64) {
-        HMODULE h = avs::game::DLL_INSTANCE;
-        if (h) {
-            getTickTime64 = (ARK_GET_TICK_TIME64_T)GetProcAddress(h, "arkGetTickTime64");
-        }
+// use the same game clock for every buffer algorithm
+uint64_t acio::mdxf::arkGetTickTime64() {
+    if (!avs::game::DLL_INSTANCE) {
+        return timeGetTime();
     }
-    // this works on 32-bit versions of avs, but not on 64.
-    // it's better than nothing though.
-    return getTickTime64 ? getTickTime64() : timeGetTime();
+    using GetTickTime = uint64_t (__cdecl *)();
+    static const auto get_ticks = reinterpret_cast<GetTickTime>(
+            GetProcAddress(avs::game::DLL_INSTANCE, "arkGetTickTime64"));
+    return get_ticks ? get_ticks() : timeGetTime();
 }
 
 // Used to keep the ring buffer populated with steady updates. 60Hz interval is too slow
@@ -131,76 +112,6 @@ static void mdxf_thread_stop() {
 
 }
 
-// Snaps measured refresh rate to best fit
-static int snap_refresh_rate(int measured_hz) {
-    static constexpr std::array<int, 6> rates = {
-        60, 120, 144, 165, 180, 240
-    };
-
-    int best = rates[0];
-    int best_err = std::fabs(measured_hz - best);
-
-    for (int r : rates) {
-        int err = std::fabs(measured_hz - r);
-        if (err < best_err) {
-            best = r;
-            best_err = err;
-        }
-    }
-    return best;
-}
-
-// Increments the number of times the update function was called,
-// then calculates the current refresh rate of the game
-// (20 seconds after the game starts, until 25 seconds)
-static void count_calls_from_game() {
-    if (IS_REFRESH_RATE_DETERMINED) {
-        return;
-    }
-
-    const uint64_t current_time = arkGetTickTime64();
-
-    if (!IS_REFRESH_RATE_MEASUREMENT_STARTED) {
-        if (START_TIME == 0) {
-            START_TIME = current_time;
-        }
-
-        // boot screen takes about 10 seconds, so let's wait for double that
-        if ((current_time - START_TIME) < 20000) {
-            // too early, do nothing
-            return;
-        } else {
-            // 20s has passed for the first time, start measuring on next call
-            IS_REFRESH_RATE_MEASUREMENT_STARTED = true;
-            START_TIME = current_time;
-            log_debug("mdxf", "measurement begin");
-            return;
-        }
-    }
-
-    const uint64_t elapsed_time = current_time - START_TIME;
-    CALL_COUNT++;
-    if (elapsed_time >= 5000) {
-        double measured_hz = static_cast<double>(CALL_COUNT) * 1000.0 / static_cast<double>(elapsed_time);
-        
-        // Account for the main loop calling this twice per iteration
-        measured_hz *= 0.5;
-        const int snapped_hz = snap_refresh_rate(static_cast<int>(measured_hz));
-
-        IS_REFRESH_RATE_DETERMINED = true;
-        IS_THREAD_NEEDED = (snapped_hz < THRESHOLD_REFRESH_RATE);
-        log_info(
-            "mdxf",
-            "detected: {} Hz, best fit: {} Hz",
-            static_cast<int>(measured_hz),
-            snapped_hz);
-
-        if (IS_THREAD_NEEDED) {
-            mdxf_thread_start();
-        }
-    }
-}
-
 /*
  * Implementations
  */
@@ -218,11 +129,11 @@ static uint64_t __cdecl ac_io_mdxf_get_control_status_buffer(int node, void *out
         uint8_t (*buffer)[STATUS_BUFFER_SIZE];
         size_t size = STATUS_BUFFER_NUM_ENTRIES;
         
-        if (node == 17 || node == 25) {
+        if (node == NODE_P1 || node == NODE_P1_ALT) {
             mutex = &MUTEX_P1;
             head = &HEAD_P1;
             buffer = BUFFERS.STATUS_BUFFER_P1;
-        } else if (node == 18 || node == 26) {
+        } else if (node == NODE_P2 || node == NODE_P2_ALT) {
             mutex = &MUTEX_P2;
             head = &HEAD_P2;
             buffer = BUFFERS.STATUS_BUFFER_P2;
@@ -257,7 +168,7 @@ static bool __cdecl ac_io_mdxf_set_output_level(unsigned int a1, unsigned int a2
             int a2[4];
         } mapping[] = {
             {
-                // a1 == 17
+                // P1
                 {
                     games::ddr::Lights::GOLD_P1_STAGE_UP_RIGHT,
                     games::ddr::Lights::GOLD_P1_STAGE_DOWN_LEFT,
@@ -266,7 +177,7 @@ static bool __cdecl ac_io_mdxf_set_output_level(unsigned int a1, unsigned int a2
                 }
             },
             {
-                // a1 == 18
+                // P2
                 {
                     games::ddr::Lights::GOLD_P2_STAGE_UP_RIGHT,
                     games::ddr::Lights::GOLD_P2_STAGE_DOWN_LEFT,
@@ -275,9 +186,9 @@ static bool __cdecl ac_io_mdxf_set_output_level(unsigned int a1, unsigned int a2
                 }
             }
         };
-        if ((a1 == 17 || a1 == 18) && (a2 < 4)) {
+        if ((a1 == NODE_P1 || a1 == NODE_P2) && (a2 < 4)) {
             // get light from mapping
-            const auto light = mapping[a1 - 17].a2[a2];
+            const auto light = mapping[a1 - NODE_P1].a2[a2];
 
             // get lights
             auto &lights = games::ddr::get_lights();
@@ -299,21 +210,6 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
 
     // Dance Dance Revolution
     if (avs::game::is_model("MDX")) {
-        // Marks this module as actively being used, allowing this function to be called from other sources
-        if (source == ARKMDXP4_POLL) {
-            if (!IS_MDXF_ACTIVE) {
-                log_debug("mdxf", "initializing mdxf I/O support");
-                IS_MDXF_ACTIVE = true;
-                if (acio::MDXF_BUFFER_FILL_MODE == acio::MDXFBufferFillMode::THREAD_MODE) {
-                    IS_THREAD_NEEDED = true;
-                    mdxf_thread_start();
-                }
-            }
-            if (acio::MDXF_BUFFER_FILL_MODE == acio::MDXFBufferFillMode::AUTO_MODE) {
-                count_calls_from_game();
-            }
-        }
-        
         uint8_t (*buffer)[STATUS_BUFFER_SIZE];
         uint8_t *head = nullptr;
         uint16_t *prev_state = nullptr;
@@ -321,16 +217,16 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
         std::mutex* mutex = nullptr;
         
         switch (node) {
-            case 17:
-            case 25:
+            case NODE_P1:
+            case NODE_P1_ALT:
                 mutex = &MUTEX_P1;
                 head = &HEAD_P1;
                 prev_state = &PREV_STATE_P1;
                 prev_time = &PREV_TIME_P1;
                 buffer = BUFFERS.STATUS_BUFFER_P1;
                 break;
-            case 18:
-            case 26:
+            case NODE_P2:
+            case NODE_P2_ALT:
                 mutex = &MUTEX_P2;
                 head = &HEAD_P2;
                 prev_state = &PREV_STATE_P2;
@@ -342,6 +238,15 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
                 return false;
         }
     
+        // activate only when the game polls a valid panel node
+        if (source == ARKMDXP4_POLL && !IS_MDXF_ACTIVE.exchange(true)) {
+            const bool threaded = acio::MDXF_BUFFER_FILL_MODE == acio::MDXFBufferFillMode::THREAD_MODE;
+            log_info("mdxf", "buffer algorithm: {}", threaded ? "thread" : "backfill");
+            if (threaded) {
+                mdxf_thread_start();
+            }
+        }
+
         // Sensor Map (LDUR):
         // FOOT DOWN = bit 32-35 = byte 4, bit 0-3
         // FOOT UP = bit 36-39 = byte 4, bit 4-7
@@ -364,13 +269,13 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
         const size_t *button_map = nullptr;
         int player = 0;
         switch (node) {
-            case 17:
-            case 25:
+            case NODE_P1:
+            case NODE_P1_ALT:
                 button_map = &buttons_p1[0];
                 player = 1;
                 break;
-            case 18:
-            case 26:
+            case NODE_P2:
+            case NODE_P2_ALT:
                 button_map = &buttons_p2[0];
                 player = 2;
                 break;
@@ -443,7 +348,7 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
         }
         
         // Don't backfill entries if called externally or if a separate thread is being used to fill auxiliary entries
-        if (source == EXTERNAL_POLL || IS_THREAD_NEEDED) {
+        if (source == EXTERNAL_POLL || acio::MDXF_BUFFER_FILL_MODE == acio::MDXFBufferFillMode::THREAD_MODE) {
             start_time = stop_time - 1;
         }
         
@@ -484,13 +389,50 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
     return true;
 }
 
+// map either MDXF board address for each player to a zero-based pad index
+static int player_from_node(int node) {
+    switch (node) {
+        case NODE_P1:
+        case NODE_P1_ALT:
+            return 0;
+        case NODE_P2:
+        case NODE_P2_ALT:
+            return 1;
+        default:
+            return -1;
+    }
+}
+
 static bool __cdecl ac_io_mdxf_update_control_status_buffer(int node) {
-    return ac_io_mdxf_update_control_status_buffer_impl(node, ARKMDXP4_POLL, arkGetTickTime64());
+    if (acio::MDXF_BUFFER_FILL_MODE == acio::MDXFBufferFillMode::TIMESTAMP_MODE) {
+        if (!avs::game::is_model("MDX")) {
+            return true;
+        }
+
+        const int player = player_from_node(node);
+        if (player < 0) {
+            return false;
+        }
+
+        if (!IS_MDXF_ACTIVE.exchange(true)) {
+            log_info("mdxf", "buffer algorithm: timestamp");
+        }
+        acio::mdxf::timestamp::on_game_poll(player);
+        return true;
+    }
+    return ac_io_mdxf_update_control_status_buffer_impl(node, ARKMDXP4_POLL, acio::mdxf::arkGetTickTime64());
 }
 
 // Used for triggering updates of the controller states from outside arkmdxp4.dll main refresh loop (i.e. within rawinput.cpp on controller events)
 void mdxf_poll(bool isExternal) {
     if (IS_MDXF_ACTIVE) {
+        if (acio::MDXF_BUFFER_FILL_MODE == acio::MDXFBufferFillMode::TIMESTAMP_MODE) {
+            if (isExternal) {
+                acio::mdxf::timestamp::on_input_changed();
+            }
+            return;
+        }
+
         // serialize input callbacks through publication so an older sample can't overwrite a newer one
         std::unique_lock<std::mutex> lock(EXTERNAL_POLL_MUTEX, std::defer_lock);
         if (isExternal) {
@@ -498,9 +440,9 @@ void mdxf_poll(bool isExternal) {
         }
 
         const MDXFPollSource source = isExternal ? EXTERNAL_POLL : INTERNAL_POLL;
-        const uint64_t call_time_ms = arkGetTickTime64();
-        ac_io_mdxf_update_control_status_buffer_impl(17, source, call_time_ms);
-        ac_io_mdxf_update_control_status_buffer_impl(18, source, call_time_ms);
+        const uint64_t call_time_ms = acio::mdxf::arkGetTickTime64();
+        ac_io_mdxf_update_control_status_buffer_impl(NODE_P1, source, call_time_ms);
+        ac_io_mdxf_update_control_status_buffer_impl(NODE_P2, source, call_time_ms);
     }
 }
 
@@ -524,7 +466,6 @@ void acio::MDXFModule::attach() {
 }
 
 acio::MDXFModule::~MDXFModule() {
-    if (IS_THREAD_NEEDED) {
-        mdxf_thread_stop();
-    }
+    IS_MDXF_ACTIVE = false;
+    mdxf_thread_stop();
 }

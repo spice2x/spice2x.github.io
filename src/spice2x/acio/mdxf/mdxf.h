@@ -5,8 +5,8 @@
 namespace acio {
 
     enum class MDXFBufferFillMode {
-        // backfill mode, but if <120Hz, enable poll thread
-        AUTO_MODE,
+        // default for both auto and timestamp
+        TIMESTAMP_MODE,
 
         // forces poll thread
         THREAD_MODE,
