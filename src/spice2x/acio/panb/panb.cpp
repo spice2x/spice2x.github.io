@@ -1,4 +1,8 @@
 #include "panb.h"
+
+#include <algorithm>
+#include <cmath>
+
 #include "launcher/launcher.h"
 #include "rawinput/rawinput.h"
 #include "games/nost/io.h"
@@ -109,8 +113,8 @@ static uint8_t panb_get_button_velocity(const GameAPI::Buttons::PollContext *con
         return 1;
     }
 
-    // digital or midi (velocity-sensitive) values
-    return std::min((uint8_t)(velocity * 15.999f), (uint8_t)14);
+    // reserve zero for releases and divide positive velocities evenly across levels 1-14
+    return static_cast<uint8_t>(std::ceil(std::clamp(velocity, 0.f, 1.f) * 14.f));
 }
 
 static bool __cdecl ac_io_panb_update_control_status_buffer() {
