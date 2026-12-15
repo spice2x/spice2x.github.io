@@ -82,6 +82,8 @@ namespace GameAPI {
             };
             std::vector<Binding> bindings;
             std::vector<Transition> transitions;
+            // live-only bindings need sampling on input events to preserve short taps
+            bool needs_live_updates = false;
         };
 
         // return the current state and list changes since the last poll in time order.

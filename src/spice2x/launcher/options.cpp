@@ -3061,15 +3061,17 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .desc =
             "Remember to restart after changing this value.\n\n"
             "Sets the algorithm used to populate entries to the buffer of controller polls read by the game.\n\n"
-            "auto (default): thread mode if <120Hz, backfill if >=120Hz\n\n"
-            "thread: starts a thread to periodically insert polls into the buffer\n\n"
-            "backfill: fills the buffer on each frame with last known state info at short regular intervals up to the current time, then writes the current state.\n\n"
-            "Only has an effect when emulating P4IO (arkmdxp4.dll).",
+            "auto (default): uses timestamp mode.\n\n"
+            "timestamp: rebuilds panel states from timestamped panel events.\n\n"
+            "thread: starts a thread to periodically insert polls into the buffer.\n\n"
+            "backfill: fills the buffer each frame with the last known panel state at regular intervals.\n\n"
+            "Only affects MDXF foot panels on P4IO and BIO2.",
         .type = OptionType::Enum,
         .game_name = "Dance Dance Revolution",
         .category = OptionCategory::AdvancedGameOptions,
         .elements = {
             {"auto", ""},
+            {"timestamp", ""},
             {"thread", ""},
             {"backfill", ""},
         },

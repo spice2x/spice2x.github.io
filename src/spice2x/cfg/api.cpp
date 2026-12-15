@@ -554,6 +554,7 @@ Buttons::State Buttons::poll(rawinput::RawInputManager *manager, Button &button,
     auto &alternatives = button.getAlternatives();
     const size_t binding_count = 1 + alternatives.size();
     cursor.transitions.clear();
+    cursor.needs_live_updates = false;
     if (cursor.bindings.size() != binding_count) {
         cursor.bindings.assign(binding_count, {});
     }
@@ -571,6 +572,9 @@ Buttons::State Buttons::poll(rawinput::RawInputManager *manager, Button &button,
         pressed |= down;
 
         // untimed sources and live gates change at observation
+        if (binding.getModifierMask() || (sample.sampled_at == 0.0 && binding.isValid())) {
+            cursor.needs_live_updates = true;
+        }
         const double now = sample.sampled_at != 0.0 ? sample.sampled_at : get_performance_seconds();
         sample.record(now, down);
         previous.sampled_at = now;

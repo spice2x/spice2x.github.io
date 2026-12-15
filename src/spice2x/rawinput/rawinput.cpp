@@ -2079,7 +2079,7 @@ LRESULT CALLBACK rawinput::RawInputManager::input_wnd_proc(
             }
             
             // update controller state ring buffers (DDR/MDXF)
-            mdxf_poll(true);
+            mdxf_poll();
 
             // call the default window handler for cleanup
             DefWindowProc(hWnd, msg, wparam, lParam);
