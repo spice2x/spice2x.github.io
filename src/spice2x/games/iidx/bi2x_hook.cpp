@@ -214,8 +214,8 @@ namespace games::iidx {
                     status->buffer[27 + player * 7 + key] = 0xFF;
                     continue;
                 } else {
-                    // key is not currently pressed, check for taps (on-off since
-                    // last poll)
+                    // key is not currently pressed, check for events since the
+                    // last poll, attempt to detect short taps
                     for (const auto &edge : cursor.transitions) {
                         if (edge.pressed) {
                             taps[player] |= 1u << key;
