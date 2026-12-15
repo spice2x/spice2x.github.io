@@ -28,7 +28,6 @@ namespace rawinput {
         };
         static constexpr std::size_t CAPACITY = 32;
         ButtonState raw;
-        ButtonState previous;
         uint64_t id = 0;
         uint64_t count = 0;
         std::vector<Edge> edges;
@@ -38,7 +37,7 @@ namespace rawinput {
         }
 
         const Edge &edge(uint64_t index) const {
-            return edges[index % edges.size()];
+            return edges[index % CAPACITY];
         }
 
         void update(bool down, double now) {
@@ -49,20 +48,10 @@ namespace rawinput {
             if (edges.empty()) {
                 static std::atomic<uint64_t> next_id {0};
                 id = ++next_id;
-                // keep one spare slot so cancelling the newest edge preserves the full history
-                edges.resize(CAPACITY + 1);
+                edges.resize(CAPACITY);
             }
-
-            // multiple HID reports in one raw input message can cancel each other
-            if (count && edge(count - 1).time == now) {
-                --count;
-                raw = previous;
-                return;
-            }
-
-            edges[count % edges.size()] = {now, down};
+            edges[count % CAPACITY] = {now, down};
             ++count;
-            previous = raw;
             raw.set(down, now);
         }
     };

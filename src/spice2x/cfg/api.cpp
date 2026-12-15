@@ -98,7 +98,8 @@ namespace GameAPI::Buttons {
         if (tap) {
             const auto press = button.getInvert() ? state.last_up : state.last_down;
             const auto release = button.getInvert() ? state.last_down : state.last_up;
-            if (press <= release) {
+            // ensure we ignore the case where press == release here to ignore 0ms holds
+            if (press < release) {
                 tap->last_tap = press;
             }
             tap->sampled_at = now;

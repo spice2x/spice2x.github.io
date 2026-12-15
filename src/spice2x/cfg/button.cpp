@@ -43,7 +43,8 @@ rawinput::ButtonState Button::readDebounced(const rawinput::ButtonTiming &timing
         const auto deadline = edge.time + (edge.down ? debounce_down : debounce_up);
         const bool current = debounce.next + 1 == timing.count;
         const auto end = current ? now : timing.edge(debounce.next + 1).time;
-        if (deadline <= end) {
+        // don't let release debounce stretch a zero-length pulse into a press
+        if (deadline <= end && (current || edge.time < end)) {
             debounce.stable.set(edge.down, deadline);
         } else if (current) {
             break;
