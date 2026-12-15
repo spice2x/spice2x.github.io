@@ -62,7 +62,7 @@ private:
     struct {
         uint64_t source = 0;
         uint64_t next = 0;
-        rawinput::ButtonState stable;
+        rawinput::ButtonTiming stable;
     } debounce;
     int bat_threshold = 0; // for positive/negative only, value in percentage, zero is default
     bool invert = false;
@@ -76,7 +76,7 @@ private:
     std::string getBindingDisplayString(rawinput::RawInputManager *manager);
 
 public:
-    rawinput::ButtonState readDebounced(const rawinput::ButtonTiming &timing, double now);
+    const rawinput::ButtonTiming &readDebounced(const rawinput::ButtonTiming &timing, double now);
 
     std::string getVKeyString();
 

@@ -7,27 +7,14 @@
 
 namespace rawinput {
 
-    struct ButtonState {
-        bool down = false;
-        double last_down = 0.0;
-        double last_up = 0.0;
-
-        void set(bool pressed, double time) {
-            if (down != pressed) {
-                down = pressed;
-                (down ? last_down : last_up) = time;
-            }
-        }
-    };
-
-    // physical transitions are recorded under the device lock, independently of bindings
+    // bounded history of physical or debounced transitions
     struct ButtonTiming {
         struct Edge {
             double time;
             bool down;
         };
         static constexpr std::size_t CAPACITY = 32;
-        ButtonState raw;
+        bool down = false;
         uint64_t id = 0;
         uint64_t count = 0;
         std::vector<Edge> edges;
@@ -40,8 +27,8 @@ namespace rawinput {
             return edges[index % CAPACITY];
         }
 
-        void update(bool down, double now) {
-            if (raw.down == down) {
+        void update(bool pressed, double now) {
+            if (down == pressed) {
                 return;
             }
 
@@ -50,9 +37,9 @@ namespace rawinput {
                 id = ++next_id;
                 edges.resize(CAPACITY);
             }
+            down = pressed;
             edges[count % CAPACITY] = {now, down};
             ++count;
-            raw.set(down, now);
         }
     };
 }

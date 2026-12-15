@@ -72,17 +72,23 @@ namespace GameAPI {
         State getState(rawinput::RawInputManager *manager, Button &button, bool check_alts = true);
         State getState(std::unique_ptr<rawinput::RawInputManager> &manager, Button &button, bool check_alts = true);
 
-        // keep one cursor per logical button per consumer, primary binding first
+        using Transition = rawinput::ButtonTiming::Edge;
+
+        // keep one cursor per logical button per consumer; reset it when rebinding
         struct PollCursor {
-            std::vector<double> last_poll;
+            struct Binding {
+                double sampled_at = 0.0;
+                bool pressed = false;
+            };
+            std::vector<Binding> bindings;
+            std::vector<Transition> transitions;
         };
 
-        struct PollResult {
-            bool pressed = false;
-            bool tapped = false;
-        };
-
-        PollResult poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor);
+        // return the current state and list changes since the last poll in time order.
+        // the first poll leaves cursor.transitions empty. Alternatives count as one button.
+        // mouse, keyboard and HID buttons retain up to 32 debounced transitions per binding.
+        // timestamps use performance-clock seconds; other inputs use the poll time.
+        State poll(rawinput::RawInputManager *manager, Button &button, PollCursor &cursor);
 
         /**
          * Returns the current velocity of a button.

@@ -27,9 +27,9 @@ const char *ButtonAnalogTypeStr[] = {
         "Any Direction",
 };
 
-rawinput::ButtonState Button::readDebounced(const rawinput::ButtonTiming &timing, double now) {
+const rawinput::ButtonTiming &Button::readDebounced(const rawinput::ButtonTiming &timing, double now) {
     if (debounce_down <= 0.0 && debounce_up <= 0.0) {
-        return timing.raw;
+        return timing;
     }
     // start over on rebind or reconnect
     if (debounce.source != timing.id) {
@@ -45,7 +45,7 @@ rawinput::ButtonState Button::readDebounced(const rawinput::ButtonTiming &timing
         const auto end = current ? now : timing.edge(debounce.next + 1).time;
         // don't let release debounce stretch a zero-length pulse into a press
         if (deadline <= end && (current || edge.time < end)) {
-            debounce.stable.set(edge.down, deadline);
+            debounce.stable.update(edge.down, deadline);
         } else if (current) {
             break;
         }

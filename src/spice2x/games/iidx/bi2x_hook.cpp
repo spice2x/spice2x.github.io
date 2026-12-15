@@ -207,11 +207,16 @@ namespace games::iidx {
             const int first = player == 0 ? Buttons::P1_1 : Buttons::P2_1;
             for (int key = 0; key < 7; ++key) {
                 auto &button = buttons[first + key];
-                const auto input = GameAPI::Buttons::poll(RI_MGR.get(), button, key_polls[player][key]);
-                if (input.pressed) {
+                auto &cursor = key_polls[player][key];
+                if (GameAPI::Buttons::poll(RI_MGR.get(), button, cursor)) {
                     status->buffer[27 + player * 7 + key] = 0xFF;
-                } else if (input.tapped) {
-                    taps[player] |= 1u << key;
+                    continue;
+                }
+                for (const auto &edge : cursor.transitions) {
+                    if (edge.down) {
+                        taps[player] |= 1u << key;
+                        break;
+                    }
                 }
             }
         }
