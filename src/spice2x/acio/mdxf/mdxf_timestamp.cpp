@@ -8,12 +8,10 @@
 #include <mutex>
 #include <vector>
 
-#include "avs/game.h"
 #include "games/ddr/ddr.h"
 #include "games/ddr/io.h"
 #include "launcher/launcher.h"
 #include "rawinput/rawinput.h"
-#include "util/time.h"
 
 namespace acio::mdxf::timestamp {
 
@@ -21,6 +19,9 @@ namespace acio::mdxf::timestamp {
     constexpr uint64_t SAMPLE_INTERVAL_MS = 4;
     constexpr size_t GAME_HISTORY = 7;
     constexpr uint64_t HISTORY_SPAN_MS = (GAME_HISTORY - 1) * SAMPLE_INTERVAL_MS;
+
+    // match the Buttons tab order: Up, Down, Left, Right
+    constexpr uint16_t PANEL_MASKS[] = {0xF000, 0x0F00, 0x00F0, 0x000F};
 
     // one panel transition, with its performance-clock time in seconds
     struct PanelChange {
@@ -38,8 +39,8 @@ namespace acio::mdxf::timestamp {
     struct Pad {
         // collect changes from all four arrows between polls
         std::atomic<bool> needs_live_updates {false};
-        GameAPI::PollGroup group;
-        GameAPI::Buttons::PollCursor panels[4];
+        double previous_cutoff = 0.0;
+        GameAPI::Buttons::PollCursor panels[std::size(PANEL_MASKS)];
         std::vector<PanelChange> changes;
 
         // track each input source separately from the last combined report
@@ -49,19 +50,12 @@ namespace acio::mdxf::timestamp {
         // keep actual changes separate from padding until DDR asks for the reports
         Report last {};
         std::vector<Report> pending;
+
+        Report latest() const {
+            return pending.empty() ? last : pending.back();
+        }
     };
     static Pad pads[2];
-
-    // use DDR's clock when available and the Windows millisecond clock otherwise
-    static uint64_t arkGetTickTime64() {
-        if (!avs::game::DLL_INSTANCE) {
-            return timeGetTime();
-        }
-        using GetTickTime = uint64_t (__cdecl *)();
-        static const auto get_ticks = reinterpret_cast<GetTickTime>(
-                GetProcAddress(avs::game::DLL_INSTANCE, "arkGetTickTime64"));
-        return get_ticks ? get_ticks() : timeGetTime();
-    }
 
     // write one MDXF report to the next slot in the player's ring
     static void write_sample(int player, Report report) {
@@ -78,7 +72,7 @@ namespace acio::mdxf::timestamp {
 
     // keep the newest changes DDR can read, including distinct changes in the same millisecond
     static void queue_change(Pad &pad, uint16_t state, uint64_t time) {
-        const auto previous = pad.pending.empty() ? pad.last : pad.pending.back();
+        const auto previous = pad.latest();
         if (state == previous.state) {
             return;
         }
@@ -116,7 +110,7 @@ namespace acio::mdxf::timestamp {
     // reserve real changes first, then use spare reports to age out previous steps
     static void publish_history(int player, uint64_t ticks) {
         auto &pad = pads[player];
-        const auto latest = pad.pending.empty() ? pad.last : pad.pending.back();
+        const auto latest = pad.latest();
         if (pad.pending.size() < GAME_HISTORY && ticks > latest.time) {
             pad.pending.push_back({ticks, latest.state});
         }
@@ -144,9 +138,6 @@ namespace acio::mdxf::timestamp {
         pad.pending.clear();
     }
 
-    // match the Buttons tab order: Up, Down, Left, Right
-    constexpr uint16_t PANEL_MASKS[] = {0xF000, 0x0F00, 0x00F0, 0x000F};
-
     // return the current Buttons mask and collect arrow changes since the last poll
     static uint16_t poll_buttons(int player, const GameAPI::Buttons::PollContext &context) {
         using namespace games::ddr;
@@ -154,7 +145,6 @@ namespace acio::mdxf::timestamp {
         const auto first = player == 0 ? Buttons::P1_PANEL_UP : Buttons::P2_PANEL_UP;
         auto &buttons = get_buttons();
 
-        pad.changes.clear();
         uint16_t button_state = 0;
         bool needs_live_updates = false;
         for (size_t i = 0; i < std::size(PANEL_MASKS); ++i) {
@@ -180,30 +170,25 @@ namespace acio::mdxf::timestamp {
     }
 
     // map Axis Fix to the same arrow masks, allowing opposite directions together
-    static uint16_t read_axis_fix(int player) {
-        bool axes[4] {};
+    static uint16_t read_axis_fix(int player, const GameAPI::Buttons::PollContext &context) {
         auto &pad = pads[player];
-        auto &group = pad.group;
-        games::ddr::get_analog_y_axis(player + 1, axes[0], axes[1], &group);
-        const auto y_time = group.value_time;
-        games::ddr::get_analog_x_axis(player + 1, axes[2], axes[3], &group);
+        const auto y = games::ddr::get_analog_y_axis(player + 1, &context);
+        const auto x = games::ddr::get_analog_x_axis(player + 1, &context);
+        const bool axes[] = {y.negative, y.positive, x.negative, x.positive};
         uint16_t axis_fix = 0;
         for (size_t i = 0; i < std::size(PANEL_MASKS); ++i) {
             if (axes[i]) {
                 axis_fix |= PANEL_MASKS[i];
             }
             if ((axis_fix ^ pad.axis_fix) & PANEL_MASKS[i]) {
-                const auto time = i < 2 ? y_time : group.value_time;
-                pad.changes.push_back({time, PANEL_MASKS[i], axes[i], true});
+                pad.changes.push_back({i < 2 ? y.time : x.time, PANEL_MASKS[i], axes[i], true});
             }
         }
         return axis_fix;
     }
 
     // merge all four arrows into chronological reports using DDR's clock
-    static void replay_changes(int player, uint16_t axis_fix, double now, uint64_t ticks) {
-        auto &pad = pads[player];
-
+    static void replay_changes(Pad &pad, uint16_t axis_fix, double now, uint64_t ticks) {
         // preserve a Buttons-to-Axis Fix handoff without backdating new arrows
         const uint16_t handoff = axis_fix & pad.buttons;
 
@@ -237,6 +222,7 @@ namespace acio::mdxf::timestamp {
         // resume from the live state rather than replaying taps made while frozen
         if (STATUS_BUFFER_FREEZE) {
             pad.pending.clear();
+            pad.previous_cutoff = 0.0;
             for (auto &cursor : pad.panels) {
                 cursor.bindings.clear();
             }
@@ -247,15 +233,19 @@ namespace acio::mdxf::timestamp {
         }
 
         // use one cutoff so a HID report arriving between arrows can't split a jump
-        GameAPI::Buttons::PollContext context;
-        pad.group.begin(context.cutoff);
-        context.group = &pad.group;
+        GameAPI::Buttons::PollContext context {.previous_cutoff = pad.previous_cutoff};
         const auto ticks = arkGetTickTime64();
+        pad.changes.clear();
         const auto button_state = poll_buttons(player, context);
-        const auto axis_fix = read_axis_fix(player);
-        replay_changes(player, axis_fix, context.cutoff, ticks);
+        const auto axis_fix = read_axis_fix(player, context);
+
+        // the first poll and thaw establish one baseline, not separate axis and button events
+        if (pad.previous_cutoff != 0.0 && !pad.changes.empty()) {
+            replay_changes(pad, axis_fix, context.cutoff, ticks);
+        }
 
         // finish with the live state, including Axis Fix and any binding changes
+        pad.previous_cutoff = context.cutoff;
         pad.buttons = button_state;
         pad.axis_fix = axis_fix;
         queue_change(pad, button_state | axis_fix, ticks);

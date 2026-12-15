@@ -11,7 +11,6 @@
 #include "rawinput/rawinput.h"
 #include "util/logging.h"
 #include "util/precise_timer.h"
-#include "util/utils.h"
 
 // constants
 constexpr int NODE_P1 = 17;
@@ -40,7 +39,6 @@ static std::atomic<bool> IS_MDXF_ACTIVE{false};
 static const uint8_t BACKFILL_INTERVAL_MS = 4;
 static const uint8_t BACKFILL_PADDING_MS = 2;
 
-static std::atomic<bool> IS_THREAD_NEEDED{false};
 static std::atomic<bool> MDXF_THREAD_RUNNING{false};
 
 static std::thread MDXF_THREAD;
@@ -72,20 +70,15 @@ typedef enum {
     EXTERNAL_POLL = 2
 } MDXFPollSource;
 
-typedef uint64_t (__cdecl *ARK_GET_TICK_TIME64_T)();
-
-static uint64_t arkGetTickTime64() {
-    static ARK_GET_TICK_TIME64_T getTickTime64 = nullptr;
-
-    if (!getTickTime64) {
-        HMODULE h = avs::game::DLL_INSTANCE;
-        if (h) {
-            getTickTime64 = (ARK_GET_TICK_TIME64_T)GetProcAddress(h, "arkGetTickTime64");
-        }
+// use the same game clock for every buffer algorithm
+uint64_t acio::mdxf::arkGetTickTime64() {
+    if (!avs::game::DLL_INSTANCE) {
+        return timeGetTime();
     }
-    // this works on 32-bit versions of avs, but not on 64.
-    // it's better than nothing though.
-    return getTickTime64 ? getTickTime64() : timeGetTime();
+    using GetTickTime = uint64_t (__cdecl *)();
+    static const auto get_ticks = reinterpret_cast<GetTickTime>(
+            GetProcAddress(avs::game::DLL_INSTANCE, "arkGetTickTime64"));
+    return get_ticks ? get_ticks() : timeGetTime();
 }
 
 static void legacy_poll(MDXFPollSource source);
@@ -252,7 +245,6 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
             const bool threaded = acio::MDXF_BUFFER_FILL_MODE == acio::MDXFBufferFillMode::THREAD_MODE;
             log_info("mdxf", "buffer algorithm: {}", threaded ? "thread" : "backfill");
             if (threaded) {
-                IS_THREAD_NEEDED = true;
                 mdxf_thread_start();
             }
         }
@@ -300,25 +292,21 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
             GameAPI::Buttons::PollContext poll_context;
             
             // get analogs
-            bool analog_left = false;
-            bool analog_right = false;
-            games::ddr::get_analog_x_axis(player, analog_left, analog_right);
-            bool analog_up = false;
-            bool analog_down = false;
-            games::ddr::get_analog_y_axis(player, analog_up, analog_down);
+            const auto x = games::ddr::get_analog_x_axis(player);
+            const auto y = games::ddr::get_analog_y_axis(player);
             
             uint8_t up_down = 0;
             uint8_t left_right = 0;
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[0]), &poll_context) || analog_up) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[0]), &poll_context) || y.negative) {
                 up_down |= 0xF0;
             }
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[1]), &poll_context) || analog_down) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[1]), &poll_context) || y.positive) {
                 up_down |= 0x0F;
             }
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[2]), &poll_context) || analog_left) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[2]), &poll_context) || x.negative) {
                 left_right |= 0xF0;
             }
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[3]), &poll_context) || analog_right) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[3]), &poll_context) || x.positive) {
                 left_right |= 0x0F;
             }
             current_state = (uint16_t(up_down) << 8) | left_right;
@@ -358,7 +346,7 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
         }
         
         // Don't backfill entries if called externally or if a separate thread is being used to fill auxiliary entries
-        if (source == EXTERNAL_POLL || IS_THREAD_NEEDED) {
+        if (source == EXTERNAL_POLL || acio::MDXF_BUFFER_FILL_MODE == acio::MDXFBufferFillMode::THREAD_MODE) {
             start_time = stop_time - 1;
         }
         
@@ -430,11 +418,11 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer(int node) {
         acio::mdxf::timestamp::on_game_poll(player);
         return true;
     }
-    return ac_io_mdxf_update_control_status_buffer_impl(node, ARKMDXP4_POLL, arkGetTickTime64());
+    return ac_io_mdxf_update_control_status_buffer_impl(node, ARKMDXP4_POLL, acio::mdxf::arkGetTickTime64());
 }
 
 static void legacy_poll(MDXFPollSource source) {
-    const uint64_t call_time_ms = arkGetTickTime64();
+    const uint64_t call_time_ms = acio::mdxf::arkGetTickTime64();
     ac_io_mdxf_update_control_status_buffer_impl(NODE_P1, source, call_time_ms);
     ac_io_mdxf_update_control_status_buffer_impl(NODE_P2, source, call_time_ms);
 }
@@ -473,7 +461,5 @@ void acio::MDXFModule::attach() {
 
 acio::MDXFModule::~MDXFModule() {
     IS_MDXF_ACTIVE = false;
-    if (IS_THREAD_NEEDED) {
-        mdxf_thread_stop();
-    }
+    mdxf_thread_stop();
 }

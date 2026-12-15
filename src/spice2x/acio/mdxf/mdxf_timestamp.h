@@ -12,6 +12,7 @@ namespace acio::mdxf {
     };
     extern const Ring rings[2];
     extern bool STATUS_BUFFER_FREEZE;
+    uint64_t arkGetTickTime64();
 
     namespace timestamp {
         void on_game_poll(int player);
