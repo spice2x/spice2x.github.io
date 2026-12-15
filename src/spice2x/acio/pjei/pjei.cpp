@@ -66,34 +66,35 @@ static bool __cdecl ac_io_pjei_update_control_status_buffer() {
         if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::Start])) {
             STATUS_BUFFER[4] |= 0x80;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::Up])) {
+        GameAPI::Buttons::PollContext poll_context;
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::Up], &poll_context)) {
             STATUS_BUFFER[4] |= 0x40;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::Down])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::Down], &poll_context)) {
             STATUS_BUFFER[4] |= 0x20;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::Left])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::Left], &poll_context)) {
             STATUS_BUFFER[4] |= 0x10;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::Right])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::Right], &poll_context)) {
             STATUS_BUFFER[4] |= 0x08;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::ButtonA])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::ButtonA], &poll_context)) {
             STATUS_BUFFER[4] |= 0x04;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::ButtonB])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::ButtonB], &poll_context)) {
             STATUS_BUFFER[4] |= 0x02;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::ButtonC])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::ButtonC], &poll_context)) {
             STATUS_BUFFER[4] |= 0x01;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::ButtonD])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::ButtonD], &poll_context)) {
             STATUS_BUFFER[6] |= 0x80;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::ButtonE])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::ButtonE], &poll_context)) {
             STATUS_BUFFER[6] |= 0x40;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::ButtonF])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[games::we::Buttons::ButtonF], &poll_context)) {
             STATUS_BUFFER[6] |= 0x20;
         }
     }

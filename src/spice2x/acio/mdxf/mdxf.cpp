@@ -36,6 +36,7 @@ static uint64_t PREV_TIME_P2 = 0;
 
 static std::mutex MUTEX_P1;
 static std::mutex MUTEX_P2;
+static std::mutex EXTERNAL_POLL_MUTEX;
 
 static std::atomic<bool> IS_MDXF_ACTIVE{false};
 
@@ -381,6 +382,7 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
         if (source == EXTERNAL_POLL) {
             // get buttons
             auto &buttons = games::ddr::get_buttons();
+            GameAPI::Buttons::PollContext poll_context;
             
             // get analogs
             bool analog_left = false;
@@ -392,16 +394,16 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
             
             uint8_t up_down = 0;
             uint8_t left_right = 0;
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[0])) || analog_up) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[0]), &poll_context) || analog_up) {
                 up_down |= 0xF0;
             }
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[1])) || analog_down) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[1]), &poll_context) || analog_down) {
                 up_down |= 0x0F;
             }
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[2])) || analog_left) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[2]), &poll_context) || analog_left) {
                 left_right |= 0xF0;
             }
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[3])) || analog_right) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_map[3]), &poll_context) || analog_right) {
                 left_right |= 0x0F;
             }
             current_state = (uint16_t(up_down) << 8) | left_right;
@@ -489,6 +491,12 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer(int node) {
 // Used for triggering updates of the controller states from outside arkmdxp4.dll main refresh loop (i.e. within rawinput.cpp on controller events)
 void mdxf_poll(bool isExternal) {
     if (IS_MDXF_ACTIVE) {
+        // serialize input callbacks through publication so an older sample can't overwrite a newer one
+        std::unique_lock<std::mutex> lock(EXTERNAL_POLL_MUTEX, std::defer_lock);
+        if (isExternal) {
+            lock.lock();
+        }
+
         const MDXFPollSource source = isExternal ? EXTERNAL_POLL : INTERNAL_POLL;
         const uint64_t call_time_ms = arkGetTickTime64();
         ac_io_mdxf_update_control_status_buffer_impl(17, source, call_time_ms);

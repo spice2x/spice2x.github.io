@@ -40,24 +40,25 @@ static char __cdecl ac_io_hgth_update_recvdata() {
 
         // get buttons
         auto &buttons = games::rf3d::get_buttons();
+        GameAPI::Buttons::PollContext poll_context;
 
         // check buttons
         bool wheel_button = false;
         bool accelerate_button = false;
         bool brake_button = false;
-        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::WheelLeft))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::WheelLeft), &poll_context)) {
             wheel -= 0x7FFF;
             wheel_button = true;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::WheelRight))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::WheelRight), &poll_context)) {
             wheel += 0x8000;
             wheel_button = true;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::Accelerate))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::Accelerate), &poll_context)) {
             accelerator = 0xFFFF;
             accelerate_button = true;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::Brake))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::Brake), &poll_context)) {
             brake = 0xFFFF;
             brake_button = true;
         }

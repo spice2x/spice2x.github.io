@@ -52,10 +52,11 @@ namespace games::bc {
             buffer.push_back(0);
 
             int16_t joy = INT16_MAX;
-            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Left])) {
+            GameAPI::Buttons::PollContext poll_context;
+            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Left], &poll_context)) {
                 joy += INT16_MAX;
             }
-            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Right])) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Right], &poll_context)) {
                 joy -= INT16_MAX;
             }
             if (analogs[Analogs::StickX].isSet()) {
@@ -65,10 +66,10 @@ namespace games::bc {
             buffer.push_back(static_cast<uint8_t>(joy));
 
             joy = INT16_MAX;
-            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Down])) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Down], &poll_context)) {
                 joy += INT16_MAX;
             }
-            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Up])) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Up], &poll_context)) {
                 joy -= INT16_MAX;
             }
             if (analogs[Analogs::StickY].isSet()) {
@@ -78,25 +79,25 @@ namespace games::bc {
             buffer.push_back(static_cast<uint8_t>(joy));
 
             b = 0;
-            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::JoystickButton])) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::JoystickButton], &poll_context)) {
                 b |= 1;
             }
-            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Trigger1])) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Trigger1], &poll_context)) {
                 b |= (1 << 1);
             }
-            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Trigger2])) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Trigger2], &poll_context)) {
                 b |= (1 << 2);
             } 
-            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button1])) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button1], &poll_context)) {
                 b |= (1 << 3);
             } 
-            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button2])) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button2], &poll_context)) {
                 b |= (1 << 4);
             } 
-            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button3])) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button3], &poll_context)) {
                 b |= (1 << 5);
             } 
-            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button4])) {
+            if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::Button4], &poll_context)) {
                 b |= (1 << 6);
             } 
             buffer.push_back(b);

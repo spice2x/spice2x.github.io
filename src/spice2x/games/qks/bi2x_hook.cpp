@@ -333,16 +333,17 @@ namespace games::qks {
             o_DevStatus->Input.CN8_10 = 0;
             eamuse_coin_add();
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::QButton1])) {
+        GameAPI::Buttons::PollContext poll_context;
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::QButton1], &poll_context)) {
             o_DevStatus->Input.CN15_3 = 1;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::QButton2])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::QButton2], &poll_context)) {
             o_DevStatus->Input.CN15_4 = 1;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::QButton3])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::QButton3], &poll_context)) {
             o_DevStatus->Input.CN15_5 = 1;
         }
-        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::QButton])) {
+        if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::QButton], &poll_context)) {
             o_DevStatus->Input.CN15_8 = 0;
         }
         if (GameAPI::Buttons::getState(RI_MGR, buttons[Buttons::JackDetect])) {

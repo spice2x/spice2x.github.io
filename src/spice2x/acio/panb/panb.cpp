@@ -86,11 +86,12 @@ static bool __cdecl ac_io_panb_start_auto_input() {
     return true;
 }
 
-static uint8_t panb_get_button_velocity(Button& button, Button& button_soft, Button& button_medium, Button& button_hard) {
-    const auto velocity = Buttons::getVelocity(RI_MGR, button);
-    const auto velocity_soft = Buttons::getVelocity(RI_MGR, button_soft);
-    const auto velocity_medium = Buttons::getVelocity(RI_MGR, button_medium);
-    const auto velocity_hard = Buttons::getVelocity(RI_MGR, button_hard);
+static uint8_t panb_get_button_velocity(const GameAPI::Buttons::PollContext *context,
+        Button& button, Button& button_soft, Button& button_medium, Button& button_hard) {
+    const auto velocity = Buttons::getVelocity(RI_MGR, button, context);
+    const auto velocity_soft = Buttons::getVelocity(RI_MGR, button_soft, context);
+    const auto velocity_medium = Buttons::getVelocity(RI_MGR, button_medium, context);
+    const auto velocity_hard = Buttons::getVelocity(RI_MGR, button_hard, context);
 
     // note that the digital values have been obtained via trial-and-error in recital mode
     // based on Op3:
@@ -231,6 +232,7 @@ static bool __cdecl ac_io_panb_update_control_status_buffer() {
         const auto touch_key_state = games::nost::touch_mode::piano_key_state();
 
         // iterate pairs of keys
+        GameAPI::Buttons::PollContext poll_context;
         for (size_t key_pair = 0; key_pair < 28 / 2; key_pair++) {
 
             // default states
@@ -252,7 +254,7 @@ static bool __cdecl ac_io_panb_update_control_status_buffer() {
             }
 
             // check digital buttons
-            const auto button0 = panb_get_button_velocity(
+            const auto button0 = panb_get_button_velocity(&poll_context,
                 buttons.at(button_mapping[key_pair * 2 + 0]),
                 buttons.at(soft_button_mapping[key_pair * 2 + 0]),
                 buttons.at(medium_button_mapping[key_pair * 2 + 0]),
@@ -266,7 +268,7 @@ static bool __cdecl ac_io_panb_update_control_status_buffer() {
                 state0 = NOST_TOUCH_PIANO_VELOCITY;
             }
 
-            const auto button1 = panb_get_button_velocity(
+            const auto button1 = panb_get_button_velocity(&poll_context,
                 buttons.at(button_mapping[key_pair * 2 + 1]),
                 buttons.at(soft_button_mapping[key_pair * 2 + 1]),
                 buttons.at(medium_button_mapping[key_pair * 2 + 1]),

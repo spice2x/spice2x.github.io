@@ -69,10 +69,11 @@ int games::iidx::EZUSBHandle::device_io(DWORD dwIoControlCode, LPVOID lpInBuffer
 
                 // read 0x01
                 if (*(DWORD *) lpInBuffer == 0x01) {
-                    *((DWORD *) lpOutBuffer) = get_pad();
+                    GameAPI::Buttons::PollContext poll_context;
+                    *((DWORD *) lpOutBuffer) = get_pad(&poll_context);
                     *((char *) lpOutBuffer + 4) = FPGA_CMD_STATE;
-                    *((char *) lpOutBuffer + 7) = get_tt(1, false);
-                    *((char *) lpOutBuffer + 8) = get_tt(0, false);
+                    *((char *) lpOutBuffer + 7) = get_tt(1, false, &poll_context);
+                    *((char *) lpOutBuffer + 8) = get_tt(0, false, &poll_context);
                     *((char *) lpOutBuffer + 9) = FPGA_COUNTER++;
                     *((char *) lpOutBuffer + 11) = 1; // 1 success; 0 failed
                     *((char *) lpOutBuffer + 13) = get_slider(1) << 4 | get_slider(0);

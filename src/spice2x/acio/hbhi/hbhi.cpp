@@ -329,28 +329,29 @@ static char __cdecl ac_io_hbhi_update_control_status_buffer() {
         if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::Test))) {
             STATUS_BUFFER[5] |= 1 << 5;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::LButton))) {
+        GameAPI::Buttons::PollContext poll_context;
+        if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::LButton), &poll_context)) {
             STATUS_BUFFER[12] |= 1;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::L1))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::L1), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 1;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::L2))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::L2), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 2;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::JogLeft))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::JogLeft), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 3;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::JogRight))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::JogRight), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 4;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::RButton))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::RButton), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 5;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::R1))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::R1), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 6;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::R2))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::sc::Buttons::R2), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 7;
         }
 
@@ -391,31 +392,32 @@ static char __cdecl ac_io_hbhi_update_control_status_buffer() {
         if (!Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P1_Start))) {
             STATUS_BUFFER[4] |= 1;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P1_1))) {
+        GameAPI::Buttons::PollContext poll_context;
+        if (Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P1_1), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 0;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P1_2))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P1_2), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 1;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P1_3))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P1_3), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 2;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P1_4))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P1_4), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 3;
         }
         if (!Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P2_Start))) {
             STATUS_BUFFER[6] |= 1;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P2_1))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P2_1), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 4;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P2_2))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P2_2), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 5;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P2_3))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P2_3), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 6;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P2_4))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::hpm::Buttons::P2_4), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 7;
         }
     }
@@ -440,34 +442,35 @@ static char __cdecl ac_io_hbhi_update_control_status_buffer() {
         if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::CoinMech))) {
             STATUS_BUFFER[5] |= 1 << 2;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::View))) {
+        GameAPI::Buttons::PollContext poll_context;
+        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::View), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 2;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::Toggle2D3D))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::Toggle2D3D), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 3;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::LeverUp))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::LeverUp), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 4;
             lever_state = 0;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::LeverDown))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::LeverDown), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 5;
             lever_state = 0;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::LeverLeft))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::LeverLeft), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 6;
             lever_state = 0;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::LeverRight))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::LeverRight), &poll_context)) {
             STATUS_BUFFER[12] |= 1 << 7;
             lever_state = 0;
         }
 
         // auto lever buttons
-        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::AutoLeverUp)) && lever_state < 6) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::AutoLeverUp), &poll_context) && lever_state < 6) {
             lever_state++;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::AutoLeverDown)) && lever_state > 0) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::rf3d::Buttons::AutoLeverDown), &poll_context) && lever_state > 0) {
             lever_state--;
         }
 

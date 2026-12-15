@@ -79,6 +79,7 @@ namespace games::qma {
 
         // get buttons
         auto &buttons = get_buttons();
+        GameAPI::Buttons::PollContext poll_context;
 
         // reset
         *pad_bits = 0;
@@ -139,7 +140,10 @@ namespace games::qma {
 
         // set buttons
         for (auto &mapping : mappings) {
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(mapping.button))) {
+            auto &button = buttons.at(mapping.button);
+            const bool cabinet = mapping.button == Buttons::Service || mapping.button == Buttons::Test ||
+                    mapping.button == Buttons::CoinMech;
+            if (GameAPI::Buttons::getState(RI_MGR, button, cabinet ? nullptr : &poll_context)) {
                 if (mapping.shift > 99) {
                     if (!TOUCH_STATUS[mapping.shift - 100]) {
 

@@ -91,37 +91,38 @@ bool games::iidx::IIDXFMSerialHandle::FMSerialDevice::parse_msg(
 
             // get buttons
             auto &buttons = get_buttons();
+            GameAPI::Buttons::PollContext poll_context;
 
             // player 1 buttons
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_1)))
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_1), &poll_context))
                 ARRAY_SETB(msg->cmd.raw, 151);
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_2)))
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_2), &poll_context))
                 ARRAY_SETB(msg->cmd.raw, 167);
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_3)))
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_3), &poll_context))
                 ARRAY_SETB(msg->cmd.raw, 183);
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_4)))
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_4), &poll_context))
                 ARRAY_SETB(msg->cmd.raw, 199);
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_5)))
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_5), &poll_context))
                 ARRAY_SETB(msg->cmd.raw, 215);
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_6)))
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_6), &poll_context))
                 ARRAY_SETB(msg->cmd.raw, 231);
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_7)))
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P1_7), &poll_context))
                 ARRAY_SETB(msg->cmd.raw, 247);
 
             // player 2 buttons
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_1)))
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_1), &poll_context))
                 ARRAY_SETB(msg->cmd.raw, 263);
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_2)))
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_2), &poll_context))
                 ARRAY_SETB(msg->cmd.raw, 279);
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_3)))
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_3), &poll_context))
                 ARRAY_SETB(msg->cmd.raw, 295);
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_4)))
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_4), &poll_context))
                 ARRAY_SETB(msg->cmd.raw, 311);
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_5)))
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_5), &poll_context))
                 ARRAY_SETB(msg->cmd.raw, 327);
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_6)))
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_6), &poll_context))
                 ARRAY_SETB(msg->cmd.raw, 343);
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_7)))
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(Buttons::P2_7), &poll_context))
                 ARRAY_SETB(msg->cmd.raw, 359);
 
             // player 1 start
@@ -149,8 +150,8 @@ bool games::iidx::IIDXFMSerialHandle::FMSerialDevice::parse_msg(
                 ARRAY_SETB(msg->cmd.raw, 11);
 
             // turntables
-            msg->cmd.raw[16] = get_tt(0, true);
-            msg->cmd.raw[17] = get_tt(1, true);
+            msg->cmd.raw[16] = get_tt(0, true, &poll_context);
+            msg->cmd.raw[17] = get_tt(1, true, &poll_context);
 
             // slider
             msg->cmd.raw[0] |= get_slider(0) << 4;

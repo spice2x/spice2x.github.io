@@ -242,56 +242,57 @@ static bool __cdecl ac_io_pix_rvol_update_control_status_buffer() {
 
         // get input
         auto &buttons = games::museca::get_buttons();
+        GameAPI::Buttons::PollContext poll_context;
 
         // get slowdown status
-        bool slowdown = Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::AnalogSlowdown));
+        bool slowdown = Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::AnalogSlowdown), &poll_context);
 
         // update disk buttons
-        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk1Press)))
+        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk1Press), &poll_context))
             ARRAY_SETB(STATUS_BUFFER, 107);
-        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk2Press)))
+        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk2Press), &poll_context))
             ARRAY_SETB(STATUS_BUFFER, 104);
-        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk3Press)))
+        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk3Press), &poll_context))
             ARRAY_SETB(STATUS_BUFFER, 123);
-        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk4Press)))
+        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk4Press), &poll_context))
             ARRAY_SETB(STATUS_BUFFER, 42);
-        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk5Press)))
+        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk5Press), &poll_context))
             ARRAY_SETB(STATUS_BUFFER, 44);
 
         // foot pedal (inverted)
-        if (!Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::FootPedal)))
+        if (!Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::FootPedal), &poll_context))
             ARRAY_SETB(STATUS_BUFFER, 43);
 
         // update analogs
         static uint8_t analogs[5] = { 0, 0, 0, 0, 0 };
-        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk1Minus))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk1Minus), &poll_context)) {
             analogs[0] -= slowdown ? 3 : 12;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk1Plus))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk1Plus), &poll_context)) {
             analogs[0] += slowdown ? 3 : 12;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk2Minus))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk2Minus), &poll_context)) {
             analogs[1] -= slowdown ? 3 : 12;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk2Plus))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk2Plus), &poll_context)) {
             analogs[1] += slowdown ? 3 : 12;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk3Minus))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk3Minus), &poll_context)) {
             analogs[2] -= slowdown ? 3 : 12;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk3Plus))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk3Plus), &poll_context)) {
             analogs[2] += slowdown ? 3 : 12;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk4Minus))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk4Minus), &poll_context)) {
             analogs[3] -= slowdown ? 3 : 12;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk4Plus))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk4Plus), &poll_context)) {
             analogs[3] += slowdown ? 3 : 12;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk5Minus))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk5Minus), &poll_context)) {
             analogs[4] -= slowdown ? 3 : 12;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk5Plus))) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::museca::Buttons::Disk5Plus), &poll_context)) {
             analogs[4] += slowdown ? 3 : 12;
         }
 
@@ -323,76 +324,77 @@ static bool __cdecl ac_io_pix_rvol_update_control_status_buffer() {
 
         // get input
         auto &buttons = games::bbc::get_buttons();
+        GameAPI::Buttons::PollContext poll_context;
         auto &analogs = games::bbc::get_analogs();
 
         // get slowdown status
-        bool slowdown1 = Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P1_DiskSlowdown));
-        bool slowdown2 = Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P2_DiskSlowdown));
-        bool slowdown3 = Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P3_DiskSlowdown));
-        bool slowdown4 = Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P4_DiskSlowdown));
+        bool slowdown1 = Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P1_DiskSlowdown), &poll_context);
+        bool slowdown2 = Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P2_DiskSlowdown), &poll_context);
+        bool slowdown3 = Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P3_DiskSlowdown), &poll_context);
+        bool slowdown4 = Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P4_DiskSlowdown), &poll_context);
 
         // update buttons
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P1_R)) == Buttons::State::BUTTON_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P1_R), &poll_context) == Buttons::State::BUTTON_PRESSED) {
             ARRAY_SETB(STATUS_BUFFER, 44);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P1_G)) == Buttons::State::BUTTON_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P1_G), &poll_context) == Buttons::State::BUTTON_PRESSED) {
             ARRAY_SETB(STATUS_BUFFER, 107);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P1_B)) == Buttons::State::BUTTON_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P1_B), &poll_context) == Buttons::State::BUTTON_PRESSED) {
             ARRAY_SETB(STATUS_BUFFER, 41);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P2_R)) == Buttons::State::BUTTON_NOT_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P2_R), &poll_context) == Buttons::State::BUTTON_NOT_PRESSED) {
             ARRAY_SETB(STATUS_BUFFER, 39);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P2_G)) == Buttons::State::BUTTON_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P2_G), &poll_context) == Buttons::State::BUTTON_PRESSED) {
             ARRAY_SETB(STATUS_BUFFER, 123);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P2_B)) == Buttons::State::BUTTON_NOT_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P2_B), &poll_context) == Buttons::State::BUTTON_NOT_PRESSED) {
             ARRAY_SETB(STATUS_BUFFER, 55);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P3_R)) == Buttons::State::BUTTON_NOT_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P3_R), &poll_context) == Buttons::State::BUTTON_NOT_PRESSED) {
             ARRAY_SETB(STATUS_BUFFER, 71);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P3_G)) == Buttons::State::BUTTON_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P3_G), &poll_context) == Buttons::State::BUTTON_PRESSED) {
             ARRAY_SETB(STATUS_BUFFER, 104);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P3_B)) == Buttons::State::BUTTON_NOT_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P3_B), &poll_context) == Buttons::State::BUTTON_NOT_PRESSED) {
             ARRAY_SETB(STATUS_BUFFER, 87);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P4_R)) == Buttons::State::BUTTON_NOT_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P4_R), &poll_context) == Buttons::State::BUTTON_NOT_PRESSED) {
             ARRAY_SETB(STATUS_BUFFER, 103);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P4_G)) == Buttons::State::BUTTON_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P4_G), &poll_context) == Buttons::State::BUTTON_PRESSED) {
             ARRAY_SETB(STATUS_BUFFER, 42);
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P4_B)) == Buttons::State::BUTTON_NOT_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P4_B), &poll_context) == Buttons::State::BUTTON_NOT_PRESSED) {
             ARRAY_SETB(STATUS_BUFFER, 119);
         }
 
         // update analogs
         static uint8_t analog_states[4] = { 0, 0, 0, 0 };
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P1_DiskMinus)) == Buttons::State::BUTTON_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P1_DiskMinus), &poll_context) == Buttons::State::BUTTON_PRESSED) {
             analog_states[0] -= slowdown1 ? 3 : 12;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P1_DiskPlus)) == Buttons::State::BUTTON_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P1_DiskPlus), &poll_context) == Buttons::State::BUTTON_PRESSED) {
             analog_states[0] += slowdown1 ? 3 : 12;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P2_DiskMinus)) == Buttons::State::BUTTON_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P2_DiskMinus), &poll_context) == Buttons::State::BUTTON_PRESSED) {
             analog_states[1] -= slowdown2 ? 3 : 12;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P2_DiskPlus)) == Buttons::State::BUTTON_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P2_DiskPlus), &poll_context) == Buttons::State::BUTTON_PRESSED) {
             analog_states[1] += slowdown2 ? 3 : 12;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P3_DiskMinus)) == Buttons::State::BUTTON_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P3_DiskMinus), &poll_context) == Buttons::State::BUTTON_PRESSED) {
             analog_states[2] -= slowdown3 ? 3 : 12;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P3_DiskPlus)) == Buttons::State::BUTTON_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P3_DiskPlus), &poll_context) == Buttons::State::BUTTON_PRESSED) {
             analog_states[2] += slowdown3 ? 3 : 12;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P4_DiskMinus)) == Buttons::State::BUTTON_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P4_DiskMinus), &poll_context) == Buttons::State::BUTTON_PRESSED) {
             analog_states[3] -= slowdown4 ? 3 : 12;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P4_DiskPlus)) == Buttons::State::BUTTON_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::bbc::Buttons::P4_DiskPlus), &poll_context) == Buttons::State::BUTTON_PRESSED) {
             analog_states[3] += slowdown4 ? 3 : 12;
         }
 

@@ -576,9 +576,13 @@ int games::ddr::DDRP3IOHandle::device_io(
 
         // update states
         auto &buttons = get_buttons();
+        GameAPI::Buttons::PollContext poll_context;
         size_t count = 0;
         for (auto shift : shift_table) {
-            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(button_table[count++]))) {
+            const auto index = button_table[count++];
+            const bool panel = (Buttons::P1_PANEL_UP <= index && index <= Buttons::P1_PANEL_RIGHT) ||
+                    (Buttons::P2_PANEL_UP <= index && index <= Buttons::P2_PANEL_RIGHT);
+            if (GameAPI::Buttons::getState(RI_MGR, buttons.at(index), panel ? &poll_context : nullptr)) {
                 controls |= 1 << shift;
             }
         }

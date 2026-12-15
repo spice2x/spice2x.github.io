@@ -185,10 +185,11 @@ static bool __cdecl ac_io_klpa_update_control_status_buffer() {
         if (Buttons::getState(RI_MGR, buttons.at(games::loveplus::Buttons::Service)) == Buttons::State::BUTTON_PRESSED) {
             STATUS_BUFFER[5] |= 1 << 4;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::loveplus::Buttons::Left)) == Buttons::State::BUTTON_PRESSED) {
+        GameAPI::Buttons::PollContext poll_context;
+        if (Buttons::getState(RI_MGR, buttons.at(games::loveplus::Buttons::Left), &poll_context) == Buttons::State::BUTTON_PRESSED) {
             STATUS_BUFFER[12] |= 1 << 6;
         }
-        if (Buttons::getState(RI_MGR, buttons.at(games::loveplus::Buttons::Right)) == Buttons::State::BUTTON_PRESSED) {
+        if (Buttons::getState(RI_MGR, buttons.at(games::loveplus::Buttons::Right), &poll_context) == Buttons::State::BUTTON_PRESSED) {
             STATUS_BUFFER[12] |= 1 << 7;
         }
 
