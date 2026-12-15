@@ -23,6 +23,11 @@
 #endif
 
 // constants
+constexpr int NODE_P1 = 17;
+constexpr int NODE_P2 = 18;
+constexpr int NODE_P1_ALT = 25;
+constexpr int NODE_P2_ALT = 26;
+
 const size_t STATUS_BUFFER_SIZE = 32;
 const size_t STATUS_BUFFER_NUM_ENTRIES = 16;
 
@@ -142,11 +147,11 @@ static uint64_t __cdecl ac_io_mdxf_get_control_status_buffer(int node, void *out
         uint8_t (*buffer)[STATUS_BUFFER_SIZE];
         size_t size = STATUS_BUFFER_NUM_ENTRIES;
         
-        if (node == 17 || node == 25) {
+        if (node == NODE_P1 || node == NODE_P1_ALT) {
             mutex = &MUTEX_P1;
             head = &HEAD_P1;
             buffer = BUFFERS.STATUS_BUFFER_P1;
-        } else if (node == 18 || node == 26) {
+        } else if (node == NODE_P2 || node == NODE_P2_ALT) {
             mutex = &MUTEX_P2;
             head = &HEAD_P2;
             buffer = BUFFERS.STATUS_BUFFER_P2;
@@ -181,7 +186,7 @@ static bool __cdecl ac_io_mdxf_set_output_level(unsigned int a1, unsigned int a2
             int a2[4];
         } mapping[] = {
             {
-                // a1 == 17
+                // P1
                 {
                     games::ddr::Lights::GOLD_P1_STAGE_UP_RIGHT,
                     games::ddr::Lights::GOLD_P1_STAGE_DOWN_LEFT,
@@ -190,7 +195,7 @@ static bool __cdecl ac_io_mdxf_set_output_level(unsigned int a1, unsigned int a2
                 }
             },
             {
-                // a1 == 18
+                // P2
                 {
                     games::ddr::Lights::GOLD_P2_STAGE_UP_RIGHT,
                     games::ddr::Lights::GOLD_P2_STAGE_DOWN_LEFT,
@@ -199,9 +204,9 @@ static bool __cdecl ac_io_mdxf_set_output_level(unsigned int a1, unsigned int a2
                 }
             }
         };
-        if ((a1 == 17 || a1 == 18) && (a2 < 4)) {
+        if ((a1 == NODE_P1 || a1 == NODE_P2) && (a2 < 4)) {
             // get light from mapping
-            const auto light = mapping[a1 - 17].a2[a2];
+            const auto light = mapping[a1 - NODE_P1].a2[a2];
 
             // get lights
             auto &lights = games::ddr::get_lights();
@@ -242,16 +247,16 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
         std::mutex* mutex = nullptr;
         
         switch (node) {
-            case 17:
-            case 25:
+            case NODE_P1:
+            case NODE_P1_ALT:
                 mutex = &MUTEX_P1;
                 head = &HEAD_P1;
                 prev_state = &PREV_STATE_P1;
                 prev_time = &PREV_TIME_P1;
                 buffer = BUFFERS.STATUS_BUFFER_P1;
                 break;
-            case 18:
-            case 26:
+            case NODE_P2:
+            case NODE_P2_ALT:
                 mutex = &MUTEX_P2;
                 head = &HEAD_P2;
                 prev_state = &PREV_STATE_P2;
@@ -285,13 +290,13 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
         const size_t *button_map = nullptr;
         int player = 0;
         switch (node) {
-            case 17:
-            case 25:
+            case NODE_P1:
+            case NODE_P1_ALT:
                 button_map = &buttons_p1[0];
                 player = 1;
                 break;
-            case 18:
-            case 26:
+            case NODE_P2:
+            case NODE_P2_ALT:
                 button_map = &buttons_p2[0];
                 player = 2;
                 break;
@@ -405,16 +410,33 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer_impl(int node, MDXFP
     return true;
 }
 
+// map either MDXF board address for each player to a zero-based pad index
+static int player_from_node(int node) {
+    switch (node) {
+        case NODE_P1:
+        case NODE_P1_ALT:
+            return 0;
+        case NODE_P2:
+        case NODE_P2_ALT:
+            return 1;
+        default:
+            return -1;
+    }
+}
+
 static bool __cdecl ac_io_mdxf_update_control_status_buffer(int node) {
     if (acio::MDXF_BUFFER_FILL_MODE == acio::MDXFBufferFillMode::TIMESTAMP_MODE) {
         if (!avs::game::is_model("MDX")) {
             return true;
         }
-        if (node != 17 && node != 25 && node != 18 && node != 26) {
+
+        const int player = player_from_node(node);
+        if (player < 0) {
             return false;
         }
+
         IS_MDXF_ACTIVE = true;
-        acio::mdxf::timestamp::on_game_poll(node == 17 || node == 25 ? 0 : 1);
+        acio::mdxf::timestamp::on_game_poll(player);
         return true;
     }
     return ac_io_mdxf_update_control_status_buffer_impl(node, ARKMDXP4_POLL, arkGetTickTime64());
@@ -422,8 +444,8 @@ static bool __cdecl ac_io_mdxf_update_control_status_buffer(int node) {
 
 static void legacy_poll(MDXFPollSource source) {
     const uint64_t call_time_ms = arkGetTickTime64();
-    ac_io_mdxf_update_control_status_buffer_impl(17, source, call_time_ms);
-    ac_io_mdxf_update_control_status_buffer_impl(18, source, call_time_ms);
+    ac_io_mdxf_update_control_status_buffer_impl(NODE_P1, source, call_time_ms);
+    ac_io_mdxf_update_control_status_buffer_impl(NODE_P2, source, call_time_ms);
 }
 
 void mdxf_poll(bool override_changed) {
