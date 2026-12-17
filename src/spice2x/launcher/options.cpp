@@ -2118,9 +2118,10 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .title = "ASIO Buffer Size Override",
         .name = "asiobuffersize",
         .desc = "Overrides the preferred buffer size reported to games that use native ASIO.\n\n"
-            " * Leave blank for driver's preferred size\n"
-            " * Type 0 for driver's minimum size\n"
-            " * A positive integer for the desired frame count.",
+            " * Leave blank for driver's reported preferred size\n"
+            " * Type 0 for driver's reported minimum size\n"
+            " * A positive integer for the desired frame count (NOT milliseconds)\n\n"
+            "It is possible to force a buffer smaller than driver's reported minimum, which may cause instability.",
         .type = OptionType::Integer,
         .category = OptionCategory::Audio,
     },

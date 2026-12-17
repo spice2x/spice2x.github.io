@@ -93,17 +93,19 @@ namespace {
         return (frames * 1000.0) / sample_rate;
     }
 
-    bool supports_buffer_size(long frames, long minimum, long maximum, long granularity) {
-        if (minimum <= 0 || frames < minimum || frames > maximum) {
+    bool valid_buffer_override(long frames, long minimum, long maximum, long granularity) {
+        if (minimum <= 0 || maximum < minimum || frames <= 0 || frames > maximum) {
             return false;
         }
-        if (granularity == -1) {
-            // valid sizes double from the minimum, which need not itself be a power of two
-            return frames % minimum == 0 &&
-                std::has_single_bit(static_cast<uint32_t>(frames / minimum));
+        if (minimum == maximum) {
+            return frames == minimum;
         }
-        if (granularity == 0) {
-            return minimum == maximum;
+
+        // extend the driver's step pattern below the advertised minimum for manual overrides
+        if (granularity == -1) {
+            const auto [small, large] = std::minmax(frames, minimum);
+            return large % small == 0 &&
+                std::has_single_bit(static_cast<uint32_t>(large / small));
         }
         return granularity > 0 && (frames - minimum) % granularity == 0;
     }
@@ -478,7 +480,7 @@ AsioError __thiscall WrappedAsio::get_buffer_size(
     // advertise the size here so the host and driver agree on it at create_buffers
     const long frames = *BUFFER_SIZE_OVERRIDE == 0 ? min_frames : *BUFFER_SIZE_OVERRIDE;
     if (!preferred_size || !granularity ||
-            !supports_buffer_size(frames, min_frames, max_frames, *granularity)) {
+            !valid_buffer_override(frames, min_frames, max_frames, *granularity)) {
         if (this->last_buffer_override.exchange(0) != 0) {
             log_warning("audio::wrappedasio", "unsupported buffer size {} frames, "
                 "keeping driver preference of {} frames", frames, preferred_frames);
@@ -488,6 +490,10 @@ AsioError __thiscall WrappedAsio::get_buffer_size(
 
     *preferred_size = frames;
     if (this->last_buffer_override.exchange(frames) != frames) {
+        if (frames < min_frames) {
+            log_warning("audio::wrappedasio", "requesting {} frames below the driver's minimum "
+                "of {} frames; audio may fail to start or drop out", frames, min_frames);
+        }
         log_info(
             "audio::wrappedasio",
             "ASIO buffer size override: {} frames ({:.2f} ms), driver preferred {} frames",
