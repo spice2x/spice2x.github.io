@@ -318,6 +318,7 @@ namespace launcher {
         T NostalgiaPoke;
         T NostalgiaTouchMode;
         T ForceBackBufferCount;
+        T MaximumFrameLatency;
         T SDVXWindowedSubscreenSize;
         T SDVXWindowedSubscreenPosition;
         T SDVXWindowedSubscreenBorderless;

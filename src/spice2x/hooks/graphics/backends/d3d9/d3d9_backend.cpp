@@ -1330,8 +1330,32 @@ HRESULT STDMETHODCALLTYPE WrappedIDirect3D9::CreateDeviceEx(
         // log error
         log_warning("graphics::d3d9", "CreateDeviceEx failed, hr={}", FMT_HRESULT(result));
         log_create_device_failure(result);
+        return result;
+    }
 
-    } else if (!D3D9_DEVICE_HOOK_DISABLE) {
+    // print the latency shortly after device creation
+    // (we also print it if the game later changes it)
+    UINT max_latency;
+    const HRESULT hr = (*ppReturnedDeviceInterface)->GetMaximumFrameLatency(&max_latency);
+    if (SUCCEEDED(hr)) {
+        log_info("graphics::d3d9", "D3D9Ex initial MaximumFrameLatency: {}", max_latency);
+    } else {
+        log_warning("graphics::d3d9", "GetMaximumFrameLatency failed, hr={}", FMT_HRESULT(hr));
+    }
+
+    // set the maximum frame latency override from the user
+    if (GRAPHICS_MAX_FRAME_LATENCY.has_value()) {
+        const auto limit = GRAPHICS_MAX_FRAME_LATENCY.value();
+        const HRESULT set_hr = (*ppReturnedDeviceInterface)->SetMaximumFrameLatency(limit);
+        if (SUCCEEDED(set_hr)) {
+            log_info("graphics::d3d9", "D3D9Ex set MaximumFrameLatency: {}", limit);
+        } else {
+            log_warning("graphics::d3d9", "SetMaximumFrameLatency({}) failed, hr={}",
+                    limit, FMT_HRESULT(set_hr));
+        }
+    }
+
+    if (!D3D9_DEVICE_HOOK_DISABLE) {
         graphics_hook_window(hFocusWindow, pPresentationParameters);
 
         auto *wrapped = new WrappedIDirect3DDevice9(

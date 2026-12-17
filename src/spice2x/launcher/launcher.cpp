@@ -387,6 +387,14 @@ int main_implementation(int argc, char *argv[]) {
             log_warning("graphics", "invalid parameter specified for -vsyncbuffer: {}", n);
         }
     }
+    if (options.MaximumFrameLatency.is_active()) {
+        const auto n = options.MaximumFrameLatency.value_uint32();
+        if (1 <= n && n <= 20) {
+            GRAPHICS_MAX_FRAME_LATENCY = n;
+        } else {
+            log_warning("graphics", "invalid -maxframelatency: {} (expected 1-20)", n);
+        }
+    }
     if (options.spice2x_IIDXNoSub.value_bool()) {
         GRAPHICS_FORCE_SINGLE_ADAPTER = true;
         GRAPHICS_PREVENT_SECONDARY_WINDOWS = true;
