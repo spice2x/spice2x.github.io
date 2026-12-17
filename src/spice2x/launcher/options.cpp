@@ -2121,7 +2121,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             " * Leave blank for driver's reported preferred size\n"
             " * Type 0 for driver's reported minimum size\n"
             " * A positive integer for the desired frame count (NOT milliseconds)\n\n"
-            "It is possible to force a buffer smaller than driver's reported minimum, which may cause instability.",
+            "Sizes outside the driver's reported range or step pattern are ignored. "
+            "The game will use the driver's preferred size instead.",
         .type = OptionType::Integer,
         .category = OptionCategory::Audio,
     },

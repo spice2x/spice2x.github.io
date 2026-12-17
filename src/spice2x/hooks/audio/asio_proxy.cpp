@@ -94,18 +94,17 @@ namespace {
     }
 
     bool valid_buffer_override(long frames, long minimum, long maximum, long granularity) {
-        if (minimum <= 0 || maximum < minimum || frames <= 0 || frames > maximum) {
+        if (minimum <= 0 || frames < minimum || frames > maximum) {
             return false;
         }
         if (minimum == maximum) {
-            return frames == minimum;
+            return true;
         }
 
-        // extend the driver's step pattern below the advertised minimum for manual overrides
+        // valid sizes double from the minimum, which need not itself be a power of two
         if (granularity == -1) {
-            const auto [small, large] = std::minmax(frames, minimum);
-            return large % small == 0 &&
-                std::has_single_bit(static_cast<uint32_t>(large / small));
+            return frames % minimum == 0 &&
+                std::has_single_bit(static_cast<uint32_t>(frames / minimum));
         }
         return granularity > 0 && (frames - minimum) % granularity == 0;
     }
@@ -490,10 +489,6 @@ AsioError __thiscall WrappedAsio::get_buffer_size(
 
     *preferred_size = frames;
     if (this->last_buffer_override.exchange(frames) != frames) {
-        if (frames < min_frames) {
-            log_warning("audio::wrappedasio", "requesting {} frames below the driver's minimum "
-                "of {} frames; audio may fail to start or drop out", frames, min_frames);
-        }
         log_info(
             "audio::wrappedasio",
             "ASIO buffer size override: {} frames ({:.2f} ms), driver preferred {} frames",
