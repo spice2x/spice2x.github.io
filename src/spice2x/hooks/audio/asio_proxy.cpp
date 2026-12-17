@@ -1,6 +1,7 @@
 #include "asio_proxy.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -90,6 +91,22 @@ namespace {
             return -1.0;
         }
         return (frames * 1000.0) / sample_rate;
+    }
+
+    bool valid_buffer_override(long frames, long minimum, long maximum, long granularity) {
+        if (minimum <= 0 || frames < minimum || frames > maximum) {
+            return false;
+        }
+        if (minimum == maximum) {
+            return true;
+        }
+
+        // valid sizes double from the minimum, which need not itself be a power of two
+        if (granularity == -1) {
+            return frames % minimum == 0 &&
+                std::has_single_bit(static_cast<uint32_t>(frames / minimum));
+        }
+        return granularity > 0 && (frames - minimum) % granularity == 0;
     }
 
     // scales one planar ASIO output buffer (frames samples of the given type) by gain in
@@ -454,6 +471,31 @@ AsioError __thiscall WrappedAsio::get_buffer_size(
         preferred_frames,
         frames_to_ms(preferred_frames, sample_rate),
         granularity ? *granularity : -1);
+
+    if (!BUFFER_SIZE_OVERRIDE) {
+        return result;
+    }
+
+    // advertise the size here so the host and driver agree on it at create_buffers
+    const long frames = *BUFFER_SIZE_OVERRIDE == 0 ? min_frames : *BUFFER_SIZE_OVERRIDE;
+    if (!preferred_size || !granularity ||
+            !valid_buffer_override(frames, min_frames, max_frames, *granularity)) {
+        if (this->last_buffer_override.exchange(0) != 0) {
+            log_warning("audio::wrappedasio", "unsupported buffer size {} frames, "
+                "keeping driver preference of {} frames", frames, preferred_frames);
+        }
+        return result;
+    }
+
+    *preferred_size = frames;
+    if (this->last_buffer_override.exchange(frames) != frames) {
+        log_info(
+            "audio::wrappedasio",
+            "ASIO buffer size override: {} frames ({:.2f} ms), driver preferred {} frames",
+            frames,
+            frames_to_ms(frames, sample_rate),
+            preferred_frames);
+    }
 
     return result;
 }
