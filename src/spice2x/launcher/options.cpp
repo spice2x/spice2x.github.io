@@ -3129,6 +3129,17 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             {"3", "triple buffer"},
         },
     },
+    .MaximumFrameLatency{
+        .title = "Render Queue Limit (D3D9Ex)",
+        .name = "maxframelatency",
+        .desc = "Limits how many frames the CPU can queue ahead of the GPU (1-20). "
+                "Lower values may reduce input lag but may cause stuttering.\n\n"
+                "The typical default is 3. Try 1 or 2 to reduce input latency. "
+                "Leave blank to use the game or driver settings.",
+        .type = OptionType::Integer,
+        .setting_name = "1-20",
+        .category = OptionCategory::Graphics,
+    },
     .SDVXWindowedSubscreenSize{
         .title = "SDVX Windowed Subscreen Size",
         .name = "sdvxwsubsize",

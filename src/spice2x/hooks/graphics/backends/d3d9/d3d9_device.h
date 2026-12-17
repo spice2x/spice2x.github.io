@@ -2,6 +2,7 @@
 
 #include <array>
 #include <atomic>
+#include <climits>
 #include <mutex>
 #include <vector>
 
@@ -268,6 +269,8 @@ struct WrappedIDirect3DDevice9 : IDirect3DDevice9Ex {
     // set from the creation flags; without it the runtime does no locking of its own, so
     // nothing but the present thread may touch the device
     bool device_multithreaded = false;
+
+    std::atomic<UINT> last_max_frame_latency {UINT_MAX};
 
     std::atomic_ulong refs = 1;
 

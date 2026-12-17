@@ -2250,7 +2250,31 @@ HRESULT STDMETHODCALLTYPE WrappedIDirect3DDevice9::SetMaximumFrameLatency(
     WRAP_DEBUG;
 
     assert(is_d3d9ex);
-    CHECK_RESULT(static_cast<IDirect3DDevice9Ex *>(pReal)->SetMaximumFrameLatency(MaxLatency));
+
+    // if there is a user-specified override, use that value instead of
+    // what was passed in
+    const UINT limit = GRAPHICS_MAX_FRAME_LATENCY.value_or(MaxLatency);
+    const HRESULT hr = static_cast<IDirect3DDevice9Ex *>(pReal)->SetMaximumFrameLatency(limit);
+
+    // log only changes to the game's request
+    if (SUCCEEDED(hr) &&
+        last_max_frame_latency.exchange(MaxLatency, std::memory_order_relaxed) != MaxLatency) {
+
+        if (limit != MaxLatency) {
+            log_info(
+                "graphics::d3d9",
+                "SetMaximumFrameLatency({}) overridden to {}",
+                MaxLatency,
+                limit);
+        } else {
+            log_info(
+                "graphics::d3d9",
+                "SetMaximumFrameLatency({}){}",
+                MaxLatency, MaxLatency == 0 ? " (reset to default)" : "");
+        }
+    }
+
+    CHECK_RESULT_FMT(hr, "MaxLatency={}", limit);
 }
 
 HRESULT STDMETHODCALLTYPE WrappedIDirect3DDevice9::GetMaximumFrameLatency(
