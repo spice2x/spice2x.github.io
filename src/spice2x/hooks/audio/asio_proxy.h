@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -44,6 +45,8 @@ struct WrappedAsio final : IAsio {
     WrappedAsio &operator=(const WrappedAsio &) = delete;
 
     virtual ~WrappedAsio();
+
+    static inline std::optional<long> BUFFER_SIZE_OVERRIDE;
 
     // selects which source channel pair of a multichannel ASIO output reaches the device's
     // 2.0 front pair. when not None, the proxy presents the game's expected multichannel
@@ -185,6 +188,9 @@ private:
     // registry name of the driver (not get_driver_name), used in our logs as a single
     // unambiguous name; constant for our lifetime
     std::string driver_name;
+
+    // IIDX repeats capability queries; suppress duplicate logs, not the override itself
+    std::atomic<long> last_buffer_override {-1}; // 0 = unsupported, positive = advertised frames
 
     // the real driver is initialized exactly once; repeat init() calls are a no-op success
     bool initialized = false;

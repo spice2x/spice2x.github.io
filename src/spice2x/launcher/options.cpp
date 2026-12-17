@@ -2112,7 +2112,17 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "(at the cost of slightly increased latency).",
         .type = OptionType::Integer,
         .setting_name = "16",
-        .category = OptionCategory::AudioConversion,
+        .category = OptionCategory::Audio,
+    },
+    .AsioBufferSize{
+        .title = "ASIO Buffer Size Override",
+        .name = "asiobuffersize",
+        .desc = "Overrides the preferred buffer size reported to games that use native ASIO.\n\n"
+            " * Leave blank for driver's preferred size\n"
+            " * Type 0 for driver's minimum size\n"
+            " * A positive integer for the desired frame count.",
+        .type = OptionType::Integer,
+        .category = OptionCategory::Audio,
     },
     .AsioDownmixToStereo{
         .title = "ASIO 7.1 to Stereo Downmix",

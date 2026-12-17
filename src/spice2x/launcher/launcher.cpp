@@ -4,6 +4,7 @@
 #include <ranges>
 #include <vector>
 
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1228,6 +1229,14 @@ int main_implementation(int argc, char *argv[]) {
     if (options.DownmixAudioToStereo.is_active()) {
         auto &name = options.DownmixAudioToStereo.value_text();
         hooks::audio::DOWNMIX_ALGORITHM = hooks::audio::Downmix::name_to_algorithm(name.c_str());
+    }
+    if (options.AsioBufferSize.is_active()) {
+        const auto frames = options.AsioBufferSize.value_uint32();
+        if (frames <= LONG_MAX) {
+            WrappedAsio::BUFFER_SIZE_OVERRIDE = static_cast<long>(frames);
+        } else {
+            log_warning("audio", "invalid -asiobuffersize: expected 0 or a positive frame count");
+        }
     }
     if (options.AsioDownmixToStereo.is_active()) {
         // routes the selected pair onto the device's 2.0 front output; a non-None selection
