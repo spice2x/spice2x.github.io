@@ -20,14 +20,17 @@ trap trap_error_dbg DEBUG
 trap trap_error_exit EXIT
 
 IGNORE_CACHE=0
+DIST_ENABLE=1
 
 # Parse options
-while getopts "ih" opt; do
+while getopts "inh" opt; do
   case $opt in
     i) IGNORE_CACHE=1 ;;
+    n) DIST_ENABLE=0 ;;
     h)
-      echo "Usage: $0 [-i]"
+      echo "Usage: $0 [-i] [-n]"
       echo "  -i: Ignore build cache"
+      echo "  -n: Skip distribution ZIP archives"
       echo "  -h: Show this help"
       exit 0
       ;;
@@ -63,7 +66,6 @@ UPX_FLAGS="-q --best --lzma --compress-exports=0"
 
 CLEAN_BUILD=1
 INCLUDE_SRC=1
-DIST_ENABLE=1
 DIST_FOLDER="./dist"
 DIST_NAME="spice2x-$(date +%y)-$(date +%m)-$(date +%d).zip"
 DIST_NAME_EXTRAS="spice2x-$(date +%y)-$(date +%m)-$(date +%d)-full.zip"
