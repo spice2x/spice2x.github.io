@@ -33,7 +33,7 @@ jobs:
           calculatedSha=$(git rev-parse --short ${{ github.sha }})
           echo "COMMIT_SHORT_SHA=$calculatedSha" >> $GITHUB_ENV
       - name: Compile
-        run: ./build_docker.sh
+        run: ./build_docker.sh -n
       - uses: actions/upload-artifact@v6
         with:
           name: spice2x-ci-${{ env.COMMIT_SHORT_SHA }}
@@ -74,6 +74,7 @@ jobs:
         run: >
           cmake -S . -B cmake-build-msvc-${{ matrix.arch }} -G Ninja
           -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=OFF
           -DCMAKE_C_COMPILER_LAUNCHER=sccache
           -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
       - name: Compile
