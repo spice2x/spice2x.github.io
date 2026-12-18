@@ -25,6 +25,8 @@ jobs:
           echo "CCACHE_DIR=${{ github.workspace }}/src/spice2x/.ccache" >> $GITHUB_ENV
       - name: Install ccache
         uses: hendrikmuhs/ccache-action@v1.2.23
+        with:
+          max-size: 2GB
       - name: Calculate commit SHA
         id: vars
         run: |
@@ -48,7 +50,7 @@ jobs:
       matrix:
         include:
           - arch: 32
-            platform: Win32
+            platform: amd64_x86
             target: spicetools_spice spicetools_cfg
           - arch: 64
             platform: x64
@@ -58,11 +60,23 @@ jobs:
         working-directory: ./src/spice2x
     steps:
       - uses: actions/checkout@v5
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.platform }}
+          vsversion: 2022
+      - name: Install sccache
+        uses: hendrikmuhs/ccache-action@v1.2.23
+        with:
+          variant: sccache
+          key: msvc-${{ matrix.arch }}
+          max-size: 2G
       - name: Configure
         run: >
-          cmake -S . -B cmake-build-msvc-${{ matrix.arch }}
-          -A ${{ matrix.platform }}
+          cmake -S . -B cmake-build-msvc-${{ matrix.arch }} -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
       - name: Compile
         run: >
           cmake --build cmake-build-msvc-${{ matrix.arch }}
-          --config Release --target ${{ matrix.target }}
+          --target ${{ matrix.target }}

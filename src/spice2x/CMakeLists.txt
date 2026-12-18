@@ -64,8 +64,10 @@ if(MSVC)
     # add support for the deprecated std::result_of in c++20
     add_compile_options("/D_HAS_DEPRECATED_RESULT_OF")
 
-    # enable build paralellization
-    add_compile_options("/MP")
+    # Ninja already runs one compiler process per source
+    if(NOT CMAKE_GENERATOR MATCHES "Ninja")
+        add_compile_options("/MP")
+    endif()
 
     # enable edit and continue in Debug
     add_compile_options("$<$<CONFIG:DEBUG>:/ZI>")
@@ -75,7 +77,12 @@ if(MSVC)
     add_link_options("$<$<CONFIG:DEBUG>:/DEBUG:FASTLINK>")
 
     # enable pdb generation for release builds
-    add_compile_options("$<$<CONFIG:RELEASE,MINSIZEREL>:/Zi>")
+    if(CMAKE_CXX_COMPILER_LAUNCHER STREQUAL "sccache")
+        # keep debug information in each cached object instead of a shared compiler PDB
+        add_compile_options("$<$<CONFIG:RELEASE,MINSIZEREL>:/Z7>")
+    else()
+        add_compile_options("$<$<CONFIG:RELEASE,MINSIZEREL>:/Zi>")
+    endif()
     add_link_options("$<$<CONFIG:RELEASE,MINSIZEREL>:/DEBUG:FULL>")
 
     # enable COMDAT folding for even smaller release builds
