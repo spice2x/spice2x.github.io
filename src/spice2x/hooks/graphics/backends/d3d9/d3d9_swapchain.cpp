@@ -87,6 +87,12 @@ ULONG STDMETHODCALLTYPE WrappedIDirect3DSwapChain9::Release(void) {
 HRESULT STDMETHODCALLTYPE WrappedIDirect3DSwapChain9::Present(const RECT *pSourceRect, const RECT *pDestRect,
         HWND hDestWindowOverride, const RGNDATA *pDirtyRegion, DWORD dwFlags)
 {
+    if (this == pDev->sub_swapchain[0] && graphics_d3d9_should_skip_popn_subscreen_present()) {
+        // The game submitted this frame; suppress any forced fallback redraw.
+        graphics_d3d9_notify_subscreen_present();
+        return D3D_OK;
+    }
+
     static std::once_flag printed;
     std::call_once(printed, []() {
         log_misc("graphics::d3d9", "WrappedIDirect3DSwapChain9::Present");

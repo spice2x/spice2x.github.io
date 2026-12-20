@@ -13,6 +13,7 @@
 #include "games/gitadora/gitadora.h"
 #include "games/iidx/iidx.h"
 #include "games/popn/popn.h"
+#include "games/popn/panel_cadence.h"
 #include "games/sdvx/sdvx.h"
 #include "games/mfc/mfc.h"
 #include "hooks/graphics/graphics.h"
@@ -28,6 +29,8 @@
 #include "util/flags_helper.h"
 #include "util/libutils.h"
 #include "util/logging.h"
+#include "util/sysutils.h"
+#include "util/time.h"
 #include "util/utils.h"
 #include "util/memutils.h"
 
@@ -1504,6 +1507,17 @@ void graphics_d3d9_notify_subscreen_present() {
     if (!SUBSCREEN_FORCE_REDRAW_IN_PROGRESS) {
         SUBSCREEN_PRESENTED_SINCE_LAST_MAIN.store(true, std::memory_order_relaxed);
     }
+}
+
+bool graphics_d3d9_should_skip_popn_subscreen_present() {
+    // Keep explicit redraws and fallback modes at full rate; under Wine, halve
+    // PikaPika subscreen presents once a steady 120 Hz cadence is observed.
+    if (!GRAPHICS_WINDOWED || SUBSCREEN_FORCE_REDRAW || SUBSCREEN_FORCE_REDRAW_IN_PROGRESS ||
+            !games::popn::is_pikapika_model() || !sysutils::is_wine()) {
+        return false;
+    }
+    static thread_local games::popn::PanelCadence cadence;
+    return cadence.skip(get_performance_milliseconds());
 }
 
 static void graphics_d3d9_ldj_on_present(IDirect3DDevice9 *wrapped_device) {
