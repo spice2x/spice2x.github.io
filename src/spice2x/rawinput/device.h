@@ -103,10 +103,10 @@ namespace rawinput {
     };
 
     struct HIDButtonInputGroup {
+        UCHAR report_id;
         USAGE usage_page;
         USHORT link_collection;
         std::vector<size_t> cap_indices;
-        std::vector<USAGE> usages;
     };
 
     struct DeviceHIDInfo {
@@ -135,6 +135,7 @@ namespace rawinput {
         std::vector<std::vector<uint8_t>> button_report_states;
         std::vector<std::vector<bool>> button_output_states;
         std::vector<HIDButtonInputGroup> button_input_groups;
+        std::vector<USAGE> button_input_usages;
         std::vector<CHAR> output_report;
         std::vector<USAGE> button_output_usages;
         std::vector<USAGE> button_output_usages_off;
