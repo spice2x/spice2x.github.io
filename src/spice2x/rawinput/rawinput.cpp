@@ -138,21 +138,22 @@ namespace rawinput {
     static void update_hid_buttons(Device &device, PCHAR report, ULONG length, double input_time) {
         auto &hid = *device.hidInfo;
         const auto report_id = static_cast<UCHAR>(report[0]);
-        for (auto &group : hid.button_input_groups) {
+        auto &usages = hid.button_input_usages;
+        for (const auto &group : hid.button_input_groups) {
             // skip other reports so their held buttons stay pressed
             if (group.report_id != report_id) {
                 continue;
             }
 
             // read the group's active usages; leave button states unchanged on failure
-            ULONG usage_count = static_cast<ULONG>(group.usages.size());
+            ULONG usage_count = static_cast<ULONG>(usages.size());
             const auto status = HidP_GetUsages(HidP_Input, group.usage_page, group.link_collection,
-                    group.usages.data(), &usage_count, hid.preparsed_data.get(), report, length);
+                    usages.data(), &usage_count, hid.preparsed_data.get(), report, length);
             if (status != HIDP_STATUS_SUCCESS) {
                 continue;
             }
 
-            const auto active_usages = std::span(group.usages).first(usage_count);
+            const auto active_usages = std::span(usages).first(usage_count);
             for (const auto index : group.cap_indices) {
                 const auto &range = hid.button_caps_list[index].Range;
                 auto &report_states = hid.button_report_states[index];
@@ -684,6 +685,7 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
             std::vector<std::vector<ButtonTiming>> button_timing;
             std::vector<std::vector<uint8_t>> button_report_states;
             std::vector<HIDButtonInputGroup> button_input_groups;
+            size_t input_button_count = 0;
             std::map<std::tuple<UCHAR, USAGE, USHORT>, size_t> button_input_group_indices;
             for (int button_cap_num = 0; button_cap_num < button_cap_length; button_cap_num++) {
                 auto &button_caps = button_cap_data[button_cap_num];
@@ -732,12 +734,11 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
                         .usage_page = button_caps.UsagePage,
                         .link_collection = button_caps.LinkCollection,
                         .cap_indices = {},
-                        .usages = {},
                     });
                 }
                 auto &input_group = button_input_groups[group_it->second];
                 input_group.cap_indices.push_back(cap_index);
-                input_group.usages.resize(input_group.usages.size() + button_count);
+                input_button_count += button_count;
 
                 // names
                 for (USAGE usg = button_caps.Range.UsageMin; usg <= button_caps.Range.UsageMax; usg++) {
@@ -1085,8 +1086,18 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
             new_device.hidInfo->value_output_states = std::move(value_output_states);
             new_device.hidInfo->bind_value_states = std::move(bind_value_states);
 
-            // size the scratch buffer once for devices with indexed input values.
             auto &hid = *new_device.hidInfo;
+
+            // collection zero includes nested buttons, so share a device-wide usage buffer
+            if (!hid.button_input_groups.empty()) {
+                const auto max_usages = HidP_MaxUsageListLength(HidP_Input, 0, hid.preparsed_data.get());
+                if (max_usages == 0) {
+                    log_warning("rawinput", "using button count for HID usage capacity: {}", device_name);
+                }
+                hid.button_input_usages.resize(std::max<size_t>(max_usages, input_button_count));
+            }
+
+            // size the scratch buffer once for devices with indexed input values.
             if (std::any_of(hid.value_caps_list.begin(), hid.value_caps_list.end(),
                     has_indexed_hid_value)) {
                 hid.value_report_data.resize(HidP_MaxDataListLength(HidP_Input, hid.preparsed_data.get()));
