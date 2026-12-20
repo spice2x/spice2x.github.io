@@ -24,6 +24,9 @@ namespace sysutils {
     // IMAGE_FILE_LARGE_ADDRESS_AWARE bit is set (i.e. spice_laa.exe)
     bool is_large_address_aware();
 
+    // returns true when running under Wine (cached via ntdll!wine_get_version)
+    bool is_wine();
+
     extern std::string SECOND_MONITOR_OVERRIDE;
     void hook_EnumDisplayDevicesA();
     
