@@ -18,6 +18,8 @@
 
 namespace nativetouch::inject {
 
+    // prefer uncoalesced samples and skip Windows palm rejection buffering
+    constexpr ULONG NATIVE_TOUCH_FLAGS = TWF_FINETOUCH | TWF_WANTPALM;
     constexpr DWORD INJECTION_RETRY_DELAY_MS = 1;
     constexpr POINTER_FLAGS CONTACT_DOWN_FLAGS =
         POINTER_FLAG_DOWN | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
@@ -385,7 +387,7 @@ namespace nativetouch::inject {
         // if requested, register for touch messages (for cases where the game didn't call it)
         if (register_touch &&
             (RegisterTouchWindow_orig == nullptr ||
-             !RegisterTouchWindow_orig(window, TWF_WANTPALM))) {
+             !RegisterTouchWindow_orig(window, NATIVE_TOUCH_FLAGS))) {
             log_warning(
                 "touch::native", "failed to register mouse touch window: {}", GetLastError());
             return;
@@ -435,8 +437,11 @@ namespace nativetouch::inject {
             touch_delivery_window.store(window, std::memory_order_release);
         }
 
-        // call original
-        const auto result = RegisterTouchWindow_orig(window, flags);
+        const auto requested_flags = flags | NATIVE_TOUCH_FLAGS;
+        log_misc(
+            "touch::native", "RegisterTouchWindow({}): game flags={:#x}, requested flags={:#x}",
+            fmt::ptr(window), flags, requested_flags);
+        const auto result = RegisterTouchWindow_orig(window, requested_flags);
 
         if (result && is_published_touch_window(window)) {
             // attach but don't register for touch messages
