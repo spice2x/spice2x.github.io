@@ -103,6 +103,7 @@ namespace rawinput {
     };
 
     struct HIDButtonInputGroup {
+        UCHAR report_id;
         USAGE usage_page;
         USHORT link_collection;
         std::vector<size_t> cap_indices;

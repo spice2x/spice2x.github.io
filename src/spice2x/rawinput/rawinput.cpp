@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdarg>
 #include <iterator>
 #include <map>
 #include <optional>
 #include <span>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -62,6 +64,120 @@ namespace rawinput {
             }
         }
         return labels;
+    }
+
+    // read one packet for the given handle, and return it
+    // the next read on this thread overwrites it
+    static RAWINPUT *read_raw_input(HRAWINPUT handle) {
+        constexpr UINT read_error = static_cast<UINT>(-1);
+
+        // start with one RAWINPUT and keep the buffer between calls
+        thread_local std::vector<RAWINPUT> buffer(1);
+        const auto capacity_bytes = buffer.size() * sizeof(RAWINPUT);
+
+        // read directly into the buffer without querying the packet size first
+        UINT buffer_bytes = static_cast<UINT>(capacity_bytes);
+        auto bytes = GetRawInputData(
+                handle,
+                RID_INPUT,
+                buffer.data(),
+                &buffer_bytes,
+                sizeof(RAWINPUTHEADER));
+
+        // on failure, query the packet size to see if we need to expand the buffer
+        if (bytes == read_error) {
+            const auto original_error = GetLastError();
+
+            // query again with a null buffer to get the required size
+            UINT required_bytes = 0;
+            const auto result = GetRawInputData(
+                    handle,
+                    RID_INPUT,
+                    nullptr,
+                    &required_bytes,
+                    sizeof(RAWINPUTHEADER));
+
+            if (result != 0) {
+                log_warning("rawinput", "failed to query raw input size: {}", GetLastError());
+                return nullptr;
+            }
+
+            // report the original error if the buffer was already large enough
+            if (required_bytes <= capacity_bytes) {
+                log_warning("rawinput", "failed to read raw input: {}", original_error);
+                return nullptr;
+            }
+
+            // convert bytes to RAWINPUT elements, rounding up for partial elements
+            const auto element_count = 1 + (required_bytes - 1) / sizeof(RAWINPUT);
+            buffer.resize(element_count);
+
+            // retry the same packet once, now with larger buffer
+            bytes = GetRawInputData(
+                        handle,
+                        RID_INPUT,
+                        buffer.data(),
+                        &required_bytes,
+                        sizeof(RAWINPUTHEADER));
+
+            if (bytes == read_error) {
+                log_warning("rawinput", "failed to read raw input after resize: {}", GetLastError());
+                return nullptr;
+            }
+        }
+
+        // reject incomplete headers and packets whose size disagrees with the header
+        if (bytes < sizeof(RAWINPUTHEADER) || bytes != buffer.front().header.dwSize) {
+            log_warning("rawinput", "unexpected raw input packet size: {}", bytes);
+            return nullptr;
+        }
+
+        return buffer.data();
+    }
+
+    static void update_hid_buttons(Device &device, PCHAR report, ULONG length, double input_time) {
+        auto &hid = *device.hidInfo;
+        const auto report_id = static_cast<UCHAR>(report[0]);
+        for (auto &group : hid.button_input_groups) {
+            // skip other reports so their held buttons stay pressed
+            if (group.report_id != report_id) {
+                continue;
+            }
+
+            // read the group's active usages; leave button states unchanged on failure
+            ULONG usage_count = static_cast<ULONG>(group.usages.size());
+            const auto status = HidP_GetUsages(HidP_Input, group.usage_page, group.link_collection,
+                    group.usages.data(), &usage_count, hid.preparsed_data.get(), report, length);
+            if (status != HIDP_STATUS_SUCCESS) {
+                continue;
+            }
+
+            const auto active_usages = std::span(group.usages).first(usage_count);
+            for (const auto index : group.cap_indices) {
+                const auto &range = hid.button_caps_list[index].Range;
+                auto &report_states = hid.button_report_states[index];
+                auto &button_states = hid.button_states[index];
+                auto &timing = hid.button_timing[index];
+
+                // map active usages to this capability's button range
+                std::fill(report_states.begin(), report_states.end(), 0);
+                for (const auto usage : active_usages) {
+                    if (range.UsageMin <= usage && usage <= range.UsageMax) {
+                        report_states[usage - range.UsageMin] = 1;
+                    }
+                }
+
+                // record only transitions, including releases on an empty usage list
+                for (size_t i = 0; i < report_states.size(); i++) {
+                    const bool pressed = report_states[i] != 0;
+                    if (pressed != button_states[i]) {
+                        device.updated = true;
+                        button_states[i] = pressed;
+                        timing[i].update(pressed, input_time);
+                    }
+                }
+            }
+        }
     }
 
     static bool has_indexed_hid_value(const HIDP_VALUE_CAPS &caps) {
@@ -568,7 +684,7 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
             std::vector<std::vector<ButtonTiming>> button_timing;
             std::vector<std::vector<uint8_t>> button_report_states;
             std::vector<HIDButtonInputGroup> button_input_groups;
-            std::map<std::pair<USAGE, ULONG>, size_t> button_input_group_indices;
+            std::map<std::tuple<UCHAR, USAGE, USHORT>, size_t> button_input_group_indices;
             for (int button_cap_num = 0; button_cap_num < button_cap_length; button_cap_num++) {
                 auto &button_caps = button_cap_data[button_cap_num];
 
@@ -602,14 +718,17 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
                 button_timing.emplace_back(static_cast<size_t>(button_count));
                 button_report_states.emplace_back(static_cast<size_t>(button_count), 0);
 
-                const auto group_key = std::make_pair(
+                const auto group_key = std::make_tuple(
+                        button_caps.ReportID,
                         button_caps.UsagePage,
-                        static_cast<ULONG>(button_caps.LinkCollection));
+                        button_caps.LinkCollection);
+
                 auto [group_it, inserted] = button_input_group_indices.try_emplace(
                         group_key,
                         button_input_groups.size());
                 if (inserted) {
                     button_input_groups.emplace_back(HIDButtonInputGroup {
+                        .report_id = button_caps.ReportID,
                         .usage_page = button_caps.UsagePage,
                         .link_collection = button_caps.LinkCollection,
                         .cap_indices = {},
@@ -1697,32 +1816,8 @@ LRESULT CALLBACK rawinput::RawInputManager::input_wnd_proc(
             // get reference
             auto ref = reinterpret_cast<RawInputManager *>(GetWindowLongPtrW(hWnd, GWLP_USERDATA));
 
-            // get raw input data
-            UINT data_size = 0;
-            if (GetRawInputData(
-                    (HRAWINPUT) lParam,
-                    RID_INPUT,
-                    nullptr,
-                    &data_size,
-                    sizeof(RAWINPUTHEADER)) == (UINT) -1) {
-                break;
-            }
-            if (!data_size) {
-                break;
-            }
-            thread_local std::vector<RAWINPUT> data_buffer;
-            const size_t data_count =
-                (data_size + sizeof(RAWINPUT) - 1) / sizeof(RAWINPUT);
-            if (data_buffer.size() < data_count) {
-                data_buffer.resize(data_count);
-            }
-            auto data = data_buffer.data();
-            if (GetRawInputData(
-                    (HRAWINPUT) lParam,
-                    RID_INPUT,
-                    data,
-                    &data_size,
-                    sizeof(RAWINPUTHEADER)) != data_size) {
+            auto *data = read_raw_input(reinterpret_cast<HRAWINPUT>(lParam));
+            if (data == nullptr) {
                 break;
             }
 
@@ -1918,83 +2013,28 @@ LRESULT CALLBACK rawinput::RawInputManager::input_wnd_proc(
                     }
                     case HID: {
 
-                        // get HID data
+                        // validate the entire batch before reading any report IDs
+                        constexpr size_t report_offset = offsetof(RAWINPUT, data.hid.bRawData);
                         auto &data_hid = data->data.hid;
                         auto &hid = *device.hidInfo;
+                        if (data->header.dwSize < report_offset || data_hid.dwSizeHid == 0) {
+                            log_warning("rawinput", "invalid HID header from {}", device.name);
+                            break;
+                        }
 
-                        // a single WM_INPUT may carry more than one HID report from the same
-                        // device: bRawData holds dwCount reports of dwSizeHid bytes each (the
-                        // buffer size is dwSizeHid * dwCount). parse every report instead of
-                        // only the first one.
-                        // https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-rawhid
-                        const DWORD hid_report_count = data_hid.dwCount > 0 ? data_hid.dwCount : 1;
-                        for (DWORD hid_report_index = 0; hid_report_index < hid_report_count; hid_report_index++) {
+                        const auto payload_bytes = data->header.dwSize - report_offset;
+                        const DWORD report_count = data_hid.dwCount > 0 ? data_hid.dwCount : 1;
+                        if (report_count > payload_bytes / data_hid.dwSizeHid) {
+                            log_warning("rawinput", "truncated HID batch from {}", device.name);
+                            break;
+                        }
+
+                        // one WM_INPUT can contain several reports with different IDs
+                        for (size_t i = 0; i < report_count; i++) {
                             auto *report_data = reinterpret_cast<PCHAR>(data_hid.bRawData)
-                                    + (size_t) hid_report_index * data_hid.dwSizeHid;
+                                    + i * data_hid.dwSizeHid;
 
-                            // parse reports
-                            for (auto &input_group : device.hidInfo->button_input_groups) {
-                                auto &usages = input_group.usages;
-                                ULONG usages_length = static_cast<ULONG>(usages.size());
-                                if (HidP_GetUsages(
-                                        HidP_Input,
-                                        input_group.usage_page,
-                                        input_group.link_collection,
-                                        usages.data(),
-                                        &usages_length,
-                                        hid.preparsed_data.get(),
-                                        report_data,
-                                        data_hid.dwSizeHid) != HIDP_STATUS_SUCCESS) {
-
-                                    // log_warning(
-                                    //     "rawinput",
-                                    //     "failed to get usages for device {}, usage page {:x} and link collection {:x}",
-                                    //     device.desc,
-                                    //     usage_page, link_collection);
-                                    continue;
-                                }
-
-                                // log_info(
-                                //     "rawinput",
-                                //     "processing HID input for device {}, usage page {:x} and link collection {:x} with {} buttons, got {} reports",
-                                //     device.desc, input_group.usage_page,
-                                //     input_group.link_collection, usages.size(), usages_length);
-
-                                // buttons
-                                for (const size_t cap_num : input_group.cap_indices) {
-                                    auto &button_caps = device.hidInfo->button_caps_list[cap_num];
-                                    auto &button_states = device.hidInfo->button_states[cap_num];
-                                    auto &timing = device.hidInfo->button_timing[cap_num];
-                                    auto &new_states = device.hidInfo->button_report_states[cap_num];
-
-                                    // get button count
-                                    int button_count = button_caps.Range.UsageMax - button_caps.Range.UsageMin + 1;
-
-                                    // update buttons
-                                    std::fill(new_states.begin(), new_states.end(), 0);
-                                    for (ULONG usage_num = 0; usage_num < usages_length; usage_num++) {
-                                        if (usages[usage_num] < button_caps.Range.UsageMin ||
-                                            usages[usage_num] > button_caps.Range.UsageMax) {
-                                            continue;
-                                        }
-
-                                        USAGE usage = usages[usage_num] - button_caps.Range.UsageMin;
-
-                                        // guard against some buggy device sending an event for a usage below UsageMin
-                                        if (usage < button_count) {
-                                            new_states[usage] = 1;
-                                        }
-                                    }
-                                    for (int button_num = 0; button_num < button_count; button_num++) {
-                                        const bool new_state = new_states[button_num] != 0;
-                                        if (new_state != button_states[button_num]) {
-                                            device.updated = true;
-                                            button_states[button_num] = new_state;
-                                            timing[button_num].update(new_state, input_time);
-                                        }
-                                    }
-                                }
-                            }
+                            update_hid_buttons(device, report_data, data_hid.dwSizeHid, input_time);
 
                             // read the indexed analog values once for this report.
                             const auto indexed_values =
