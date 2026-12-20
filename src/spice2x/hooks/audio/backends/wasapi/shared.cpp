@@ -111,6 +111,11 @@ namespace hooks::audio {
                     this->fifo.begin() + end, (BYTE) 0);
         }
         this->fifo.resize(end);
+
+        if (this->repair_popn_tail) {
+            this->popn_tail.process(this->fifo.data() + this->pending_write_offset,
+                    frames, this->frame_bytes, silent);
+        }
     }
 
     UINT32 SharedRedirect::pending_frames() const {
