@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <thread>
 #include <mutex>
@@ -148,6 +149,9 @@ namespace rawinput {
 
         // for config binding function
         std::vector<float> bind_value_states;
+
+        // Wine paired XI reader for buttons beyond XInput's 10-button IG limit
+        std::shared_ptr<class WineButtons> wine_buttons;
     };
 
     struct DeviceMIDIInfo {
