@@ -627,34 +627,49 @@ namespace sysutils {
         return elevation.TokenIsElevated != 0;
     }
 
-    bool relaunch_as_admin() {
+    int relaunch_as_admin(bool configurator) {
         // get the current executable path
         wchar_t executable_path[MAX_PATH];
-        if (!GetModuleFileNameW(nullptr, executable_path, MAX_PATH)) {
-            return false;
+        const DWORD length = GetModuleFileNameW(nullptr, executable_path, MAX_PATH);
+        if (!length || length >= MAX_PATH) {
+            return EXIT_FAILURE;
         }
 
         // get the current working directory to pass to the elevated process
         wchar_t working_dir[MAX_PATH];
-        if (!GetCurrentDirectoryW(MAX_PATH, working_dir)) {
-            return false;
+        const DWORD dir_length = GetCurrentDirectoryW(MAX_PATH, working_dir);
+        if (!dir_length || dir_length >= MAX_PATH) {
+            return EXIT_FAILURE;
         }
 
-        // skip past argv[0] in the original command line
-        const wchar_t *args = PathGetArgsW(GetCommandLineW());
+        SHELLEXECUTEINFOW launch {};
+        launch.cbSize = sizeof(launch);
+        launch.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+        if (configurator) {
+            launch.fMask |= SEE_MASK_NOCLOSEPROCESS;
+        }
+        launch.lpVerb = L"runas";
+        launch.lpFile = executable_path;
+        launch.lpParameters = PathGetArgsW(GetCommandLineW());
+        launch.lpDirectory = working_dir;
+        launch.nShow = SW_SHOW;
+        if (!ShellExecuteExW(&launch)) {
+            return EXIT_FAILURE;
+        }
+        if (!configurator) {
+            return EXIT_SUCCESS;
+        }
 
-        // use ShellExecuteW with "runas" verb to elevate
-        HINSTANCE result = ShellExecuteW(
-            nullptr,
-            L"runas",
-            executable_path,
-            args,
-            working_dir,
-            SW_SHOW
-        );
+        // keep spicecfg waiting for the actual editor, not just the elevation request
+        if (!launch.hProcess) {
+            return EXIT_FAILURE;
+        }
 
-        // ShellExecute returns > 32 on success
-        return (intptr_t)result > 32;
+        DWORD code = 0;
+        const bool ok = WaitForSingleObject(launch.hProcess, INFINITE) != WAIT_FAILED &&
+                GetExitCodeProcess(launch.hProcess, &code);
+        CloseHandle(launch.hProcess);
+        return ok ? static_cast<int>(code) : EXIT_FAILURE;
     }
 
 #endif // !SPICE_XP

@@ -19,8 +19,6 @@ namespace cfg {
 
     public:
 
-        Configurator();
-        ~Configurator();
         void run();
     };
 }

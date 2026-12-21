@@ -886,16 +886,12 @@ endif()
 # spicecfg.exe
 ##############
 
-set(SOURCE_FILES ${SOURCE_FILES} launcher/options.h launcher/options.cpp)
-set(RESOURCE_FILES cfg/manifest.manifest cfg/manifest.rc cfg/icon.rc cfg/Win32D.rc)
-add_executable(spicetools_cfg WIN32 ${SOURCE_FILES} ${RESOURCE_FILES})
-# the configurator serves neither the API nor the video stream, so it needs no codecs
-target_link_libraries(spicetools_cfg
-        PUBLIC d3d9 ws2_32 version comctl32 shlwapi iphlpapi hid secur32 setupapi psapi winmm winhttp strmiids
-        PRIVATE fmt::fmt discord-rpc imgui hash-library minhook wslay imm32 dwmapi CpuFeatures::cpu_features)
+# one XP-compatible GUI launcher for all 32-bit spice.exe variants
+add_executable(spicetools_cfg WIN32 cfg/launcher.cpp cfg/manifest.manifest cfg/manifest.rc cfg/icon.rc)
+add_dependencies(spicetools_cfg spicetools_spice)
+target_link_libraries(spicetools_cfg PRIVATE shlwapi)
 set_target_properties(spicetools_cfg PROPERTIES PREFIX "")
 set_target_properties(spicetools_cfg PROPERTIES OUTPUT_NAME "spicecfg")
-target_compile_definitions(spicetools_cfg PRIVATE SPICETOOLS_SPICECFG_STANDALONE=1)
 
 if(NOT MSVC)
     set_target_properties(spicetools_cfg PROPERTIES COMPILE_FLAGS "-m32" LINK_FLAGS "-m32")
@@ -1035,13 +1031,8 @@ endif()
 # output directories
 ####################
 
-# output config
-set_target_properties(spicetools_cfg
-        PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/spicetools")
-
 # output 32bit
-set_target_properties(spicetools_spice spicetools_spice_laa spicetools_stubs_kbt spicetools_stubs_kld spicetools_stubs_cpusbxpkm spicetools_sdk_sample_v0_flat_c_32
+set_target_properties(spicetools_spice spicetools_spice_laa spicetools_cfg spicetools_stubs_kbt spicetools_stubs_kld spicetools_stubs_cpusbxpkm spicetools_sdk_sample_v0_flat_c_32
         PROPERTIES
         ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/archive32"
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/spicetools/32"

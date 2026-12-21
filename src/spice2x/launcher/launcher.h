@@ -27,4 +27,3 @@ extern std::unique_ptr<launcher::Options> LAUNCHER_OPTIONS;
 
 extern std::unique_ptr<api::Controller> API_CONTROLLER;
 extern std::unique_ptr<rawinput::RawInputManager> RI_MGR;
-extern int main_implementation(int argc, char *argv[]);

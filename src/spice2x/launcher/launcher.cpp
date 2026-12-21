@@ -168,9 +168,8 @@ __declspec(dllexport) DWORD NvOptimusEnablement = 0x00000001;
 __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 }
 
-static bool CHECK_DLL_IGNORE_ARCH = false;
 static bool check_dll(const std::string &model) {
-    if (cfg::CONFIGURATOR_STANDALONE || CHECK_DLL_IGNORE_ARCH) {
+    if (cfg::CONFIGURATOR_STANDALONE) {
         return fileutils::file_exists(MODULE_PATH / model);
     } else {
         return fileutils::verify_header_pe(MODULE_PATH / model);
@@ -180,11 +179,22 @@ static bool check_dll(const std::string &model) {
 void dump_button_bindings(std::vector<Button> *buttons);
 void dump_analog_bindings();
 
-int main_implementation(int argc, char *argv[]) {
+int main(int argc, char *argv[]) {
 
-    // remember argv, argv
+    // determine startup mode before initializing the exception handler
     LAUNCHER_ARGC = argc;
     LAUNCHER_ARGV = argv;
+    cfg::CONFIGURATOR_STANDALONE = launcher::is_configurator(argc, argv);
+
+#if !SPICE_XP
+    // detach the private console created by UAC, but leave a shared terminal alone
+    if (cfg::CONFIGURATOR_STANDALONE && sysutils::is_running_as_admin()) {
+        DWORD pid;
+        if (GetConsoleProcessList(&pid, 1) == 1) {
+            FreeConsole();
+        }
+    }
+#endif
 
     // register exception handler and control handler
     launcher::signal::init();
@@ -270,7 +280,6 @@ int main_implementation(int argc, char *argv[]) {
     std::string process_priority_str = "high";
     bool cardio_enabled = false;
     bool peb_print = false;
-    bool cfg_run = false;
     bool rich_presence = false;
     bool automap = false;
     bool ssl_disable = false;
@@ -279,7 +288,7 @@ int main_implementation(int argc, char *argv[]) {
     std::optional<rawinput::MidiNoteAlgorithm> midi_algo;
 
     // parse arguments
-    LAUNCHER_OPTIONS = launcher::parse_options(argc, argv);
+    LAUNCHER_OPTIONS = launcher::parse_options(argc, argv, cfg::CONFIGURATOR_STANDALONE);
 
     // command line override (must be done before merging options with cfg)
     if (LAUNCHER_OPTIONS->OptionConflictResolution.value_bool()) {
@@ -314,12 +323,13 @@ int main_implementation(int argc, char *argv[]) {
         eamuse_autodetect_game();
     }
 
-    // grab merged game options
-    auto options_ptr = games::get_options(eamuse_get_game());
-    if (!options_ptr) {
-        options_ptr = LAUNCHER_OPTIONS.get();
+    // only a detected game needs saved options (including -runas) before elevation
+    const auto &game = eamuse_get_game();
+    auto options_ptr = LAUNCHER_OPTIONS.get();
+    if (!cfg::CONFIGURATOR_STANDALONE || (!game.empty() && Config::getInstance().getStatus())) {
+        options_ptr = games::get_options(game);
     }
-    auto &options = *options_ptr;
+    auto &options = options_ptr ? *options_ptr : *LAUNCHER_OPTIONS;
 
 #if !SPICE_XP
 
@@ -329,26 +339,20 @@ int main_implementation(int argc, char *argv[]) {
             options.AutoElevate.value_text() == "user";
         if (!skip_elevation && !sysutils::is_running_as_admin()) {
             log_info("launcher", "relaunching with administrator privileges");
-            if (sysutils::relaunch_as_admin()) {
-                exit(0);
-            } else {
-                // elevation failed or was denied by the user
-                log_fatal("launcher", "failed to launch with administrator privileges");
-                exit(1);
-            }
+            // report failed or declined elevation through the exit code only
+            exit(sysutils::relaunch_as_admin(cfg::CONFIGURATOR_STANDALONE));
         }
     }
 
 #endif // !SPICE_XP
 
-    // check options
-    // TODO: get rid of some booleans here and make use of the options directly
-    if (options.OpenConfigurator.value_bool()) {
-        CHECK_DLL_IGNORE_ARCH = true;
-        cfg::CONFIGURATOR_TYPE = cfg::ConfigType::Config;
-        cfg_run = true;
+    if (cfg::CONFIGURATOR_STANDALONE && !Config::getInstance().getStatus()) {
+        log_fatal("launcher", "could not load the configuration file: {}",
+                CONFIG_PATH_OVERRIDE.empty() ? "%APPDATA%\\spicetools.xml" : CONFIG_PATH_OVERRIDE);
     }
 
+    // check options
+    // TODO: get rid of some booleans here and make use of the options directly
     // -ea, but ignored if -url is set
     if (options.EAmusementEmulation.value_bool() &&
         !options.ServiceURL.is_active()) {
@@ -441,7 +445,7 @@ int main_implementation(int argc, char *argv[]) {
         std::pair<uint32_t, uint32_t> result;
         if (parse_width_height(options.ChangeResolution.value_text(), result)) {
             monitor_resolution = result;
-        } else if (!cfg_run && !cfg::CONFIGURATOR_STANDALONE) {
+        } else if (!cfg::CONFIGURATOR_STANDALONE) {
             log_fatal("launcher", "failed to parse -changeres");
         }
     }
@@ -595,7 +599,7 @@ int main_implementation(int argc, char *argv[]) {
         games::iidx::SUBSCREEN_OVERLAY_SIZE =
             options.spice2x_IIDXTDJSubSize.value_text();
     }
-    if (options.spice2x_IIDXLEDFontSize.is_active()) {
+    if (!cfg::CONFIGURATOR_STANDALONE && options.spice2x_IIDXLEDFontSize.is_active()) {
         overlay::windows::IIDX_SEGMENT_FONT_SIZE =
             options.spice2x_IIDXLEDFontSize.value_uint32();
     }
@@ -1010,10 +1014,10 @@ int main_implementation(int argc, char *argv[]) {
             } else {
                 log_fatal("launcher", "failed to resolve module path '{}': {}", path, err.message());
             }
+        } else {
+            MODULE_PATH = std::move(module_path);
+            SetDllDirectoryW(MODULE_PATH.c_str());
         }
-
-        MODULE_PATH = std::move(module_path);
-        SetDllDirectoryW(MODULE_PATH.c_str());
     }
     if (options.Player1Card.is_active()) {
         std::lock_guard<std::mutex> lock(CARD_OVERRIDES_LOCK);
@@ -1082,7 +1086,7 @@ int main_implementation(int argc, char *argv[]) {
     if (options.ICCAReaderPortToggle.is_active()) {
         start_reader_thread(options.ICCAReaderPortToggle.value_text(), -1);
     }
-    if (options.IntelSDEFolder.is_active()) {
+    if (!cfg::CONFIGURATOR_STANDALONE && options.IntelSDEFolder.is_active()) {
         sde_init(options.IntelSDEFolder.value_text());
     }
     if (options.AdapterNetwork.is_active()) {
@@ -1093,8 +1097,13 @@ int main_implementation(int argc, char *argv[]) {
     }
 
     if (options.APITCPPort.is_active()) {
-        api_enable = true;
-        api_port = options.APITCPPort.value_uint32();
+        const auto port = options.APITCPPort.value_uint32();
+        if (cfg::CONFIGURATOR_STANDALONE && (port == 0 || port > 65535)) {
+            log_warning("launcher", "ignoring invalid API port");
+        } else {
+            api_enable = true;
+            api_port = static_cast<unsigned short>(port);
+        }
     }
     if (options.APIPassword.is_active()) {
         api_pass = options.APIPassword.value_text();
@@ -1118,7 +1127,10 @@ int main_implementation(int argc, char *argv[]) {
         api::modules::CAPTURE_QUALITY = options.APIScreenMirrorQuality.value_uint32();
     }
     if (options.APIScreenMirrorDivide.is_active()) {
-        api::modules::CAPTURE_DIVIDE = options.APIScreenMirrorDivide.value_uint32();
+        const auto divide = options.APIScreenMirrorDivide.value_uint32();
+        if (divide > 0 || !cfg::CONFIGURATOR_STANDALONE) {
+            api::modules::CAPTURE_DIVIDE = divide;
+        }
     }
     if (options.APIStreamEnable.value_bool() && !cfg::CONFIGURATOR_STANDALONE) {
         api_stream_enable = true;
@@ -1182,7 +1194,7 @@ int main_implementation(int argc, char *argv[]) {
         // do not explicitly set GRAPHICS_9_ON_12_STATE to default here; must respect
         // legacy Graphics9On12 option from above if set
     }
-    if (options.NoLegacy.value_bool() && !cfg_run && !cfg::CONFIGURATOR_STANDALONE) {
+    if (options.NoLegacy.value_bool() && !cfg::CONFIGURATOR_STANDALONE) {
         rawinput::NOLEGACY = true;
     }
     if (options.RichPresence.value_bool()) {
@@ -1209,7 +1221,7 @@ int main_implementation(int argc, char *argv[]) {
     if (options.OverlayKeyboardNavigation.value_bool()) {
         overlay::ENABLE_KEYBOARD_NAVIGATION = true;
     }
-    if (options.OverlayScaling.is_active() && !cfg::CONFIGURATOR_STANDALONE && !cfg_run) {
+    if (options.OverlayScaling.is_active() && !cfg::CONFIGURATOR_STANDALONE) {
         const auto val = options.OverlayScaling.value_uint32();
         if (10 <= val && val <= 400 && val != 100) {
             overlay::UI_SCALE_PERCENT = options.OverlayScaling.value_uint32();
@@ -1359,7 +1371,7 @@ int main_implementation(int argc, char *argv[]) {
         std::pair<uint32_t, uint32_t> result;
         if (parse_width_height(options.spice2x_WindowSize.value_text(), result)) {
             GRAPHICS_WINDOW_SIZE = result;
-        } else if (!cfg_run && !cfg::CONFIGURATOR_STANDALONE) {
+        } else if (!cfg::CONFIGURATOR_STANDALONE) {
             log_fatal("launcher", "failed to parse -windowsize");
         }
     }
@@ -1640,12 +1652,8 @@ int main_implementation(int argc, char *argv[]) {
         for (size_t i = 0; i < std::min(api_serial_port.size(), api_serial_baud.size()); i++) {
             API_CONTROLLER->listen_serial(api_serial_port[i], api_serial_baud[i]);
         }
-        if (cfg_run) {
-            exit(spicecfg_run(sextet_devices));
-        } else {
-            while (API_CONTROLLER->server_running) {
-                Sleep(100);
-            }
+        while (API_CONTROLLER->server_running) {
+            Sleep(100);
         }
         log_fatal("launcher", "API server stopped");
     }
@@ -1836,7 +1844,7 @@ int main_implementation(int argc, char *argv[]) {
         std::pair<uint32_t, uint32_t> result;
         if (parse_width_height(options.FullscreenResolution.value_text(), result)) {
             GRAPHICS_FS_CUSTOM_RESOLUTION = result;
-        } else if (!cfg_run && !cfg::CONFIGURATOR_STANDALONE) {
+        } else if (!cfg::CONFIGURATOR_STANDALONE) {
             log_fatal("launcher", "failed to parse -forceres");
         }
     }
@@ -1845,7 +1853,7 @@ int main_implementation(int argc, char *argv[]) {
         std::pair<uint32_t, uint32_t> result;
         if (parse_width_height(options.FullscreenSubResolution.value_text(), result)) {
             GRAPHICS_FS_CUSTOM_RESOLUTION_SUB = result;
-        } else if (!cfg_run && !cfg::CONFIGURATOR_STANDALONE) {
+        } else if (!cfg::CONFIGURATOR_STANDALONE) {
             log_fatal("launcher", "failed to parse -forceressub");
         }
     }
@@ -1941,7 +1949,7 @@ int main_implementation(int argc, char *argv[]) {
     }
 
     // early hooks
-    if (!cfg_run) {
+    if (!cfg::CONFIGURATOR_STANDALONE) {
         for (auto &hook : early_hooks) {
             log_info("launcher", "loading early hook DLL {}", hook);
             libutils::print_dll_info(hook);
@@ -2403,8 +2411,7 @@ int main_implementation(int argc, char *argv[]) {
             }
 
             // usage error
-            if (!cfg::CONFIGURATOR_STANDALONE
-            && (!CHECK_DLL_IGNORE_ARCH)) {
+            if (!cfg::CONFIGURATOR_STANDALONE) {
                 log_warning(
                     "launcher",
                     "module auto detection failed!\n\n"
@@ -2567,7 +2574,7 @@ int main_implementation(int argc, char *argv[]) {
     }
 
     // run configuration utility
-    if (cfg_run || cfg::CONFIGURATOR_STANDALONE) {
+    if (cfg::CONFIGURATOR_STANDALONE) {
         // cardio thread for cfg
         if (cardio_enabled) {
             cardio_runner_start(true);
@@ -2578,7 +2585,10 @@ int main_implementation(int argc, char *argv[]) {
         }
         rawinput::set_midi_algorithm(midi_algo.value());
 
-        if (api_enable || api_debug) {
+        // only use the debug default port when no port was specified
+        const bool use_default_port = api_debug && !options.APITCPPort.is_active() &&
+                !launcher::has_flag(argc, argv, options.APITCPPort.get_definition());
+        if (api_enable || use_default_port) {
             API_CONTROLLER = std::make_unique<api::Controller>(api_port, api_pass, api_pretty);
             for (size_t i = 0; i < std::min(api_serial_port.size(), api_serial_baud.size()); i++) {
                 API_CONTROLLER->listen_serial(api_serial_port[i], api_serial_baud[i]);
@@ -2664,7 +2674,7 @@ int main_implementation(int argc, char *argv[]) {
     hotkeys::enable_input();
 
     // for certain games, show cursor if no touch is available (must be called after RI_MGR is available)
-    if (show_cursor_if_no_touch && !is_touch_available("launcher::main_implementation")) {
+    if (show_cursor_if_no_touch && !is_touch_available("launcher::main")) {
         GRAPHICS_SHOW_CURSOR = true;
     }
 
@@ -3137,9 +3147,3 @@ void dump_analog_bindings() {
             );
     }
 }
-
-#ifndef SPICETOOLS_SPICECFG_STANDALONE
-int main(int argc, char *argv[]) {
-    return main_implementation(argc, argv);
-}
-#endif

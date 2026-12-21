@@ -194,6 +194,21 @@ void cfg::ConfiguratorWindow::stop_timer() {
 
 cfg::ConfiguratorWindow::ConfiguratorWindow() {
 
+    // let Windows scale the editor as it did for the old DPI-unaware executable
+    using SetThreadDpiContext = HANDLE (WINAPI *)(HANDLE);
+    auto set_context = reinterpret_cast<SetThreadDpiContext>(
+            GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetThreadDpiAwarenessContext"));
+    if (!set_context || !set_context(reinterpret_cast<HANDLE>(-1))) {
+        // older Windows versions only support process-wide DPI awareness
+        if (HDC dc = GetDC(nullptr)) {
+            const int dpi = GetDeviceCaps(dc, LOGPIXELSX);
+            ReleaseDC(nullptr, dc);
+            if (dpi > 96) {
+                overlay::UI_SCALE_PERCENT = MulDiv(dpi, 100, 96);
+            }
+        }
+    }
+
     // register the window class
     WNDCLASS wc {};
     wc.lpfnWndProc = ConfiguratorWindow::window_proc;
@@ -214,8 +229,8 @@ cfg::ConfiguratorWindow::ConfiguratorWindow() {
     // determine window title
     if (cfg::CONFIGURATOR_TYPE == cfg::ConfigType::Config) {
         WINDOW_TITLE = "spice2x config (" + to_string(VERSION_STRING_CFG) + ")";
-        WINDOW_SIZE_X = 800;
-        WINDOW_SIZE_Y = 600;
+        WINDOW_SIZE_X = static_cast<int>(overlay::apply_scaling(800));
+        WINDOW_SIZE_Y = static_cast<int>(overlay::apply_scaling(600));
     }
     this->client_width = WINDOW_SIZE_X;
     this->client_height = WINDOW_SIZE_Y;
@@ -317,7 +332,9 @@ LRESULT CALLBACK cfg::ConfiguratorWindow::window_proc(HWND hWnd, UINT uMsg, WPAR
             // point where the tabs/controls become unusable. The minimum is
             // expressed in client-area pixels and converted to a full window
             // size that accounts for the current frame/title-bar style.
-            RECT rc = { 0, 0, WINDOW_MIN_SIZE_X, WINDOW_MIN_SIZE_Y };
+            RECT rc = { 0, 0,
+                    static_cast<LONG>(overlay::apply_scaling(WINDOW_MIN_SIZE_X)),
+                    static_cast<LONG>(overlay::apply_scaling(WINDOW_MIN_SIZE_Y)) };
             DWORD style = static_cast<DWORD>(GetWindowLongPtrW(hWnd, GWL_STYLE));
             DWORD ex_style = static_cast<DWORD>(GetWindowLongPtrW(hWnd, GWL_EXSTYLE));
             if (AdjustWindowRectEx(&rc, style, FALSE, ex_style)) {

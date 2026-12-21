@@ -33,7 +33,7 @@ namespace sysutils {
 #if !SPICE_XP
 
     bool is_running_as_admin();
-    bool relaunch_as_admin();
+    int relaunch_as_admin(bool configurator);
 
 #endif // !SPICE_XP
 }
