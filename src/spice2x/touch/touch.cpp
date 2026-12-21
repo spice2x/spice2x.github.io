@@ -20,6 +20,7 @@
 #include "util/detour.h"
 #include "util/libutils.h"
 #include "util/logging.h"
+#include "util/sysutils.h"
 #include "util/time.h"
 #include "util/utils.h"
 
@@ -536,6 +537,19 @@ static LRESULT CALLBACK SpiceTouchWndProc(HWND hWnd, UINT msg, WPARAM wParam, LP
         return result.return_value;
     }
 
+    // Under Wine/Xwayland, emulated mouse events on a touch monitor can carry
+    // the touch signature even when no Windows touch device provides WM_TOUCH.
+    const bool wine_mouse_panel = GRAPHICS_IIDX_WSUB && hWnd == TDJ_SUBSCREEN_WINDOW
+        && TOUCH_HANDLER == nullptr && sysutils::is_wine();
+    if (wine_mouse_panel) {
+        if (msg == WM_MOUSEACTIVATE) {
+            return MA_NOACTIVATE;
+        }
+        if (msg == WM_LBUTTONDBLCLK) {
+            msg = WM_LBUTTONDOWN;
+        }
+    }
+
     if (result.action == ACTION_PASS) {
 
         // parse mouse messages
@@ -543,7 +557,7 @@ static LRESULT CALLBACK SpiceTouchWndProc(HWND hWnd, UINT msg, WPARAM wParam, LP
             case WM_LBUTTONDOWN: {
                 // check if mouse is enabled
                 if (SPICETOUCH_ENABLE_MOUSE) {
-                    if (is_mouse_message_from_touchscreen()) {
+                    if (!wine_mouse_panel && is_mouse_message_from_touchscreen()) {
                         return 0;
                     }
 
@@ -586,7 +600,7 @@ static LRESULT CALLBACK SpiceTouchWndProc(HWND hWnd, UINT msg, WPARAM wParam, LP
             case WM_MOUSEMOVE: {
                 // check if mouse is enabled
                 if (SPICETOUCH_ENABLE_MOUSE) {
-                    if (is_mouse_message_from_touchscreen()) {
+                    if (!wine_mouse_panel && is_mouse_message_from_touchscreen()) {
                         return 0;
                     }
 
@@ -625,7 +639,7 @@ static LRESULT CALLBACK SpiceTouchWndProc(HWND hWnd, UINT msg, WPARAM wParam, LP
             case WM_LBUTTONUP: {
                 // check if mouse is enabled
                 if (SPICETOUCH_ENABLE_MOUSE) {
-                    if (is_mouse_message_from_touchscreen()) {
+                    if (!wine_mouse_panel && is_mouse_message_from_touchscreen()) {
                         return 0;
                     }
 

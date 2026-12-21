@@ -17,8 +17,10 @@
 #include "overlay/overlay.h"
 #include "overlay/windows/generic_sub.h"
 #include "touch/touch.h"
+#include "misc/wine_mouse_contacts.h"
 #include "util/detour.h"
 #include "util/logging.h"
+#include "util/sysutils.h"
 #include "util/time.h"
 #include "util/utils.h"
 #include "rawinput/touch.h"
@@ -182,6 +184,9 @@ namespace wintouchemu {
                     // touch was received on subscreen window.
                     RECT clientRect {};
                     GetClientRect(TDJ_SUBSCREEN_WINDOW, &clientRect);
+                    if (clientRect.right <= 0 || clientRect.bottom <= 0) {
+                        return FALSE;
+                    }
                     x = (float) x / clientRect.right * SPICETOUCH_TOUCH_WIDTH + SPICETOUCH_TOUCH_X;
                     y = (float) y / clientRect.bottom * SPICETOUCH_TOUCH_HEIGHT + SPICETOUCH_TOUCH_Y;
                 } else if (overlay::OVERLAY) {
@@ -229,6 +234,15 @@ namespace wintouchemu {
                 touch_input->dwExtraInfo = 0;
                 touch_input->cxContact = 0;
                 touch_input->cyContact = 0;
+
+                if (GRAPHICS_IIDX_WSUB && touch_event->mouse && touch_input->dwFlags && sysutils::is_wine()) {
+                    touch_input->dwFlags |= TOUCHEVENTF_PRIMARY;
+                    if (touch_event->type != TOUCH_UP) {
+                        touch_input->dwFlags |= TOUCHEVENTF_INRANGE;
+                    }
+                    touch_input->dwTime = GetTickCount();
+                    touch_input->dwMask = TOUCHINPUTMASKF_TIMEFROMSYSTEM;
+                }
 
                 if (avs::game::is_model("KFC") &&
                     rawinput::touch::DISPLAY_INITIALIZED &&
@@ -453,6 +467,20 @@ namespace wintouchemu {
             // get touch events
             TOUCH_EVENTS.clear();
             touch_get_events(TOUCH_EVENTS);
+
+            if (GRAPHICS_IIDX_WSUB && sysutils::is_wine()) {
+                static WineMouseContacts mouse_contacts;
+                mouse_contacts.prepare_frame(TOUCH_EVENTS);
+                if (TOUCH_EVENTS.empty()) {
+                    return;
+                }
+                last_touch_event = now;
+                update_spicetouch_window_dimensions(hWnd);
+                SendMessageA(hWnd, WM_TOUCH, TOUCH_EVENTS.size(),
+                        reinterpret_cast<LPARAM>(GetTouchInputInfoHook));
+                TOUCH_EVENTS.clear();
+                return;
+            }
 
             // get touch points
             TOUCH_POINTS.clear();

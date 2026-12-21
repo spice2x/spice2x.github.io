@@ -32,6 +32,7 @@
 #include "util/detour.h"
 #include "util/logging.h"
 #include "util/fileutils.h"
+#include "util/sysutils.h"
 #include "util/utils.h"
 #include "misc/wintouchemu.h"
 #include "touch/native/inject.h"
@@ -659,6 +660,11 @@ static HWND WINAPI CreateWindowExA_hook(DWORD dwExStyle, LPCSTR lpClassName, LPC
         is_gfdm_sub_window && gitadora_should_allow_small_resize();
 
     // update style / ex-style
+    // Under Wine, keep focus on the main IIDX window (which owns WM_TOUCH)
+    // when clicking the separate TDJ subscreen panel.
+    if (is_tdj_sub_window && GRAPHICS_IIDX_WSUB && !games::iidx::NATIVE_TOUCH && sysutils::is_wine()) {
+        dwExStyle |= WS_EX_NOACTIVATE;
+    }
     if (is_tdj_sub_window || is_sdvx_sub_window || is_gfdm_sub_window || is_popn_sub_window) {
         // hide maximize button (prevent misaligned touches)
         if (!allow_gfdm_small_resize) {

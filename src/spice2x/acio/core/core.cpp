@@ -1,10 +1,12 @@
 #include "core.h"
 
 #include "avs/game.h"
+#include "hooks/graphics/graphics.h"
 #include "launcher/launcher.h"
 #include "misc/wintouchemu.h"
 #include "rawinput/rawinput.h"
 #include "touch/native/nativetouchhook.h"
+#include "util/sysutils.h"
 
 // static stuff
 static int ACIO_WARMUP = 0;
@@ -142,7 +144,11 @@ static int __cdecl ac_io_update(int a1) {
     RI_MGR->devices_flush_output();
 
     // update touch emulation
-    wintouchemu::update();
+    // Under Wine with a separate IIDX TDJ subscreen, touch pacing is driven by
+    // D3D9 Present; polling again here can consume multiple phases in one frame.
+    if (!(GRAPHICS_IIDX_WSUB && sysutils::is_wine())) {
+        wintouchemu::update();
+    }
     nativetouch::refresh_contact_lifetime();
 
     return 1;
