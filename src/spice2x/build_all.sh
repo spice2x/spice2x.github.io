@@ -4,17 +4,25 @@
 LANG=en_us_8859_1
 
 # report the failing command before another command changes its exit status
-set -e
+set -eE
 trap 'echo "ERROR: $BASH_COMMAND exited with status $?" >&2' ERR
 
 BUILD_TYPE="Release"
+ARCH=all
 DIST_SUFFIX=""
 IGNORE_CACHE=0
 DIST_ENABLE=1
 
 # Parse options
-while getopts "drinh" opt; do
+while getopts "a:drinh" opt; do
   case $opt in
+    a)
+      case $OPTARG in
+        x86|x64|xp32) ARCH=$OPTARG ;;
+        *) echo "Unknown architecture: $OPTARG" >&2; exit 1 ;;
+      esac
+      DIST_ENABLE=0
+      ;;
     d|r)
       if [[ $BUILD_TYPE != Release ]]; then
         echo "Specify only one of -d or -r" >&2
@@ -31,7 +39,8 @@ while getopts "drinh" opt; do
     i) IGNORE_CACHE=1 ;;
     n) DIST_ENABLE=0 ;;
     h)
-      echo "Usage: $0 [-d | -r] [-i] [-n]"
+      echo "Usage: $0 [-a x86|x64|xp32] [-d | -r] [-i] [-n]"
+      echo "  -a: Stage one CI architecture under bin/ci-<arch> without ZIP archives"
       echo "  -d: Build debug binaries with DWARF symbols"
       echo "  -r: Build optimized binaries with DWARF symbols"
       echo "  -i: Ignore build cache"
@@ -56,6 +65,9 @@ BUILDDIR_32="./cmake-build-${BUILD_TYPE,,}-32"
 BUILDDIR_64="./cmake-build-${BUILD_TYPE,,}-64"
 BUILDDIR_WINXP_32="./cmake-build-${BUILD_TYPE,,}-winxp-32"
 OUTDIR="./bin/spice2x"
+if [[ $ARCH != all ]]; then
+	OUTDIR="./bin/ci-${ARCH}/spice2x"
+fi
 OUTDIR_EXTRAS="${OUTDIR}/extras"
 
 CLEAN_BUILD=1
@@ -67,20 +79,25 @@ TARGETS_32="spicetools_spice spicetools_spice_laa spicetools_stubs_cpusbxpkm spi
 TARGETS_64="spicetools_stubs_nvEncodeAPI64 spicetools_stubs_nvcuvid spicetools_stubs_nvcuda spicetools_spice64 spicetools_sdk_sample_v0_flat_c_64 spicetools_sdk_sample_v0_cpp_64"
 TARGETS_XP32="spicetools_cfg spicetools_spice"
 
-# is the XP-compatible toolchain installed?
-XP_MUST_BUILD=0
+# the XP build supplies the launcher for all architectures
+CFG_DIR=""
+BUILD_32=0
+BUILD_64=0
 BUILD_XP_32=0
-if [ -f "$TOOLCHAIN_WINXP_32" ]; then
-	BUILD_XP_32=1;
-	# ship one launcher linked against the XP-compatible runtime
-	CFG_DIR=${BUILDDIR_WINXP_32}/spicetools/32
-elif ((XP_MUST_BUILD > 0))
-then
-	echo "WinXP 32bit toolchain not available, aborting"
-	exit 1
-else
-	TARGETS_32+=" spicetools_cfg"
-	CFG_DIR=${BUILDDIR_32}/spicetools/32
+if [[ $ARCH == all || $ARCH == x86 ]]; then BUILD_32=1; fi
+if [[ $ARCH == all || $ARCH == x64 ]]; then BUILD_64=1; fi
+if [[ $ARCH == all || $ARCH == xp32 ]]; then
+	if [[ -f $TOOLCHAIN_WINXP_32 ]]; then
+		BUILD_XP_32=1
+		CFG_DIR=${BUILDDIR_WINXP_32}/spicetools/32
+	elif [[ $ARCH == xp32 ]]; then
+		echo "WinXP 32bit toolchain not available, aborting" >&2
+		exit 1
+	else
+		echo "WinXP 32bit toolchain not available, skipping WinXP 32bit builds"
+		TARGETS_32+=" spicetools_cfg"
+		CFG_DIR=${BUILDDIR_32}/spicetools/32
+	fi
 fi
 
 # determine number of cores
@@ -116,52 +133,28 @@ else
  export CMAKE_C_COMPILER_LAUNCHER=ccache
 fi
 
+build_targets() {
+	local dir=$1 toolchain=$2 targets=$3
+	shift 3
+	echo "Building ${dir}..."
+	echo "========================="
+	if ((CLEAN_BUILD > 0))
+	then
+		rm -rf "$dir"
+	fi
+	cmake -G Ninja -S . -B "$dir" -DCMAKE_TOOLCHAIN_FILE="$toolchain" -DCMAKE_BUILD_TYPE="$BUILD_TYPE" "$@"
+	ninja -C "$dir" $targets
+}
+
 time {
-	# 32 bit
-	echo "Building 32bit targets..."
-	echo "========================="
-	if ((CLEAN_BUILD > 0))
-	then
-		rm -rf ${BUILDDIR_32}
+	if ((BUILD_32)); then
+		build_targets "$BUILDDIR_32" "$TOOLCHAIN_32" "$TARGETS_32"
 	fi
-	mkdir -p ${BUILDDIR_32}
-	pushd ${BUILDDIR_32} > /dev/null
-	cmake -G "Ninja" -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_32} -DCMAKE_BUILD_TYPE=${BUILD_TYPE} "$OLDPWD"
-	ninja ${TARGETS_32}
-	popd > /dev/null
-
-	# 64 bit
-	echo ""
-	echo "Building 64bit targets..."
-	echo "========================="
-	if ((CLEAN_BUILD > 0))
-	then
-		rm -rf ${BUILDDIR_64}
+	if ((BUILD_64)); then
+		build_targets "$BUILDDIR_64" "$TOOLCHAIN_64" "$TARGETS_64"
 	fi
-	mkdir -p ${BUILDDIR_64}
-	pushd ${BUILDDIR_64} > /dev/null
-	cmake -G "Ninja" -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_64} -DCMAKE_BUILD_TYPE=${BUILD_TYPE} "$OLDPWD"
-	ninja ${TARGETS_64}
-	popd > /dev/null
-
-	if ((BUILD_XP_32 > 0))
-	then
-		# 32 bit Windows XP
-		echo ""
-		echo "Building 32bit targets (WinXP toolchain)..."
-		echo "========================="
-		if ((CLEAN_BUILD > 0))
-		then
-			rm -rf ${BUILDDIR_WINXP_32}
-		fi
-		mkdir -p ${BUILDDIR_WINXP_32}
-		pushd ${BUILDDIR_WINXP_32} > /dev/null
-		cmake -G "Ninja" -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_WINXP_32} -DCMAKE_BUILD_TYPE=${BUILD_TYPE} -DSPICE_XP=ON "$OLDPWD"
-		ninja ${TARGETS_XP32}
-		popd > /dev/null
-	else
-		echo ""
-		echo "Skipping WinXP 32bit builds, toolchain not specified"
+	if ((BUILD_XP_32)); then
+		build_targets "$BUILDDIR_WINXP_32" "$TOOLCHAIN_WINXP_32" "$TARGETS_XP32" -DSPICE_XP=ON
 	fi
 
 	echo ""
@@ -169,27 +162,21 @@ time {
 	echo "==========================="
 }
 
-echo ""
-echo "Checking Win7 compatibility..."
-echo "============================="
+BIN32=${BUILDDIR_32}/spicetools/32
+BIN64=${BUILDDIR_64}/spicetools/64
 if ! command -v windows_dll_compat_checker &> /dev/null; then
-	echo "WARNING: windows_dll_compat_checker not found, skipping Win7 compatibility check"
+	echo "WARNING: windows_dll_compat_checker not found, skipping compatibility checks"
 else
-	windows_dll_compat_checker -s PREMADE/konami_win7_museca_x86_64.ini \
-		${BUILDDIR_64}/spicetools/64/spice64.exe
-	windows_dll_compat_checker -s PREMADE/konami_win7_museca_x86_64_32bit_dlls.ini \
-		${CFG_DIR}/spicecfg.exe \
-		${BUILDDIR_32}/spicetools/32/spice.exe
-fi
-
-if ((BUILD_XP_32 > 0))
-then
-	echo ""
-	echo "Checking XP compatibility..."
-	echo "============================="
-	if ! command -v windows_dll_compat_checker &> /dev/null; then
-		echo "WARNING: windows_dll_compat_checker not found, skipping XP compatibility check"
-	else
+	if ((BUILD_64)); then
+		windows_dll_compat_checker -s PREMADE/konami_win7_museca_x86_64.ini ${BIN64}/spice64.exe
+	fi
+	if ((BUILD_32)); then
+		windows_dll_compat_checker -s PREMADE/konami_win7_museca_x86_64_32bit_dlls.ini ${BIN32}/spice.exe
+	fi
+	if [[ -n $CFG_DIR ]]; then
+		windows_dll_compat_checker -s PREMADE/konami_win7_museca_x86_64_32bit_dlls.ini ${CFG_DIR}/spicecfg.exe
+	fi
+	if ((BUILD_XP_32)); then
 		windows_dll_compat_checker -s PREMADE/konami_winxp_jubeat_i686.ini \
 			${CFG_DIR}/spicecfg.exe \
 			${BUILDDIR_WINXP_32}/spicetools/32/spice.exe
@@ -200,25 +187,32 @@ fi
 echo "Copy files to output directory..."
 
 rm -rf ${OUTDIR}
-mkdir -p ${OUTDIR}/stubs/{32,64}
-mkdir -p ${OUTDIR_EXTRAS}/largeaddressaware
-mkdir -p ${OUTDIR_EXTRAS}/sdk/samples/{32,64}
-mkdir -p ${OUTDIR_EXTRAS}/updater
-
-BIN32=${BUILDDIR_32}/spicetools/32
-BIN64=${BUILDDIR_64}/spicetools/64
-cp ${CFG_DIR}/spicecfg.exe ${BIN32}/spice.exe ${BIN64}/spice64.exe ${OUTDIR}
-cp ${BIN32}/spice_laa.exe ${OUTDIR_EXTRAS}/largeaddressaware/spice.exe
-cp ${BIN64}/{nvEncodeAPI64,nvcuda,nvcuvid}.dll ${OUTDIR}/stubs/64
-cp ${BIN32}/cpusbxpkm.dll ${OUTDIR}/stubs/32
-cp ${BIN32}/sdk_sample_v0_flat_c.dll ${OUTDIR_EXTRAS}/sdk/samples/32/v0_flat_c.dll
-cp ${BIN64}/sdk_sample_v0_flat_c.dll ${OUTDIR_EXTRAS}/sdk/samples/64/v0_flat_c.dll
-cp ${BIN64}/sdk_sample_v0_cpp.dll ${OUTDIR_EXTRAS}/sdk/samples/64/v0_cpp.dll
+mkdir -p ${OUTDIR}
+if [[ -n $CFG_DIR ]]; then
+	cp ${CFG_DIR}/spicecfg.exe ${OUTDIR}
+fi
+if ((BUILD_64)); then
+	mkdir -p ${OUTDIR}/stubs/64 ${OUTDIR_EXTRAS}/sdk/samples/64
+	cp ${BIN64}/spice64.exe ${OUTDIR}
+	cp ${BIN64}/{nvEncodeAPI64,nvcuda,nvcuvid}.dll ${OUTDIR}/stubs/64
+	cp ${BIN64}/sdk_sample_v0_flat_c.dll ${OUTDIR_EXTRAS}/sdk/samples/64/v0_flat_c.dll
+	cp ${BIN64}/sdk_sample_v0_cpp.dll ${OUTDIR_EXTRAS}/sdk/samples/64/v0_cpp.dll
+fi
 if ((BUILD_XP_32 > 0))
 then
 	mkdir -p ${OUTDIR_EXTRAS}/winxp
 	cp ${BUILDDIR_WINXP_32}/spicetools/32/spice.exe ${OUTDIR_EXTRAS}/winxp
 fi
+
+# the x86 job also stages the architecture-independent files
+if ((!BUILD_32)); then
+	exit 0
+fi
+mkdir -p ${OUTDIR}/stubs/32 ${OUTDIR_EXTRAS}/{largeaddressaware,sdk/samples/32,updater}
+cp ${BIN32}/spice.exe ${OUTDIR}
+cp ${BIN32}/spice_laa.exe ${OUTDIR_EXTRAS}/largeaddressaware/spice.exe
+cp ${BIN32}/cpusbxpkm.dll ${OUTDIR}/stubs/32
+cp ${BIN32}/sdk_sample_v0_flat_c.dll ${OUTDIR_EXTRAS}/sdk/samples/32/v0_flat_c.dll
 
 # pack source files to output directory
 if ((INCLUDE_SRC > 0))

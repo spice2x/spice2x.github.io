@@ -13,48 +13,73 @@ concurrency:
 
 jobs:
   fw-ci:
-    name: ${{ matrix.config == 'Release' && 'Build' || format('Build ({0})', matrix.config) }}
+    name: Build (Release, ${{ matrix.arch }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        config: [Release, Debug, RelWithDebInfo]
-        event: ['${{ github.event_name }}']
-        exclude:
-          - event: push
-            config: Debug
-          - event: push
-            config: RelWithDebInfo
+        arch: [x86, x64, xp32]
     env:
-      FLAGS_Release: -n
-      FLAGS_Debug: -d -n
-      FLAGS_RelWithDebInfo: -r -n
+      CCACHE_DIR: ${{ github.workspace }}/src/spice2x/.ccache
     defaults:
       run:
         working-directory: ./src/spice2x
     steps:
       - uses: actions/checkout@v5
-      - name: Set ccache environment variables
-        run: |
-          echo "CCACHE_DIR=${{ github.workspace }}/src/spice2x/.ccache" >> $GITHUB_ENV
       - name: Install ccache
         uses: hendrikmuhs/ccache-action@v1.2.23
         with:
-          key: docker-${{ matrix.config }}
+          key: docker-Release-${{ matrix.arch }}
           max-size: 2GB
+      - name: Compile
+        run: ./build_docker.sh -a ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-${{ matrix.arch }}
+          path: src/spice2x/bin/ci-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 1
+
+  assemble:
+    name: Build
+    needs: fw-ci
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
       - name: Calculate commit SHA
-        if: matrix.config == 'Release'
         run: |
           calculatedSha=$(git rev-parse --short ${{ github.sha }})
           echo "COMMIT_SHORT_SHA=$calculatedSha" >> $GITHUB_ENV
-      - name: Compile
-        run: ./build_docker.sh ${{ env[format('FLAGS_{0}', matrix.config)] }}
-      - uses: actions/upload-artifact@v6
-        if: matrix.config == 'Release'
+      - uses: actions/upload-artifact/merge@v6
         with:
           name: spice2x-ci-${{ env.COMMIT_SHORT_SHA }}
-          path: src/spice2x/bin
-          if-no-files-found: error
+          pattern: release-*
+          delete-merged: true
+
+  symbols:
+    name: Build (${{ matrix.config }})
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/src/spice2x/.ccache
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - config: Debug
+            flags: -d
+          - config: RelWithDebInfo
+            flags: -r
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install ccache
+        uses: hendrikmuhs/ccache-action@v1.2.23
+        with:
+          key: docker-${{ matrix.config }}-x64
+          max-size: 2GB
+      - name: Compile
+        working-directory: ./src/spice2x
+        run: ./build_docker.sh -a x64 ${{ matrix.flags }}
 
   msvc-ci:
     name: Build (MSVC ${{ matrix.arch }}-bit)
