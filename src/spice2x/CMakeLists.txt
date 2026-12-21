@@ -902,7 +902,7 @@ endif()
 
 # kbt.dll
 set(SOURCE_FILES stubs/stubs.cpp)
-add_library(spicetools_stubs_kbt SHARED ${SOURCE_FILES} stubs/stubs.def)
+add_library(spicetools_stubs_kbt SHARED EXCLUDE_FROM_ALL ${SOURCE_FILES} stubs/stubs.def)
 target_link_libraries(spicetools_stubs_kbt PRIVATE fmt::fmt)
 set_target_properties(spicetools_stubs_kbt PROPERTIES PREFIX "")
 set_target_properties(spicetools_stubs_kbt PROPERTIES OUTPUT_NAME "kbt")
@@ -913,7 +913,7 @@ if(NOT MSVC)
 endif()
 
 # kbt.dll 64bit
-add_library(spicetools_stubs_kbt64 SHARED ${SOURCE_FILES} stubs/stubs.def)
+add_library(spicetools_stubs_kbt64 SHARED EXCLUDE_FROM_ALL ${SOURCE_FILES} stubs/stubs.def)
 target_link_libraries(spicetools_stubs_kbt64 PRIVATE fmt::fmt)
 set_target_properties(spicetools_stubs_kbt64 PROPERTIES PREFIX "")
 set_target_properties(spicetools_stubs_kbt64 PROPERTIES OUTPUT_NAME "kbt")
@@ -925,7 +925,7 @@ endif()
 
 # kld.dll
 set(SOURCE_FILES stubs/stubs.cpp)
-add_library(spicetools_stubs_kld SHARED ${SOURCE_FILES} stubs/stubs.def)
+add_library(spicetools_stubs_kld SHARED EXCLUDE_FROM_ALL ${SOURCE_FILES} stubs/stubs.def)
 target_link_libraries(spicetools_stubs_kld PRIVATE fmt::fmt)
 set_target_properties(spicetools_stubs_kld PROPERTIES PREFIX "")
 set_target_properties(spicetools_stubs_kld PROPERTIES OUTPUT_NAME "kld")
@@ -936,7 +936,7 @@ if(NOT MSVC)
 endif()
 
 # kld.dll 64bit
-add_library(spicetools_stubs_kld64 SHARED ${SOURCE_FILES} stubs/stubs.def)
+add_library(spicetools_stubs_kld64 SHARED EXCLUDE_FROM_ALL ${SOURCE_FILES} stubs/stubs.def)
 target_link_libraries(spicetools_stubs_kld64 PRIVATE fmt::fmt)
 set_target_properties(spicetools_stubs_kld64 PROPERTIES PREFIX "")
 set_target_properties(spicetools_stubs_kld64 PROPERTIES OUTPUT_NAME "kld")
