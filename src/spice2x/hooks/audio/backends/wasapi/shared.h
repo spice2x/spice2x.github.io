@@ -7,6 +7,8 @@
 #include <mmreg.h>
 #include <audioclient.h>
 
+#include "popn_tail_repair.h"
+
 struct IAudioRenderClient;
 
 namespace hooks::audio {
@@ -19,6 +21,9 @@ namespace hooks::audio {
         // true once apply() has redirected an exclusive request. gates the buffer clamp; stays false
         // for a natively-shared stream (it paces itself, so must not be clamped).
         bool redirected_from_exclusive = false;
+
+        // when true, inspect 441-frame stereo blocks for repeated missing final frames under Wine.
+        bool repair_popn_tail = false;
 
         // whether an exclusive-mode request should be redirected, given the -wasapishared option.
         // only PCM / float is eligible; bitstream (AC-3 / DTS) is left in exclusive mode.
@@ -64,6 +69,7 @@ namespace hooks::audio {
                 const WAVEFORMATEXTENSIBLE &device_format, float boost);
 
     private:
+        PopnTailRepair popn_tail;
 
         // frames currently queued in the FIFO and not yet handed to the device.
         UINT32 pending_frames() const;

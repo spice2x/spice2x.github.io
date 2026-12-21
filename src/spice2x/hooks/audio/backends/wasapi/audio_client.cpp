@@ -5,12 +5,14 @@
 
 #include "avs/game.h"
 #include "games/gitadora/gitadora.h"
+#include "games/popn/popn.h"
 #include "hooks/audio/audio.h"
 #include "hooks/audio/util.h"
 #include "hooks/audio/backends/wasapi/util.h"
 #include "hooks/audio/implementations/asio.h"
 #include "hooks/audio/implementations/wave_out.h"
 //#include "util/co_task_mem_ptr.h"
+#include "util/sysutils.h"
 #include "util/utils.h"
 
 #include "defs.h"
@@ -183,9 +185,9 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::Initialize(
     WAVEFORMATEXTENSIBLE resample_storage = {};
     const WAVEFORMATEX *device_format = pFormat;
 
-#if SPICE_LINUX
     WAVEFORMATEXTENSIBLE full_width_storage = {};
-    if (this->shared.redirected_from_exclusive &&
+    if (sysutils::is_wine() &&
+        this->shared.redirected_from_exclusive &&
         pFormat->wFormatTag == WAVE_FORMAT_EXTENSIBLE &&
         pFormat->cbSize == sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX) &&
         pFormat->wBitsPerSample == 32) {
@@ -202,10 +204,9 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::Initialize(
             full_width_storage = *ext;
             full_width_storage.Samples.wValidBitsPerSample = 32;
             device_format = &full_width_storage.Format;
-            log_info("audio::wasapi", "using 32-bit PCM for Linux shared-mode 24-in-32 audio");
+            log_info("audio::wasapi", "using 32-bit PCM for Wine shared-mode 24-in-32 audio");
         }
     }
-#endif
 
     if (!this->shared.redirected_from_exclusive) {
 
@@ -324,6 +325,12 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::Initialize(
     if (this->shared.redirected_from_exclusive) {
         this->shared.enable_bridge(
                 device_format->nChannels * (device_format->wBitsPerSample / 8));
+        this->shared.repair_popn_tail = sysutils::is_wine() && games::popn::is_pikapika_model()
+            && device_format == &full_width_storage.Format
+            && device_format->nChannels == 2 && device_format->nSamplesPerSec == 44100;
+        if (this->shared.repair_popn_tail) {
+            log_info("audio::wasapi", "checking PikaPika stereo buffers for missing final frames");
+        }
     }
 
     hooks::audio::set_active_client(this, "WrappedIAudioClient::Initialize");

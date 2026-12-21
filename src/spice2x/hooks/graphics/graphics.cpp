@@ -689,7 +689,7 @@ static HWND WINAPI CreateWindowExA_hook(DWORD dwExStyle, LPCSTR lpClassName, LPC
         graphics_gitadora_apply_window_style(dwStyle, dwExStyle);
     }
 
-    if (is_sdvx_sub_window) {
+    if (is_sdvx_sub_window || (is_popn_sub_window && GRAPHICS_WINDOWED)) {
         graphics_load_windowed_subscreen_parameters();
         if (GRAPHICS_WSUB_SIZE.has_value()) {
             nWidth = GRAPHICS_WSUB_WIDTH;

@@ -1394,23 +1394,29 @@ int main_implementation(int argc, char *argv[]) {
             options.GitaDoraWindowedSmallPosition.value_text();
     }
 
-    // IIDX/SDVX Windowed Subscreen
+    // IIDX/SDVX/Pop'n Windowed Subscreen
     if (options.spice2x_IIDXWindowedSubscreenSize.is_active()) {
         GRAPHICS_WSUB_SIZE = options.spice2x_IIDXWindowedSubscreenSize.value_text();
     } else if (options.SDVXWindowedSubscreenSize.is_active()) {
         GRAPHICS_WSUB_SIZE = options.SDVXWindowedSubscreenSize.value_text();
+    } else if (options.PopnWindowedSubscreenSize.is_active()) {
+        GRAPHICS_WSUB_SIZE = options.PopnWindowedSubscreenSize.value_text();
     }
     if (options.spice2x_IIDXWindowedSubscreenPosition.is_active()) {
         GRAPHICS_WSUB_POS = options.spice2x_IIDXWindowedSubscreenPosition.value_text();
     } else if (options.SDVXWindowedSubscreenPosition.is_active()) {
         GRAPHICS_WSUB_POS = options.SDVXWindowedSubscreenPosition.value_text();
+    } else if (options.PopnWindowedSubscreenPosition.is_active()) {
+        GRAPHICS_WSUB_POS = options.PopnWindowedSubscreenPosition.value_text();
     }
     if (options.IIDXWindowedSubscreenBorderless.value_bool() ||
-        options.SDVXWindowedSubscreenBorderless.value_bool()) {
+        options.SDVXWindowedSubscreenBorderless.value_bool() ||
+        options.PopnWindowedSubscreenBorderless.value_bool()) {
         GRAPHICS_WSUB_BORDERLESS = true;
     }
     if (options.IIDXWindowedSubscreenAlwaysOnTop.value_bool() ||
-        options.SDVXWindowedSubscreenAlwaysOnTop.value_bool()) {
+        options.SDVXWindowedSubscreenAlwaysOnTop.value_bool() ||
+        options.PopnWindowedSubscreenAlwaysOnTop.value_bool()) {
         GRAPHICS_WSUB_ALWAYS_ON_TOP = true;
     }
     if (options.IIDXSubMonitorOverride.is_active()) {

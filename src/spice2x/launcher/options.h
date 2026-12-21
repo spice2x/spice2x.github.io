@@ -324,6 +324,10 @@ namespace launcher {
         T SDVXWindowedSubscreenPosition;
         T SDVXWindowedSubscreenBorderless;
         T SDVXWindowedSubscreenAlwaysOnTop;
+        T PopnWindowedSubscreenSize;
+        T PopnWindowedSubscreenPosition;
+        T PopnWindowedSubscreenBorderless;
+        T PopnWindowedSubscreenAlwaysOnTop;
         T LovePlusCamEnable;
         T LovePlusPrinterOutputPath;
         T LovePlusPrinterOutputClear;
