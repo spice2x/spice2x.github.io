@@ -47,15 +47,12 @@ GIT_HEAD=$(git rev-parse HEAD || echo "none")
 TOOLCHAIN_32="${TOOLCHAIN_32:-"/usr/share/mingw/toolchain-i686-w64-mingw32.cmake"}"
 TOOLCHAIN_64="${TOOLCHAIN_64:-"/usr/share/mingw/toolchain-x86_64-w64-mingw32.cmake"}"
 TOOLCHAIN_WINXP_32="${TOOLCHAIN_WINXP_32:-"/opt/llvm-mingw-xp/toolchain-files/cmake/i686-mingw32-clang.cmake"}"
-TOOLCHAIN_WINXP_64="${TOOLCHAIN_WINXP_64:-"/opt/llvm-mingw-xp/toolchain-files/cmake/x86_64-mingw32-clang.cmake"}"
 BUILDDIR_32_RELEASE="./cmake-build-release-32"
 BUILDDIR_32_DEBUG="./cmake-build-debug-32"
 BUILDDIR_64_RELEASE="./cmake-build-release-64"
 BUILDDIR_64_DEBUG="./cmake-build-debug-64"
 BUILDDIR_WINXP_32_RELEASE="./cmake-build-release-winxp-32"
 BUILDDIR_WINXP_32_DEBUG="./cmake-build-debug-winxp-32"
-BUILDDIR_WINXP_64_RELEASE="./cmake-build-release-winxp-64"
-BUILDDIR_WINXP_64_DEBUG="./cmake-build-debug-winxp-64"
 DEBUG=0
 OUTDIR="./bin/spice2x"
 OUTDIR_EXTRAS="./bin/spice2x/extras"
@@ -73,39 +70,30 @@ DIST_COMMENT=${DIST_NAME}$'\n'"$GIT_BRANCH - $GIT_HEAD"$'\nThank you for playing
 TARGETS_32="spicetools_stubs_kbt spicetools_stubs_kld spicetools_cfg spicetools_spice spicetools_spice_laa spicetools_stubs_cpusbxpkm spicetools_sdk_sample_v0_flat_c_32"
 TARGETS_64="spicetools_stubs_kbt64 spicetools_stubs_kld64 spicetools_stubs_nvEncodeAPI64 spicetools_stubs_nvcuvid spicetools_stubs_nvcuda spicetools_spice64 spicetools_sdk_sample_v0_flat_c_64 spicetools_sdk_sample_v0_cpp_64"
 TARGETS_XP32="spicetools_cfg spicetools_spice"
-TARGETS_XP64="spicetools_spice64"
 
 # determine build type
 BUILD_TYPE="Release"
 BUILDDIR_32=${BUILDDIR_32_RELEASE}
 BUILDDIR_64=${BUILDDIR_64_RELEASE}
 BUILDDIR_WINXP_32=${BUILDDIR_WINXP_32_RELEASE}
-BUILDDIR_WINXP_64=${BUILDDIR_WINXP_64_RELEASE}
 if ((DEBUG > 0))
 then
 	BUILD_TYPE="Debug"
 	BUILDDIR_32=${BUILDDIR_32_DEBUG}
 	BUILDDIR_64=${BUILDDIR_64_DEBUG}
 	BUILDDIR_WINXP_32=${BUILDDIR_WINXP_32_DEBUG}
-	BUILDDIR_WINXP_64=${BUILDDIR_WINXP_64_DEBUG}
 	DIST_NAME=$(echo "${DIST_NAME}" | sed 's/\.[^.]*$/-dbg&/')
 fi
 
 # is the XP-compatible toolchain installed?
 XP_MUST_BUILD=0
-# 64-bit WinXP builds are disabled by default; set to 1 to opt in
-BUILD_XP_64_ENABLE=0
 BUILD_XP_32=0
-BUILD_XP_64=0
 if [ -f "$TOOLCHAIN_WINXP_32" ]; then
 	BUILD_XP_32=1;
 elif ((XP_MUST_BUILD > 0))
 then
 	echo "WinXP 32bit toolchain not available, aborting"
 	exit 1
-fi
-if ((BUILD_XP_64_ENABLE > 0)) && [ -f "$TOOLCHAIN_WINXP_64" ]; then
-	BUILD_XP_64=1;
 fi
 
 # determine number of cores
@@ -126,12 +114,6 @@ then
 	echo "Toolchain for WinXP 32bit targets: $TOOLCHAIN_WINXP_32"
 else
 	echo "WinXP 32bit toolchain not available, skipping WinXP 32bit builds"
-fi
-if ((BUILD_XP_64 > 0))
-then
-	echo "Toolchain for WinXP 64bit targets: $TOOLCHAIN_WINXP_64"
-else
-	echo "WinXP 64bit builds disabled, skipping WinXP 64bit builds"
 fi
 echo "Distribution Name: $DIST_NAME"
 echo "Build Type: $BUILD_TYPE"
@@ -192,25 +174,6 @@ time (
 		echo "Skipping WinXP 32bit builds, toolchain not specified"
 	fi
 
-	if ((BUILD_XP_64 > 0))
-	then
-		# 64 bit Windows XP
-		echo ""
-		echo "Building 64bit targets (WinXP toolchain)..."
-		echo "========================="
-		if ((CLEAN_BUILD > 0))
-		then
-			rm -rf ${BUILDDIR_WINXP_64}
-		fi
-		mkdir -p ${BUILDDIR_WINXP_64}
-		pushd ${BUILDDIR_WINXP_64} > /dev/null
-		cmake -G "Ninja" -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_WINXP_64} -DCMAKE_BUILD_TYPE=${BUILD_TYPE} -DSPICE_XP=ON "$OLDPWD" && ninja ${TARGETS_XP64}
-		popd > /dev/null
-	else
-		echo ""
-		echo "Skipping WinXP 64bit builds"
-	fi
-
 	echo ""
 	echo "Compilation process done :)"
 	echo "==========================="
@@ -229,7 +192,7 @@ else
 		${BUILDDIR_32}/spicetools/32/spice.exe
 fi
 
-if ((BUILD_XP_32 > 0)) || ((BUILD_XP_64 > 0))
+if ((BUILD_XP_32 > 0))
 then
 	echo ""
 	echo "Checking XP compatibility..."
@@ -237,17 +200,9 @@ then
 	if ! command -v windows_dll_compat_checker &> /dev/null; then
 		echo "WARNING: windows_dll_compat_checker not found, skipping XP compatibility check"
 	else
-		if ((BUILD_XP_64 > 0))
-		then
-			windows_dll_compat_checker -s PREMADE/winxp_x86_64.ini \
-				${BUILDDIR_WINXP_64}/spicetools/64/spice64.exe
-		fi
-		if ((BUILD_XP_32 > 0))
-		then
-			windows_dll_compat_checker -s PREMADE/konami_winxp_jubeat_i686.ini \
-				${BUILDDIR_WINXP_32}/spicetools/spicecfg.exe \
-				${BUILDDIR_WINXP_32}/spicetools/32/spice.exe
-		fi
+		windows_dll_compat_checker -s PREMADE/konami_winxp_jubeat_i686.ini \
+			${BUILDDIR_WINXP_32}/spicetools/spicecfg.exe \
+			${BUILDDIR_WINXP_32}/spicetools/32/spice.exe
 	fi
 fi
 
@@ -309,7 +264,7 @@ mkdir -p ${OUTDIR_EXTRAS}/largeaddressaware
 mkdir -p ${OUTDIR_EXTRAS}/sdk/samples/32
 mkdir -p ${OUTDIR_EXTRAS}/sdk/samples/64
 mkdir -p ${OUTDIR_EXTRAS}/updater
-if ((BUILD_XP_32 > 0)) || ((BUILD_XP_64 > 0))
+if ((BUILD_XP_32 > 0))
 then
 mkdir -p ${OUTDIR_EXTRAS}/winxp
 fi
@@ -340,10 +295,6 @@ else
 	then
 		cp ${BUILDDIR_WINXP_32}/spicetools/spicecfg.exe ${OUTDIR_EXTRAS}/winxp 2>/dev/null
 		cp ${BUILDDIR_WINXP_32}/spicetools/32/spice.exe ${OUTDIR_EXTRAS}/winxp 2>/dev/null
-	fi
-	if ((BUILD_XP_64 > 0))
-	then
-		cp ${BUILDDIR_WINXP_64}/spicetools/64/spice64.exe ${OUTDIR_EXTRAS}/winxp 2>/dev/null
 	fi
 fi
 
