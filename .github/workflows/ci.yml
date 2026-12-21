@@ -57,7 +57,7 @@ jobs:
           delete-merged: true
 
   symbols:
-    name: Build (${{ matrix.config }})
+    name: Build with symbols
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     env:
