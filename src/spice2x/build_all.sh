@@ -67,7 +67,7 @@ DIST_FOLDER="./dist"
 DIST_NAME="spice2x-$(date +%y)-$(date +%m)-$(date +%d).zip"
 DIST_NAME_EXTRAS="spice2x-$(date +%y)-$(date +%m)-$(date +%d)-full.zip"
 DIST_COMMENT=${DIST_NAME}$'\n'"$GIT_BRANCH - $GIT_HEAD"$'\nThank you for playing.'
-TARGETS_32="spicetools_stubs_kbt spicetools_stubs_kld spicetools_cfg spicetools_spice spicetools_spice_laa spicetools_stubs_cpusbxpkm spicetools_sdk_sample_v0_flat_c_32"
+TARGETS_32="spicetools_stubs_kbt spicetools_stubs_kld spicetools_spice spicetools_spice_laa spicetools_stubs_cpusbxpkm spicetools_sdk_sample_v0_flat_c_32"
 TARGETS_64="spicetools_stubs_kbt64 spicetools_stubs_kld64 spicetools_stubs_nvEncodeAPI64 spicetools_stubs_nvcuvid spicetools_stubs_nvcuda spicetools_spice64 spicetools_sdk_sample_v0_flat_c_64 spicetools_sdk_sample_v0_cpp_64"
 TARGETS_XP32="spicetools_cfg spicetools_spice"
 
@@ -90,10 +90,15 @@ XP_MUST_BUILD=0
 BUILD_XP_32=0
 if [ -f "$TOOLCHAIN_WINXP_32" ]; then
 	BUILD_XP_32=1;
+	# ship one launcher linked against the XP-compatible runtime
+	CFG_DIR=${BUILDDIR_WINXP_32}/spicetools/32
 elif ((XP_MUST_BUILD > 0))
 then
 	echo "WinXP 32bit toolchain not available, aborting"
 	exit 1
+else
+	TARGETS_32+=" spicetools_cfg"
+	CFG_DIR=${BUILDDIR_32}/spicetools/32
 fi
 
 # determine number of cores
@@ -188,7 +193,7 @@ else
 	windows_dll_compat_checker -s PREMADE/konami_win7_museca_x86_64.ini \
 		${BUILDDIR_64}/spicetools/64/spice64.exe
 	windows_dll_compat_checker -s PREMADE/konami_win7_museca_x86_64_32bit_dlls.ini \
-		${BUILDDIR_32}/spicetools/spicecfg.exe \
+		${CFG_DIR}/spicecfg.exe \
 		${BUILDDIR_32}/spicetools/32/spice.exe
 fi
 
@@ -201,7 +206,7 @@ then
 		echo "WARNING: windows_dll_compat_checker not found, skipping XP compatibility check"
 	else
 		windows_dll_compat_checker -s PREMADE/konami_winxp_jubeat_i686.ini \
-			${BUILDDIR_WINXP_32}/spicetools/spicecfg.exe \
+			${CFG_DIR}/spicecfg.exe \
 			${BUILDDIR_WINXP_32}/spicetools/32/spice.exe
 	fi
 fi
@@ -212,15 +217,14 @@ then
 	echo "Generating PDBs..."
 
 	# start conversions in multiple processes if in target and binary newer than PDB
-	if [[ ${TARGETS_32} == *"spicetools_cfg"* ]] && \
-	        [[ ${BUILDDIR_32}/spicetools/spicecfg.exe -nt ${BUILDDIR_32}/spicetools/spicecfg-pdb.exe ]]; then
-	    rm -f ${BUILDDIR_32}/spicetools/spicecfg-pdb.exe ${BUILDDIR_32}/spicetools/spicecfg-pdb.pdb
+	if [[ ${CFG_DIR}/spicecfg.exe -nt ${CFG_DIR}/spicecfg-pdb.exe ]]; then
+	    rm -f ${CFG_DIR}/spicecfg-pdb.exe ${CFG_DIR}/spicecfg-pdb.pdb
 	    (wine external/cv2pdb/cv2pdb.exe \
-	        ${BUILDDIR_32}/spicetools/spicecfg.exe \
-	        ${BUILDDIR_32}/spicetools/spicecfg-pdb.exe \
-	        ${BUILDDIR_32}/spicetools/spicecfg-pdb.pdb \
+	        ${CFG_DIR}/spicecfg.exe \
+	        ${CFG_DIR}/spicecfg-pdb.exe \
+	        ${CFG_DIR}/spicecfg-pdb.pdb \
 	        &> /dev/null && \
-	        touch --reference=${BUILDDIR_32}/spicetools/spicecfg.exe ${BUILDDIR_32}/spicetools/spicecfg-pdb.exe && \
+	        touch --reference=${CFG_DIR}/spicecfg.exe ${CFG_DIR}/spicecfg-pdb.exe && \
 	        echo "Generation done for spicetools_cfg") &
 	fi
 	if [[ ${TARGETS_32} == *"spicetools_spice"* ]] && \
@@ -272,15 +276,15 @@ fi
 if false # ((DEBUG > 0))
 then
     # debug files
-    cp ${BUILDDIR_32}/spicetools/spicecfg-pdb.exe ${OUTDIR} 2>/dev/null
-    cp ${BUILDDIR_32}/spicetools/spicecfg-pdb.pdb ${OUTDIR} 2>/dev/null
+    cp ${CFG_DIR}/spicecfg-pdb.exe ${OUTDIR} 2>/dev/null
+    cp ${CFG_DIR}/spicecfg-pdb.pdb ${OUTDIR} 2>/dev/null
     cp ${BUILDDIR_32}/spicetools/32/spice-pdb.exe ${OUTDIR} 2>/dev/null
     cp ${BUILDDIR_32}/spicetools/32/spice-pdb.pdb ${OUTDIR} 2>/dev/null
     cp ${BUILDDIR_64}/spicetools/64/spice64-pdb.exe ${OUTDIR} 2>/dev/null
     cp ${BUILDDIR_64}/spicetools/64/spice64-pdb.pdb ${OUTDIR} 2>/dev/null
 else
     # release files
-    cp ${BUILDDIR_32}/spicetools/spicecfg.exe ${OUTDIR} 2>/dev/null
+    cp ${CFG_DIR}/spicecfg.exe ${OUTDIR} 2>/dev/null
     cp ${BUILDDIR_32}/spicetools/32/spice.exe ${OUTDIR} 2>/dev/null
     cp ${BUILDDIR_32}/spicetools/32/spice_laa.exe ${OUTDIR_EXTRAS}/largeaddressaware/spice.exe 2>/dev/null
     cp ${BUILDDIR_64}/spicetools/64/spice64.exe ${OUTDIR} 2>/dev/null
@@ -293,7 +297,6 @@ else
 	cp ${BUILDDIR_64}/spicetools/64/sdk_sample_v0_cpp.dll ${OUTDIR_EXTRAS}/sdk/samples/64/v0_cpp.dll 2>/dev/null
 	if ((BUILD_XP_32 > 0))
 	then
-		cp ${BUILDDIR_WINXP_32}/spicetools/spicecfg.exe ${OUTDIR_EXTRAS}/winxp 2>/dev/null
 		cp ${BUILDDIR_WINXP_32}/spicetools/32/spice.exe ${OUTDIR_EXTRAS}/winxp 2>/dev/null
 	fi
 fi

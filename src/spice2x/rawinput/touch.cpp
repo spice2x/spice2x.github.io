@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <versionhelpers.h>
 
+#include "cfg/configurator.h"
 #include "util/logging.h"
 #include "util/time.h"
 #include "touch/touch.h"
@@ -561,12 +562,10 @@ namespace rawinput::touch {
             }
         }
 
-#ifndef SPICETOOLS_SPICECFG_STANDALONE
-
-        // update touch module
-        touch_remove_points(&touch_removes);
-        touch_write_points(&touch_writes);
-#endif
+        if (!cfg::CONFIGURATOR_STANDALONE) {
+            touch_remove_points(&touch_removes);
+            touch_write_points(&touch_writes);
+        }
     }
 
     void update_timeouts(Device *device) {
@@ -609,11 +608,9 @@ namespace rawinput::touch {
             }
         }
 
-#ifndef SPICETOOLS_SPICECFG_STANDALONE
-
-        // remove from touch module
-        touch_remove_points(&touch_removes);
-#endif
+        if (!cfg::CONFIGURATOR_STANDALONE) {
+            touch_remove_points(&touch_removes);
+        }
     }
 
     void update_timeouts(RawInputManager *manager) {

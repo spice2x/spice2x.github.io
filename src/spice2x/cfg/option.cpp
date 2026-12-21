@@ -1,5 +1,8 @@
 #include "option.h"
 
+#include <cerrno>
+
+#include "configurator.h"
 #include "util/logging.h"
 #include "util/utils.h"
 
@@ -80,7 +83,12 @@ uint32_t Option::value_uint32() const {
         return 0;
     }
     char *p;
+    errno = 0;
     auto res = strtol(this->value.c_str(), &p, 10);
+    if (cfg::CONFIGURATOR_STANDALONE && (*p || errno == ERANGE || res < 0)) {
+        log_warning("option", "invalid integer for -{}, using 0", this->definition->name);
+        return 0;
+    }
     if (*p) {
         log_fatal("option", "failed to convert {} to unsigned integer (option: {})", this->value, this->definition->title);
         return 0;
@@ -98,7 +106,11 @@ uint64_t Option::value_hex64() const {
     uint64_t affinity = 0;
     try {
         affinity = std::stoull(this->value.c_str(), nullptr, 16);
-    } catch (const std::exception &ex) {
+    } catch (const std::logic_error &) {
+        if (cfg::CONFIGURATOR_STANDALONE) {
+            log_warning("option", "invalid hexadecimal number for -{}, using 0", this->definition->name);
+            return 0;
+        }
         log_fatal("option", "failed to parse {} as hexadecimal (option: {})", this->value, this->definition->title);
     }
     return affinity;

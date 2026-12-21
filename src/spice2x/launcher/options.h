@@ -396,7 +396,9 @@ namespace launcher {
 
     std::span<const OptionCategory> get_categories(Options::OptionsCategory group);
     std::span<const QuickSettingCategory> get_quick_setting_categories();
-    std::unique_ptr<Options> parse_options(int argc, char *argv[]);
+    bool has_flag(int argc, char *argv[], const OptionDefinition &definition);
+    bool is_configurator(int argc, char *argv[]);
+    std::unique_ptr<Options> parse_options(int argc, char *argv[], bool configurator);
     std::unique_ptr<Options> merge_options(const Options &options, const Options &overrides);
 
     struct GameVersion {

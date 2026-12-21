@@ -13,14 +13,6 @@ namespace cfg {
     bool CONFIGURATOR_FORCE_SOFTWARE_RENDER = false;
     ConfigType CONFIGURATOR_TYPE = ConfigType::Config;
 
-    Configurator::Configurator() {
-        CONFIGURATOR_STANDALONE = true;
-    }
-
-    Configurator::~Configurator() {
-        CONFIGURATOR_STANDALONE = false;
-    }
-
     // Attempt to bring up a D3D9 device backing the configurator's window so the
     // overlay can use the hardware-accelerated imgui_impl_dx9 path instead of
     // the CPU rasterizer. Returns true if both Direct3DCreate9 and CreateDevice

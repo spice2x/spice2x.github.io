@@ -9,6 +9,7 @@
 #include <ntddmou.h>
 #include <objbase.h>
 
+#include "cfg/configurator.h"
 #include "misc/eamuse.h"
 #include "rawinput.h"
 #include "util/fileutils.h"
@@ -102,7 +103,10 @@ namespace rawinput {
                                 char drive = 'A' + bit;
                                 log_info("hotplug", "detected volume arrival: {}", drive);
 
-#ifndef SPICETOOLS_SPICECFG_STANDALONE
+                                if (cfg::CONFIGURATOR_STANDALONE) {
+                                    continue;
+                                }
+
                                 // auto insert cards
                                 for (int player = 0; player <= 1; player++) {
                                     std::string path = to_string(drive) + ":\\card" + to_string(player) + ".txt";
@@ -113,7 +117,6 @@ namespace rawinput {
                                         }
                                     }
                                 }
-#endif
                             }
                             break;
                         }
