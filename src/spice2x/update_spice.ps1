@@ -84,7 +84,7 @@ try {
     try {
         $updated = 0
         foreach ($name in $targets) {
-            $entry = $zip.Entries | Where-Object { $_.Name -eq $name } | Select-Object -First 1
+            $entry = $zip.GetEntry($name)
             if (-not $entry) {
                 Write-Warning "  $name not found in the archive"
                 continue

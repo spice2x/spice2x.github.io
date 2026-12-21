@@ -35,7 +35,7 @@ those files (e.g. changelog.txt, licenses.txt).
 
 You can put your custom build script under "build_all.local.sh" if you
 don't want git to track the changes you made to the build settings.
-
+ 
 ## Builds with debug symbols
 
 For DWARF symbols, pass `-r` (optimized) or `-d` (Debug) to `./build_all.sh`
