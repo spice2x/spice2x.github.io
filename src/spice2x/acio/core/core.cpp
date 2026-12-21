@@ -146,7 +146,7 @@ static int __cdecl ac_io_update(int a1) {
     // update touch emulation
     // Under Wine with a separate IIDX TDJ subscreen, touch pacing is driven by
     // D3D9 Present; polling again here can consume multiple phases in one frame.
-    if (!GRAPHICS_IIDX_WSUB || !sysutils::is_wine()) {
+    if (!(GRAPHICS_IIDX_WSUB && sysutils::is_wine())) {
         wintouchemu::update();
     }
     nativetouch::refresh_contact_lifetime();
