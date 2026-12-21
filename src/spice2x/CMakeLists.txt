@@ -734,6 +734,8 @@ set(SOURCE_FILES ${SOURCE_FILES}
         rawinput/smxdedicab.h
         rawinput/xinput.cpp
         rawinput/xinput.h
+        rawinput/wine_buttons.cpp
+        rawinput/wine_buttons.h
 
         # reader
         reader/reader.cpp
