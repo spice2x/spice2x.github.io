@@ -198,6 +198,9 @@ namespace nvenc_hook {
 
         // log_misc("nvenc_hook", "NvEncodeAPICreateInstance hook hit");
         auto status = NvEncodeAPICreateInstance_orig(pFunctionList);
+        if (status != NV_ENC_SUCCESS) {
+            return status;
+        }
 
         // The game will call NvEncodeAPICreateInstance multiple times
         // Using a flag to avoid creating trampoline repeatedly
