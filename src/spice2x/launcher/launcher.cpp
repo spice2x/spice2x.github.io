@@ -1673,13 +1673,7 @@ int main_implementation(int argc, char *argv[]) {
     }
 
     // log
-#if SPICE_LINUX
-    #ifdef SPICE64
-        log_info("launcher", "SpiceTools Bootstrap (x64) (spice2x) for Linux");
-    #else
-        log_info("launcher", "SpiceTools Bootstrap (x32) (spice2x) for Linux");
-    #endif
-#elif SPICE_XP
+#if SPICE_XP
     #ifdef SPICE64
         log_info("launcher", "SpiceTools Bootstrap (x64) (spice2x) for WinXP");
     #else
@@ -1701,6 +1695,9 @@ int main_implementation(int argc, char *argv[]) {
 #endif
 
     log_info("launcher", "{}", VERSION_STRING);
+    if (sysutils::is_wine()) {
+        log_info("launcher", "running under Wine");
+    }
 
     // note: distribution of modified version of this software without providing source is GPLv3 license violation.
     log_info("launcher", "spice2x is free & open source software; if you paid for it, you were scammed");

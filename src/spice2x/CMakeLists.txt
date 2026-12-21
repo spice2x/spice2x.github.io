@@ -861,22 +861,6 @@ IF(NOT MSVC)
     set_target_properties(spicetools_spice_laa PROPERTIES LINK_FLAGS "-m32 -Wl,--large-address-aware")
 endif()
 
-# spice_linux.exe
-###########
-
-set(RESOURCE_FILES build/manifest.manifest build/manifest.rc build/icon.rc cfg/Win32D.rc)
-add_executable(spicetools_spice_linux ${SOURCE_FILES} ${RESOURCE_FILES})
-target_link_libraries(spicetools_spice_linux
-        PUBLIC d3d9 ws2_32 version comctl32 shlwapi iphlpapi hid secur32 setupapi psapi winmm winhttp
-        PRIVATE fmt::fmt discord-rpc imgui hash-library minhook wslay imm32 dwmapi CpuFeatures::cpu_features spice_jpeg spice_x264)
-set_target_properties(spicetools_spice_linux PROPERTIES PREFIX "")
-set_target_properties(spicetools_spice_linux PROPERTIES OUTPUT_NAME "spice_linux")
-target_compile_definitions(spicetools_spice_linux PRIVATE SPICE_LINUX=1)
-
-IF(NOT MSVC)
-    set_target_properties(spicetools_spice_linux PROPERTIES COMPILE_FLAGS "-m32" LINK_FLAGS "-m32")
-endif()
-
 # spice64.exe
 #############
 
@@ -899,28 +883,6 @@ IF(NOT MSVC)
     set_target_properties(spicetools_spice64 PROPERTIES COMPILE_FLAGS "-m64" LINK_FLAGS "-m64")
 endif()
 
-# spice64_linux.exe
-#############
-
-set(RESOURCE_FILES build/manifest.manifest build/manifest64.rc build/icon.rc cfg/Win32D.rc)
-add_executable(spicetools_spice64_linux ${SOURCE_FILES} ${RESOURCE_FILES})
-
-# do NOT link against: mf, mfplat, mfreadwrite; otherwise unity games will break
-target_link_libraries(spicetools_spice64_linux
-        PUBLIC d3d9 ws2_32 version comctl32 shlwapi iphlpapi hid secur32 setupapi psapi winmm winhttp mfuuid strmiids dxva2
-        PRIVATE fmt::fmt discord-rpc imgui hash-library minhook wslay imm32 dwmapi CpuFeatures::cpu_features spice_jpeg spice_x264)
-set_target_properties(spicetools_spice64_linux PROPERTIES PREFIX "")
-set_target_properties(spicetools_spice64_linux PROPERTIES OUTPUT_NAME "spice64_linux")
-target_compile_definitions(spicetools_spice64_linux PRIVATE SPICE64=1)
-target_compile_definitions(spicetools_spice64_linux PRIVATE SPICE_LINUX=1)
-# spice64_linux is never built under the WinXP toolchain, so dx11 is always on.
-target_link_libraries(spicetools_spice64_linux PUBLIC d3d11 dxgi)
-target_compile_definitions(spicetools_spice64_linux PRIVATE SPICE_D3D11=1)
-
-IF(NOT MSVC)
-    set_target_properties(spicetools_spice64_linux PROPERTIES COMPILE_FLAGS "-m64" LINK_FLAGS "-m64")
-endif()
-
 # spicecfg.exe
 ##############
 
@@ -937,24 +899,6 @@ target_compile_definitions(spicetools_cfg PRIVATE SPICETOOLS_SPICECFG_STANDALONE
 
 if(NOT MSVC)
     set_target_properties(spicetools_cfg PROPERTIES COMPILE_FLAGS "-m32" LINK_FLAGS "-m32")
-endif()
-
-# spicecfg_linux.exe
-##############
-
-set(SOURCE_FILES ${SOURCE_FILES} launcher/options.h launcher/options.cpp)
-set(RESOURCE_FILES cfg/manifest.manifest cfg/manifest.rc cfg/icon.rc cfg/Win32D.rc)
-add_executable(spicetools_cfg_linux WIN32 ${SOURCE_FILES} ${RESOURCE_FILES})
-target_link_libraries(spicetools_cfg_linux
-        PUBLIC d3d9 ws2_32 version comctl32 shlwapi iphlpapi hid secur32 setupapi psapi winmm winhttp strmiids
-        PRIVATE fmt::fmt discord-rpc imgui hash-library minhook wslay imm32 dwmapi CpuFeatures::cpu_features)
-set_target_properties(spicetools_cfg_linux PROPERTIES PREFIX "")
-set_target_properties(spicetools_cfg_linux PROPERTIES OUTPUT_NAME "spicecfg_linux")
-target_compile_definitions(spicetools_cfg_linux PRIVATE SPICETOOLS_SPICECFG_STANDALONE=1)
-target_compile_definitions(spicetools_cfg_linux PRIVATE SPICE_LINUX=1)
-
-if(NOT MSVC)
-    set_target_properties(spicetools_cfg_linux PROPERTIES COMPILE_FLAGS "-m32" LINK_FLAGS "-m32")
 endif()
 
 # stubs
@@ -1092,19 +1036,19 @@ endif()
 ####################
 
 # output config
-set_target_properties(spicetools_cfg spicetools_cfg_linux
+set_target_properties(spicetools_cfg
         PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/spicetools")
 
 # output 32bit
-set_target_properties(spicetools_spice spicetools_spice_laa spicetools_spice_linux spicetools_stubs_kbt spicetools_stubs_kld spicetools_stubs_cpusbxpkm spicetools_sdk_sample_v0_flat_c_32
+set_target_properties(spicetools_spice spicetools_spice_laa spicetools_stubs_kbt spicetools_stubs_kld spicetools_stubs_cpusbxpkm spicetools_sdk_sample_v0_flat_c_32
         PROPERTIES
         ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/archive32"
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/spicetools/32"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/spicetools/32")
 
 # output 64bit
-set_target_properties(spicetools_spice64 spicetools_spice64_linux spicetools_stubs_kbt64 spicetools_stubs_kld64 spicetools_stubs_nvcuda spicetools_stubs_nvcuvid spicetools_stubs_nvEncodeAPI64 spicetools_sdk_sample_v0_flat_c_64 spicetools_sdk_sample_v0_cpp_64
+set_target_properties(spicetools_spice64 spicetools_stubs_kbt64 spicetools_stubs_kld64 spicetools_stubs_nvcuda spicetools_stubs_nvcuvid spicetools_stubs_nvEncodeAPI64 spicetools_sdk_sample_v0_flat_c_64 spicetools_sdk_sample_v0_cpp_64
         PROPERTIES
         ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/archive64"
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/spicetools/64"
