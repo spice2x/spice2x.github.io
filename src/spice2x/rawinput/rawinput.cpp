@@ -23,6 +23,7 @@
 
 #include "piuio.h"
 #include "touch.h"
+#include "wine_buttons.h"
 #include "acio/mdxf/mdxf_poll.h"
 
 extern "C" {
@@ -1107,6 +1108,16 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
                 }
             }
 
+            // under Wine, winexinput truncates IG gamepads to 10 buttons while
+            // exposing the remaining buttons on a sibling XI HID interface
+            if (caps.UsagePage == 1 && caps.Usage == 5 && hid.button_states.size() == 1 &&
+                    hid.button_states.front().size() == WineButtons::standard) {
+                hid.wine_buttons = WineButtons::open(device_name);
+                if (hid.wine_buttons) {
+                    WineButtons::extend(hid, hid.wine_buttons->count());
+                }
+            }
+
             // check for touch screen
             if (rawinput::touch::is_touchscreen(&new_device)) {
                 rawinput::touch::enable(&new_device);
@@ -1117,6 +1128,28 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
         default:
             return;
     }
+
+    auto start_wine_buttons = [this](Device &slot) {
+        if (!slot.hidInfo || !slot.hidInfo->wine_buttons) {
+            return;
+        }
+        auto publish = [this, handle = slot.handle](const WineButtons::State &buttons) {
+            // devices_destruct removes the handle before joining the reader thread.
+            auto acquired = this->rawinput_handles.acquire(handle);
+            auto *dev = acquired.device;
+            if (dev && dev->hidInfo && dev->hidInfo->wine_buttons &&
+                    WineButtons::update(*dev->hidInfo, buttons, get_performance_seconds())) {
+                dev->updated = true;
+            }
+        };
+        try {
+            slot.hidInfo->wine_buttons->start(publish);
+            log_info("rawinput", "{}: enabled Wine joystick buttons 11-{}",
+                    slot.desc, slot.hidInfo->wine_buttons->count());
+        } catch (const std::system_error &err) {
+            log_warning("rawinput", "failed to start Wine joystick reader: {}", err.what());
+        }
+    };
 
     // overwrite device with the same handle
     for (auto &prev_device : this->devices) {
@@ -1130,6 +1163,7 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
             this->devices_destruct(&prev_device);
             replace_device_slot(prev_device, new_device);
             this->rawinput_handles.add(&prev_device);
+            start_wine_buttons(prev_device);
 
             // notify change
             for (auto &cb : this->callback_change) {
@@ -1145,6 +1179,7 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
     new_device.mutex_out = new std::mutex();
     auto &added_device = this->devices.emplace_back(new_device);
     this->rawinput_handles.add(&added_device);
+    start_wine_buttons(added_device);
     if (log) {
         log_info("rawinput", "added device: {} / {}", added_device.desc, added_device.name);
     }
