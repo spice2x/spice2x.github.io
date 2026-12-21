@@ -13,6 +13,7 @@
 #include "util/libutils.h"
 #include "util/logging.h"
 #include "util/memutils.h"
+#include "util/sysutils.h"
 #include "util/time.h"
 #include "util/unique_plain_ptr.h"
 
@@ -204,8 +205,10 @@ namespace hooks::audio::acm {
 
     void init() {
 
-        // only enabled on Linux as the performance gains are negligible on Windows
-#if SPICE_LINUX
+        // the performance gains are negligible on native Windows
+        if (!sysutils::is_wine()) {
+            return;
+        }
 
         HMODULE msacm = libutils::try_library("msacm32.dll");
         if (msacm == nullptr) {
@@ -223,8 +226,5 @@ namespace hooks::audio::acm {
 #endif
 
         }
-
-#endif
-
     }
 }

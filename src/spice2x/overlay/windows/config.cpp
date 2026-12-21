@@ -5431,12 +5431,7 @@ namespace overlay::windows {
     }
 
     void Config::build_about() {
-#if SPICE_LINUX
-        ImGui::TextUnformatted(std::string(
-            "spice2x (a fork of SpiceTools) for Linux\r\n"
-            "=========================\r\n" +
-            to_string(VERSION_STRING)).c_str());
-#elif SPICE_XP
+#if SPICE_XP
         ImGui::TextUnformatted(std::string(
             "spice2x (a fork of SpiceTools) for WinXP\r\n"
             "=========================\r\n" +
@@ -5447,6 +5442,9 @@ namespace overlay::windows {
             "=========================\r\n" +
             to_string(VERSION_STRING)).c_str());
 #endif
+        if (sysutils::is_wine()) {
+            ImGui::TextUnformatted("Running under Wine");
+        }
 
         ImGui::TextUnformatted("");
         if (ImGui::TextLink(PROJECT_URL)) {
