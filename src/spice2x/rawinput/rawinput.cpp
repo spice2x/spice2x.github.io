@@ -1501,9 +1501,7 @@ std::string rawinput::RawInputManager::rawinput_get_device_description(const raw
             }
 
             // allocate buffer
-            std::unique_ptr<SP_DEVICE_INTERFACE_DETAIL_DATA> detail_data(
-                reinterpret_cast<SP_DEVICE_INTERFACE_DETAIL_DATA *>(new uint8_t[detail_data_size])
-            );
+            auto detail_data = util::make_unique_plain<SP_DEVICE_INTERFACE_DETAIL_DATA>(detail_data_size);
             detail_data->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA);
 
             if (!SetupDiGetDeviceInterfaceDetail(devinfo, &i_data, detail_data.get(), detail_data_size,

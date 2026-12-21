@@ -13,8 +13,22 @@ concurrency:
 
 jobs:
   fw-ci:
-    name: Build
+    name: ${{ matrix.config == 'Release' && 'Build' || format('Build ({0})', matrix.config) }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Release, Debug, RelWithDebInfo]
+        event: ['${{ github.event_name }}']
+        exclude:
+          - event: push
+            config: Debug
+          - event: push
+            config: RelWithDebInfo
+    env:
+      FLAGS_Release: -n
+      FLAGS_Debug: -d -n
+      FLAGS_RelWithDebInfo: -r -n
     defaults:
       run:
         working-directory: ./src/spice2x
@@ -26,15 +40,17 @@ jobs:
       - name: Install ccache
         uses: hendrikmuhs/ccache-action@v1.2.23
         with:
+          key: docker-${{ matrix.config }}
           max-size: 2GB
       - name: Calculate commit SHA
-        id: vars
+        if: matrix.config == 'Release'
         run: |
           calculatedSha=$(git rev-parse --short ${{ github.sha }})
           echo "COMMIT_SHORT_SHA=$calculatedSha" >> $GITHUB_ENV
       - name: Compile
-        run: ./build_docker.sh -n
+        run: ./build_docker.sh ${{ env[format('FLAGS_{0}', matrix.config)] }}
       - uses: actions/upload-artifact@v6
+        if: matrix.config == 'Release'
         with:
           name: spice2x-ci-${{ env.COMMIT_SHORT_SHA }}
           path: src/spice2x/bin

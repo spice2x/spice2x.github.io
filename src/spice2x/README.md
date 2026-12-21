@@ -13,7 +13,6 @@ You'll need:
 - bash
 - git
 - zip
-- upx (optional)
 
 For any other GNU/Linux distributions (or Windows lol), you're on your
 own.
@@ -25,9 +24,8 @@ To build the project, run:
 ## Build Configuration
 
 You can tweak some settings at the beginning of the build script. You
-might want to modify the paths of the toolchains if yours differ. It's
-also possible to disable UPX compression and source distribution for
-example.
+might want to modify the paths of the toolchains if yours differ or set
+`INCLUDE_SRC=0` to skip the source archive.
 
 If you're not using an IDE and want to run the build script from command
 line manually each time you make a change, you can set CLEAN_BUILD to 0
@@ -38,14 +36,21 @@ those files (e.g. changelog.txt, licenses.txt).
 You can put your custom build script under "build_all.local.sh" if you
 don't want git to track the changes you made to the build settings.
 
-## Debug Build
+## Builds with debug symbols
 
-To get proper stackstraces, you need to build with the DEBUG setting
-enabled. This will set the CMake build type to debug and the script
-will try to make use of cv2pdb.
-Check external/cv2pdb/README.md for details on how to set it up.
-It is required to use cv2pdb to generate PDB output, because at time of
-writing, MinGW still didn't support Microsoft's proprietary file format.
+For DWARF symbols, pass `-r` (optimized) or `-d` (Debug) to `./build_all.sh`
+or `build_docker.bat` on Windows. Add `-n` to skip ZIP creation.
+
+Windows PDB generation requires cv2pdb and Microsoft's PDB writer libraries,
+available through Visual Studio Build Tools. The Docker build itself does not
+require these tools.
+
+Extract the [cv2pdb release](https://github.com/rainers/cv2pdb/releases)
+to `external\cv2pdb` so that `external\cv2pdb\cv2pdb.exe` exists.
+Both commands build with Docker and convert symbols on Windows without Wine or ZIP creation:
+
+- `build_with_pdb.bat` builds optimized executables with release flags but without LTO.
+- `build_with_pdb.bat -d` builds Debug executables with assertions enabled.
 
 ## API
 
