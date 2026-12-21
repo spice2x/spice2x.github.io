@@ -44,7 +44,7 @@ while getopts "a:drinh" opt; do
       echo "  -d: Build debug binaries with DWARF symbols"
       echo "  -r: Build optimized binaries with DWARF symbols"
       echo "  -i: Ignore build cache"
-      echo "  -n: Skip distribution ZIP archives"
+      echo "  -n: Skip the distribution ZIP archive"
       echo "  -h: Show this help"
       exit 0
       ;;
@@ -74,7 +74,6 @@ CLEAN_BUILD=1
 INCLUDE_SRC=1
 DIST_FOLDER="./dist"
 DIST_NAME="spice2x-$(date +%y-%m-%d)${DIST_SUFFIX}.zip"
-DIST_NAME_EXTRAS="spice2x-$(date +%y-%m-%d)-full${DIST_SUFFIX}.zip"
 TARGETS_32="spicetools_spice spicetools_spice_laa spicetools_stubs_cpusbxpkm spicetools_sdk_sample_v0_flat_c_32"
 TARGETS_64="spicetools_stubs_nvEncodeAPI64 spicetools_stubs_nvcuvid spicetools_stubs_nvcuda spicetools_spice64 spicetools_sdk_sample_v0_flat_c_64 spicetools_sdk_sample_v0_cpp_64"
 TARGETS_XP32="spicetools_cfg spicetools_spice"
@@ -231,7 +230,7 @@ mkdir ${OUTDIR_EXTRAS}/api
 find ./api/resources/python -name "__pycache__" -exec rm -rf {} +
 cp -r ./api/resources/* ${OUTDIR_EXTRAS}/api
 
-# generate the standalone updater for the full archive
+# generate the standalone updater
 bash ./build_updaters.sh "${OUTDIR_EXTRAS}/updater"
 
 # build distribution archive
@@ -240,11 +239,10 @@ then
 	DIST_COMMENT=${DIST_NAME}$'\n'"$GIT_BRANCH - $GIT_HEAD"$'\nThank you for playing.'
 	echo "Building dist..."
 	mkdir -p ${DIST_FOLDER}
-	rm -f "${DIST_FOLDER}/${DIST_NAME}" "${DIST_FOLDER}/${DIST_NAME_EXTRAS}"
+	rm -f "${DIST_FOLDER}/${DIST_NAME}"
 	pushd ${OUTDIR} > /dev/null
-	zip -qrXT9 "$OLDPWD/${DIST_FOLDER}/${DIST_NAME}" . -x "extras/*" -z <<< "$DIST_COMMENT"
-	echo "Building extras..."
-	zip -qrXT9 "$OLDPWD/${DIST_FOLDER}/${DIST_NAME_EXTRAS}" . -z <<< "$DIST_COMMENT"
+	# older updaters use the first spice.exe, so put root files before extras
+	zip -qrXT9 "$OLDPWD/${DIST_FOLDER}/${DIST_NAME}" *.exe */ -z <<< "$DIST_COMMENT"
 	popd > /dev/null
 fi
 
