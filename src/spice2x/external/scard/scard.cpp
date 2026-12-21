@@ -26,21 +26,32 @@
 #ifndef NO_SCARD
 
 #include "scard.h"
+#include "presence.h"
+
 #include <windows.h>
 #include <winscard.h>
+#include <algorithm>
+#include <atomic>
+#include <cstring>
 #include <thread>
-#include "util/utils.h"
-#include "util/logging.h"
+#include <type_traits>
+#include <vector>
+
 #include "hooks/sleephook.h"
+#include "util/logging.h"
+#include "util/sysutils.h"
+#include "util/time.h"
+#include "util/utils.h"
 
 #define MAX_APDU_SIZE 255
 #define SCARD_POLL_INTERVAL_MS 100
+#define SCARD_WINE_ABSENCE_MS 1100
 
 // set to detect all cards, reduce polling rate to 500ms.
 // based off acr122u reader, see page 26 in api document.
 // https://www.acs.com.hk/en/download-manual/419/API-ACR122U-2.04.pdf
 #define PICC_OPERATING_PARAMS 0xDFu
-BYTE PICC_OPERATING_PARAM_CMD[5] = {0xFFu, 0x00u, 0x51u, PICC_OPERATING_PARAMS, 0x00u};
+static const BYTE PICC_OPERATING_PARAM_CMD[5] = {0xFFu, 0x00u, 0x51u, PICC_OPERATING_PARAMS, 0x00u};
 
 // return bytes from device
 #define PICC_SUCCESS 0x90u
@@ -55,19 +66,94 @@ enum scard_atr_protocol {
     SCARD_ATR_PROTOCOL_FELICA_424K = 0x12,
 };
 
-volatile bool should_exit = false;
+namespace {
+    struct WinSCardApi {
+        HMODULE module = nullptr;
+        decltype(&SCardEstablishContext) EstablishContext = nullptr;
+        decltype(&SCardReleaseContext) ReleaseContext = nullptr;
+        decltype(&SCardListReadersA) ListReaders = nullptr;
+        decltype(&SCardFreeMemory) FreeMemory = nullptr;
+        decltype(&SCardGetStatusChangeA) GetStatusChange = nullptr;
+        decltype(&SCardConnectA) Connect = nullptr;
+        decltype(&SCardDisconnect) Disconnect = nullptr;
+        decltype(&SCardTransmit) Transmit = nullptr;
+        decltype(&SCardStatusA) Status = nullptr;
+        LPCSCARD_IO_REQUEST pci_t0 = nullptr;
+        LPCSCARD_IO_REQUEST pci_t1 = nullptr;
+
+        bool load() {
+            if (module != nullptr) {
+                return true;
+            }
+            HMODULE mod = LoadLibraryW(L"winscard.dll");
+            if (mod == nullptr) {
+                log_warning("scard", "could not load winscard.dll (error {}); smart card support unavailable",
+                        GetLastError());
+                return false;
+            }
+            auto resolve = [mod](auto &fn, const char *name) {
+                fn = reinterpret_cast<std::remove_reference_t<decltype(fn)>>(GetProcAddress(mod, name));
+                return fn != nullptr;
+            };
+            const bool ok =
+                resolve(EstablishContext, "SCardEstablishContext") &&
+                resolve(ReleaseContext, "SCardReleaseContext") &&
+                resolve(ListReaders, "SCardListReadersA") &&
+                resolve(FreeMemory, "SCardFreeMemory") &&
+                resolve(GetStatusChange, "SCardGetStatusChangeA") &&
+                resolve(Connect, "SCardConnectA") &&
+                resolve(Disconnect, "SCardDisconnect") &&
+                resolve(Transmit, "SCardTransmit") &&
+                resolve(Status, "SCardStatusA");
+            if (!ok) {
+                log_warning("scard", "winscard.dll is missing required PC/SC exports");
+                FreeLibrary(mod);
+                return false;
+            }
+            static const SCARD_IO_REQUEST fallback_t0 = { SCARD_PROTOCOL_T0, sizeof(SCARD_IO_REQUEST) };
+            static const SCARD_IO_REQUEST fallback_t1 = { SCARD_PROTOCOL_T1, sizeof(SCARD_IO_REQUEST) };
+            const auto *sym_t0 = reinterpret_cast<LPCSCARD_IO_REQUEST>(GetProcAddress(mod, "g_rgSCardT0Pci"));
+            const auto *sym_t1 = reinterpret_cast<LPCSCARD_IO_REQUEST>(GetProcAddress(mod, "g_rgSCardT1Pci"));
+            pci_t0 = sym_t0 ? sym_t0 : &fallback_t0;
+            pci_t1 = sym_t1 ? sym_t1 : &fallback_t1;
+            module = mod;
+            return true;
+        }
+    };
+
+    struct CardGuard {
+        const WinSCardApi &api;
+        SCARDHANDLE handle = 0;
+
+        void disconnect() {
+            if (handle) {
+                const LONG ret = api.Disconnect(handle, SCARD_LEAVE_CARD);
+                if (ret != SCARD_S_SUCCESS) {
+                    log_info("scard", "failed SCardDisconnect: 0x{:08x}", static_cast<unsigned>(ret));
+                }
+                handle = 0;
+            }
+        }
+
+        ~CardGuard() { disconnect(); }
+    };
+}
+
+static std::atomic<bool> should_exit { false };
+static WinSCardApi winscard_api {};
 
 winscard_config_t WINSCARD_CONFIG = {};
 
-void scard_update(SCARDCONTEXT hContext, LPCTSTR readerName, uint8_t unit_no) {
+void scard_update(SCARDCONTEXT hContext, LPCSTR readerName, uint8_t unit_no) {
+    const bool wine = sysutils::is_wine();
 
     // Connect to the smart card.
     LONG lRet = 0;
     SCARDHANDLE hCard{};
     DWORD dwActiveProtocol{};
     for (int retry = 0; retry < 10; retry++) {
-        if ((lRet = SCardConnect(hContext, readerName, SCARD_SHARE_EXCLUSIVE, SCARD_PROTOCOL_T0 | SCARD_PROTOCOL_T1,
-                &hCard, &dwActiveProtocol)) == SCARD_S_SUCCESS) {
+        if ((lRet = winscard_api.Connect(hContext, readerName, SCARD_SHARE_EXCLUSIVE,
+                SCARD_PROTOCOL_T0 | SCARD_PROTOCOL_T1, &hCard, &dwActiveProtocol)) == SCARD_S_SUCCESS) {
             break;
         }
         Sleep(20);
@@ -78,30 +164,34 @@ void scard_update(SCARDCONTEXT hContext, LPCTSTR readerName, uint8_t unit_no) {
         return;
     }
 
-    // set the reader params
+    // Disconnect cleanly on every exit path so the reader is not left locked.
+    CardGuard connection { winscard_api, hCard };
+
+    // set the reader params (pcsc-lite under Wine already configures the reader)
     lRet = 0;
-    auto pci = dwActiveProtocol == SCARD_PROTOCOL_T1 ? SCARD_PCI_T1 : SCARD_PCI_T0;
+    auto pci = dwActiveProtocol == SCARD_PROTOCOL_T1 ? winscard_api.pci_t1 : winscard_api.pci_t0;
     DWORD cbRecv = MAX_APDU_SIZE;
     BYTE pbRecv[MAX_APDU_SIZE];
-    if ((lRet = SCardTransmit(hCard, pci, PICC_OPERATING_PARAM_CMD, sizeof(PICC_OPERATING_PARAM_CMD),
-                              nullptr, pbRecv, &cbRecv)) != SCARD_S_SUCCESS) {
-        log_warning("scard", "error setting PICC params: 0x{:08x}", static_cast<unsigned>(lRet));
-        return;
-    }
+    if (!wine) {
+        if ((lRet = winscard_api.Transmit(hCard, pci, PICC_OPERATING_PARAM_CMD, sizeof(PICC_OPERATING_PARAM_CMD),
+                nullptr, pbRecv, &cbRecv)) != SCARD_S_SUCCESS) {
+            log_warning("scard", "error setting PICC params: 0x{:08x}", static_cast<unsigned>(lRet));
+            return;
+        }
 
-    if(cbRecv > 2 && pbRecv[0] != PICC_SUCCESS && pbRecv[1] != PICC_OPERATING_PARAMS)
-    {
-        log_warning("scard", "PICC params not valid 0x{:02x} != 0x{:02x}",
-                static_cast<unsigned>(pbRecv[1]), static_cast<unsigned>(PICC_OPERATING_PARAMS));
-        return;
+        if (cbRecv > 2 && pbRecv[0] != PICC_SUCCESS && pbRecv[1] != PICC_OPERATING_PARAMS) {
+            log_warning("scard", "PICC params not valid 0x{:02x} != 0x{:02x}",
+                    static_cast<unsigned>(pbRecv[1]), static_cast<unsigned>(PICC_OPERATING_PARAMS));
+            return;
+        }
     }
 
     // Read ATR to determine card type.
-    TCHAR szReader[200];
+    CHAR szReader[200];
     DWORD cchReader = 200;
     BYTE atr[32];
     DWORD cByteAtr = 32;
-    lRet = SCardStatus(hCard, szReader, &cchReader, nullptr, nullptr, atr, &cByteAtr);
+    lRet = winscard_api.Status(hCard, szReader, &cchReader, nullptr, nullptr, atr, &cByteAtr);
     if (lRet != SCARD_S_SUCCESS) {
         log_warning("scard", "error getting card status: 0x{:08x}", static_cast<unsigned>(lRet));
         return;
@@ -116,8 +206,6 @@ void scard_update(SCARDCONTEXT hContext, LPCTSTR readerName, uint8_t unit_no) {
         log_misc("scard", "atr string (format of card) = {}", bin2hex(atr, cByteAtr));
     }
 
-    //log_info("scard", "atr Return: len({}), {}", cByteAtr, bin2hex(atr, cByteAtr));
-
     // Figure out if we should reverse the UID returned by the card based on the ATR protocol
     BYTE cardProtocol = atr[12];
     BOOL shouldReverseUid = false;
@@ -129,7 +217,7 @@ void scard_update(SCARDCONTEXT hContext, LPCTSTR readerName, uint8_t unit_no) {
         shouldReverseUid = true;
     } else if (cardProtocol == SCARD_ATR_PROTOCOL_ISO15693_PART4) {
         log_info("scard", "card protocol: ISO15693_PART4");
-        shouldReverseUid = true; 
+        shouldReverseUid = true;
     } else if (cardProtocol == SCARD_ATR_PROTOCOL_FELICA_212K) {
         log_info("scard", "card protocol: FELICA_212K");
         is_felica = true;
@@ -141,9 +229,17 @@ void scard_update(SCARDCONTEXT hContext, LPCTSTR readerName, uint8_t unit_no) {
         //return;
     }
 
-    // Read UID
-    cbRecv = MAX_APDU_SIZE;
-    if ((lRet = SCardTransmit(hCard, pci, UID_CMD, sizeof(UID_CMD),nullptr, pbRecv, &cbRecv)) != SCARD_S_SUCCESS) {
+    // Read UID (ACR122U + pcsc-lite may briefly reply 63 00 before a FeliCa ID is ready)
+    for (unsigned attempt = 0;; ++attempt) {
+        cbRecv = MAX_APDU_SIZE;
+        lRet = winscard_api.Transmit(hCard, pci, UID_CMD, sizeof(UID_CMD), nullptr, pbRecv, &cbRecv);
+        if (!wine || lRet != SCARD_S_SUCCESS || should_exit.load() ||
+                !retry_felica_id(is_felica, attempt, pbRecv, cbRecv)) {
+            break;
+        }
+        Sleep(25);
+    }
+    if (lRet != SCARD_S_SUCCESS) {
         log_warning("scard", "error querying card UID: 0x{:08x}", static_cast<unsigned>(lRet));
         return;
     }
@@ -169,9 +265,8 @@ void scard_update(SCARDCONTEXT hContext, LPCTSTR readerName, uint8_t unit_no) {
         cbRecv -= 2;
     }
 
-    if ((lRet = SCardDisconnect(hCard, SCARD_LEAVE_CARD)) != SCARD_S_SUCCESS) {
-        log_info("scard", "failed SCardDisconnect: 0x{:08x}", static_cast<unsigned>(lRet));
-    }
+    // release exclusive card connection before invoking game callbacks
+    connection.disconnect();
 
     log_misc("scard", "reader unit no: {}, raw card number from reader: {}", unit_no, bin2hex(pbRecv, cbRecv));
 
@@ -194,7 +289,7 @@ void scard_update(SCARDCONTEXT hContext, LPCTSTR readerName, uint8_t unit_no) {
 
     // add prefix if the user wants to override card number for compatibility
     // don't do it if the card already begins with e00401
-    bool add_prefix = 
+    bool add_prefix =
         (is_felica && WINSCARD_CONFIG.add_padding_to_felica) ||
         (!is_felica && WINSCARD_CONFIG.add_padding_to_old_cards);
     if (add_prefix &&
@@ -207,7 +302,7 @@ void scard_update(SCARDCONTEXT hContext, LPCTSTR readerName, uint8_t unit_no) {
         uid[1] = 0x04;
         uid[2] = 0x01;
         for (DWORD i = 3; i < 8; i++) {
-            uid[i] = card_info.uid[i-3];
+            uid[i] = card_info.uid[i - 3];
         }
         memcpy(card_info.uid, uid, 8);
     }
@@ -243,9 +338,53 @@ void scard_clear(uint8_t unitNo) {
         WINSCARD_CONFIG.cardinfo_callback(WINSCARD_CONFIG.flip_order ? ~unitNo : unitNo, &empty_cardinfo);
 }
 
-void scard_loop(SCARDCONTEXT hContext, LPCTSTR slot0_reader_name, LPCTSTR slot1_reader_name, uint8_t reader_count) {
+static void scard_loop_wine(SCARDCONTEXT hContext, SCARD_READERSTATEA *readers, uint8_t count) {
+    // Wine can rewrite dwCurrentState and pcsc-lite can momentarily report empty
+    // while a FeliCa card is still held. Track physical presence separately.
+    CardPresence cards[2];
+    bool connected = true;
+    while (connected && !should_exit.load()) {
+        const LONG lRet = winscard_api.GetStatusChange(hContext, SCARD_POLL_INTERVAL_MS, readers, count);
+        const auto now = static_cast<std::uint64_t>(get_performance_milliseconds());
+        if (lRet != SCARD_S_SUCCESS && lRet != SCARD_E_TIMEOUT) {
+            log_warning("scard", "reader connection lost: 0x{:08x}", static_cast<unsigned>(lRet));
+            break;
+        }
+        for (uint8_t unit = 0; unit < count; ++unit) {
+            if (cards[unit].removed(now, SCARD_WINE_ABSENCE_MS)) {
+                scard_clear(unit);
+            }
+            auto &reader = readers[unit];
+            if (lRet == SCARD_E_TIMEOUT || !(reader.dwEventState & SCARD_STATE_CHANGED)) {
+                continue;
+            }
+            const DWORD state = reader.dwEventState & ~SCARD_STATE_CHANGED;
+            reader.dwCurrentState = state;
+            if (state & (SCARD_STATE_UNKNOWN | SCARD_STATE_UNAVAILABLE)) {
+                connected = false;
+                break;
+            }
+            if (state & SCARD_STATE_EMPTY) {
+                cards[unit].empty(now);
+            } else if ((state & SCARD_STATE_PRESENT) && cards[unit].insert()) {
+                scard_update(hContext, reader.szReader, unit);
+            }
+        }
+        // Some Wine versions return repeated empty notifications immediately.
+        if (lRet == SCARD_S_SUCCESS) {
+            Sleep(25);
+        }
+    }
+    for (uint8_t unit = 0; unit < count; ++unit) {
+        if (cards[unit].active()) {
+            scard_clear(unit);
+        }
+    }
+}
+
+void scard_loop(SCARDCONTEXT hContext, LPCSTR slot0_reader_name, LPCSTR slot1_reader_name, uint8_t reader_count) {
     LONG lRet = 0;
-    SCARD_READERSTATE reader_states[2] = {
+    SCARD_READERSTATEA reader_states[2] = {
         {
             .szReader = slot0_reader_name,
             .pvUserData = nullptr,
@@ -268,16 +407,19 @@ void scard_loop(SCARDCONTEXT hContext, LPCTSTR slot0_reader_name, LPCTSTR slot1_
         return;
     }
 
-    while (!should_exit) {
-        lRet = SCardGetStatusChange(hContext, SCARD_POLL_INTERVAL_MS, reader_states, reader_count);
+    if (sysutils::is_wine()) {
+        scard_loop_wine(hContext, reader_states, reader_count);
+        return;
+    }
+
+    while (!should_exit.load()) {
+        lRet = winscard_api.GetStatusChange(hContext, SCARD_POLL_INTERVAL_MS, reader_states, reader_count);
         if (lRet == SCARD_E_TIMEOUT) {
             continue;
         } else if (lRet != SCARD_S_SUCCESS) {
             log_warning("scard", "failed SCardGetStatusChange: 0x{:08x}", static_cast<unsigned>(lRet));
 
             // scard service disappeared, probably because the last reader was unplugged
-            // we currently can't recover from this; we would need to rediscover reader devices
-            // using SCardListReaders
             if (lRet == SCARD_E_SERVICE_STOPPED) {
                 log_warning(
                     "scard",
@@ -315,109 +457,80 @@ void scard_loop(SCARDCONTEXT hContext, LPCTSTR slot0_reader_name, LPCTSTR slot1_
     }
 }
 
-int scard_threadmain() {
-    LONG lRet = 0;
-    SCARDCONTEXT hContext = 0;
+static void scard_listen_once(SCARDCONTEXT hContext) {
+    const bool wine = sysutils::is_wine();
+    LPSTR reader_list = nullptr;
+    DWORD pcchReaders = SCARD_AUTOALLOCATE;
+    LONG lRet = winscard_api.ListReaders(hContext, nullptr, reinterpret_cast<LPSTR>(&reader_list), &pcchReaders);
 
-    if ((lRet = SCardEstablishContext(SCARD_SCOPE_USER, nullptr, nullptr, &hContext)) != SCARD_S_SUCCESS) {
-        log_warning("scard", "failed to establish SCard context: {}", bin2hex(&lRet, sizeof(LONG)));
-        return lRet;
-    }
-
-    LPCTSTR reader = nullptr;
-    LPTSTR reader_name_slots[2] = {nullptr, nullptr };
-    int readerNameLen = 0;
-    while (!(reader_name_slots[0] || reader_name_slots[1])) {
-
-        // get list of readers
-        LPTSTR reader_list = nullptr;
-        auto pcchReaders = SCARD_AUTOALLOCATE;
-        lRet = SCardListReaders(hContext, nullptr, (LPTSTR) &reader_list, &pcchReaders);
-
-        int slot0_idx = -1;
-        int slot1_idx = -1;
-        int readerCount = 0;
-        switch (lRet) {
-            case SCARD_E_NO_READERS_AVAILABLE:
+    if (lRet != SCARD_S_SUCCESS) {
+        if (lRet == SCARD_E_NO_READERS_AVAILABLE) {
+            if (!wine) {
                 log_info("scard", "no readers available, waiting 1000ms...");
-                Sleep(1000);
-                break;
-
-            case SCARD_S_SUCCESS:
-
-                // So WinAPI has this terrible "multi-string" concept wherein you have a list
-                // of null-terminated strings, terminated by a double-null.
-                for (reader = reader_list; *reader; reader = reader + lstrlen(reader) + 1) {
-                    log_info("scard", "found reader: {}", reader);
-                    if (WINSCARD_CONFIG.slot0_reader_name && !lstrcmp(WINSCARD_CONFIG.slot0_reader_name, reader))
-                        slot0_idx = readerCount;
-                    if (WINSCARD_CONFIG.slot1_reader_name && !lstrcmp(WINSCARD_CONFIG.slot1_reader_name, reader))
-                        slot1_idx = readerCount;
-                    readerCount++;
-                }
-
-                // If we have at least two readers, assign readers to slots as necessary.
-                if (readerCount >= 2) {
-                    if (slot1_idx != 0)
-                        slot0_idx = 0;
-                    if (slot0_idx != 1)
-                        slot1_idx = 1;
-                }
-
-                // if the reader count is 1 and no reader was set, set first reader
-                if (readerCount == 1 && slot0_idx < 0 && slot1_idx < 0)
-                    slot0_idx = 0;
-
-                // If we somehow only found slot 1, promote slot 1 to slot 0.
-                if (slot0_idx < 0 && slot1_idx >= 0) {
-                    slot0_idx = slot1_idx;
-                    slot1_idx = -1;
-                }
-
-                // Extract the relevant names from the multi-string.
-                int i;
-                for (i = 0, reader = reader_list; *reader; reader = reader + lstrlen(reader) + 1, i++) {
-                    if (slot0_idx == i) {
-                        readerNameLen = lstrlen(reader);
-                        reader_name_slots[0] = (LPTSTR) HeapAlloc(GetProcessHeap(), HEAP_GENERATE_EXCEPTIONS,
-                                                                sizeof(TCHAR) * (readerNameLen + 1));
-                        memcpy(reader_name_slots[0], &reader[0], (size_t) (readerNameLen + 1));
-                    }
-                    if (slot1_idx == i) {
-                        readerNameLen = lstrlen(reader);
-                        reader_name_slots[1] = (LPTSTR) HeapAlloc(GetProcessHeap(), HEAP_GENERATE_EXCEPTIONS,
-                                                                sizeof(TCHAR) * (readerNameLen + 1));
-                        memcpy(reader_name_slots[1], &reader[0], (size_t) (readerNameLen + 1));
-                    }
-                }
-                break;
-
-            default:
-                log_warning("scard", "failed SCardListReaders: 0x{:08x}", lRet);
-                Sleep(5000);
-                break;
+            }
+        } else {
+            log_warning("scard", "failed SCardListReaders: 0x{:08x}", static_cast<unsigned>(lRet));
         }
+        return;
+    }
 
-        if (reader_list) {
-            SCardFreeMemory(hContext, reader_list);
+    std::vector<LPCSTR> available;
+    for (LPCSTR reader = reader_list; *reader; reader += std::strlen(reader) + 1) {
+        log_info("scard", "found reader: {}", reader);
+        available.push_back(reader);
+    }
+
+    const auto count = static_cast<uint8_t>(std::min<size_t>(2, available.size()));
+    const char *preferred[2] = { WINSCARD_CONFIG.slot0_reader_name, WINSCARD_CONFIG.slot1_reader_name };
+    for (uint8_t i = 0; i < count; ++i) {
+        if (!preferred[i] || !preferred[i][0]) {
+            continue;
+        }
+        const auto it = std::find_if(available.begin(), available.end(),
+                [&](LPCSTR name) { return std::strcmp(name, preferred[i]) == 0; });
+        if (it != available.end()) {
+            std::iter_swap(available.begin() + i, it);
         }
     }
 
-    if (reader_name_slots[0]) {
-        log_info("scard", "using reader slot 0: {}", reader_name_slots[0]);
+    LPCSTR slot0 = count >= 1 ? available[0] : nullptr;
+    LPCSTR slot1 = count >= 2 ? available[1] : nullptr;
+    if (slot0) {
+        log_info("scard", "using reader slot 0: {}", slot0);
     }
-    if (reader_name_slots[1]) {
-        log_info("scard", "using reader slot 1: {}", reader_name_slots[1]);
+    if (slot1) {
+        log_info("scard", "using reader slot 1: {}", slot1);
+    }
+    if (count > 0) {
+        scard_loop(hContext, slot0, slot1, count);
     }
 
-    scard_loop(hContext, reader_name_slots[0], reader_name_slots[1], (uint8_t) (reader_name_slots[1] ? 2 : 1));
+    winscard_api.FreeMemory(hContext, reader_list);
+}
 
-    if (reader_name_slots[0]) {
-        HeapFree(GetProcessHeap(), 0, reader_name_slots[0]);
+int scard_threadmain() {
+    if (!winscard_api.load()) {
+        return 0;
     }
-    if (reader_name_slots[1]) {
-        HeapFree(GetProcessHeap(), 0, reader_name_slots[1]);
+
+    const bool wine = sysutils::is_wine();
+    while (!should_exit.load()) {
+        SCARDCONTEXT hContext = 0;
+        const LONG lRet = winscard_api.EstablishContext(SCARD_SCOPE_USER, nullptr, nullptr, &hContext);
+        if (lRet == SCARD_S_SUCCESS) {
+            scard_listen_once(hContext);
+            winscard_api.ReleaseContext(hContext);
+        } else {
+            log_warning("scard", "failed to establish SCard context: 0x{:08x}", static_cast<unsigned>(lRet));
+            if (!wine) {
+                return lRet;
+            }
+        }
+        if (!should_exit.load()) {
+            Sleep(1000);
+        }
     }
+
     log_misc("scard", "exiting main thread");
     return 0;
 }
@@ -428,7 +541,7 @@ void scard_threadstart() {
 }
 
 void scard_fini() {
-    should_exit = true;
+    should_exit.store(true);
 }
 
 #endif

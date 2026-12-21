@@ -658,4 +658,12 @@ namespace sysutils {
     }
 
 #endif // !SPICE_XP
+
+    bool is_wine() {
+        static const bool detected = []() {
+            const auto ntdll = GetModuleHandleW(L"ntdll.dll");
+            return ntdll != nullptr && GetProcAddress(ntdll, "wine_get_version") != nullptr;
+        }();
+        return detected;
+    }
 }
