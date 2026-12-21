@@ -2,6 +2,7 @@
 
 #ifdef SPICE_JPEG
 
+#include <algorithm>
 #include <csetjmp>
 #include <cstdio>
 
@@ -84,12 +85,6 @@ bool encode(
         return false;
     }
 
-    if (quality < 1) {
-        quality = 1;
-    } else if (quality > 100) {
-        quality = 100;
-    }
-
     // zero init is load bearing: the trap below is armed before the struct is
     // created, and jpeg_destroy_compress only tolerates that on a zeroed struct
     jpeg_compress_struct cinfo {};
@@ -119,7 +114,7 @@ bool encode(
     cinfo.input_components = 3;
 
     jpeg_set_defaults(&cinfo);
-    jpeg_set_quality(&cinfo, quality, TRUE);
+    jpeg_set_quality(&cinfo, std::clamp(quality, 1, 100), TRUE);
 
     // 4:2:0, matching what the capture path asked the previous encoder for
     cinfo.comp_info[0].h_samp_factor = 2;

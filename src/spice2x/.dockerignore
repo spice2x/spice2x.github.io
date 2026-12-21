@@ -3,3 +3,4 @@ dist/**
 docker/**
 cmake-build*
 .ccache/**
+external/cv2pdb/**
