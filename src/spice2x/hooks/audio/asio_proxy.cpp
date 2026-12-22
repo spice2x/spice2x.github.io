@@ -365,6 +365,26 @@ void __thiscall WrappedAsio::get_error_message(char *string) {
     this->pReal->get_error_message(string);
 }
 
+void WrappedAsio::configure_mixer_timeout() {
+    AsioSampleRate rate = 0;
+    const AsioError result = this->pReal->get_sample_rate(&rate);
+    if (result != ASE_OK || !std::isfinite(rate) || rate <= 0) {
+        this->mixer_timeout_ms = 0;
+        log_warning("audio::wrappedasio",
+            "cannot determine buffer period, disabling output_ready wait (rate={}, err={})",
+            rate, static_cast<long>(result));
+        return;
+    }
+
+    // allow one buffer period rounded up to whole milliseconds, capped at 10 ms
+    const double period_ms = frames_to_ms(this->buffer_frames, rate);
+    this->mixer_timeout_ms = static_cast<DWORD>(std::clamp(std::ceil(period_ms), 0.0, 10.0));
+    if (!this->native_output_ready) {
+        log_info("audio::wrappedasio",
+            "emulating output_ready, direct callback timeout={} ms", this->mixer_timeout_ms);
+    }
+}
+
 AsioError __thiscall WrappedAsio::start() {
     // a cached driver can start another stream after a timeout or fallback
     this->pending_output = IDLE;
@@ -373,25 +393,8 @@ AsioError __thiscall WrappedAsio::start() {
     this->received_notification = false;
     this->probe_only = false;
 
-    // bound direct waits to one buffer period, capped at 10 ms
     if (this->mixer_ready) {
-        AsioSampleRate rate = 0;
-        const AsioError result = this->pReal->get_sample_rate(&rate);
-        if (result == ASE_OK && std::isfinite(rate) && rate > 0) {
-            const double period_ms = frames_to_ms(this->buffer_frames, rate);
-            this->mixer_timeout_ms = static_cast<DWORD>(
-                std::clamp(std::ceil(period_ms), 0.0, 10.0));
-            if (!this->native_output_ready) {
-                log_info("audio::wrappedasio",
-                    "emulating output_ready, direct callback timeout={} ms",
-                    this->mixer_timeout_ms);
-            }
-        } else {
-            this->mixer_timeout_ms = 0;
-            log_warning("audio::wrappedasio",
-                "cannot determine buffer period, disabling output_ready wait (rate={}, err={})",
-                rate, static_cast<long>(result));
-        }
+        this->configure_mixer_timeout();
     }
 
     // drivers may prime both halves inside start(), before the mixer can service requests
@@ -895,12 +898,15 @@ void WrappedAsio::begin_buffer_switch(long index, AsioBool direct_process) {
         return;
     }
 
-    // never block priming or deferred callbacks. a late first notification
-    // overrides the probe-only fallback for the rest of the stream
+    // a late first notification overrides the probe-only fallback
     const bool active = this->received_notification;
     const bool native = this->native_output_ready;
     const bool negotiated = native || this->mixer_ready;
-    if (!this->started || !negotiated || (this->probe_only && !active)) {
+    const bool use_notifications = this->started && negotiated && (active || !this->probe_only);
+
+    // deferred callbacks never wait. native drivers only wait for the first
+    // direct notification to distinguish a real mixer from a capability probe
+    if (!use_notifications) {
         this->completion = Completion::CallbackReturn;
     } else if (!direct_process || (native && active)) {
         this->completion = Completion::OutputReady;
@@ -908,40 +914,42 @@ void WrappedAsio::begin_buffer_switch(long index, AsioBool direct_process) {
         this->completion = Completion::WaitForMixer;
         this->mixer_deadline = std::chrono::steady_clock::now()
                 + std::chrono::milliseconds(this->mixer_timeout_ms);
-        this->pending_output = native ? index : WAITING;
-        return;
     } else {
         this->completion = native ? Completion::OutputReady : Completion::CallbackReturn;
     }
 
-    this->pending_output = index;
+    // publish last. only an emulated direct callback keeps ownership of the samples
+    const bool signal_only = !native && this->completion == Completion::WaitForMixer;
+    this->pending_output = signal_only ? WAITING : index;
 }
 
 void WrappedAsio::finish_buffer_switch(long index) {
     switch (this->completion) {
         case Completion::OutputReady:
-            return;
+            // the mixer processes the buffer before notifying the driver
+            break;
+
         case Completion::CallbackReturn:
-            if (this->pending_output.exchange(IDLE) != index) {
-                return;
+            // an inline output_ready may have already claimed this buffer
+            if (this->pending_output.exchange(IDLE) == index) {
+                this->process_output(index);
             }
             break;
+
         case Completion::Recover:
-            if (this->received_notification) {
-                return;
+            // skip the ambiguous buffer unless the host only probed for support
+            if (!this->received_notification) {
+                this->process_output(index);
             }
             break;
+
         case Completion::WaitForMixer:
-            if (!this->wait_for_mixer(index)) {
-                return;
-            }
+            this->finish_direct_buffer(index);
             break;
     }
-
-    this->process_output(index);
 }
 
-bool WrappedAsio::wait_for_mixer(long index) {
+void WrappedAsio::finish_direct_buffer(long index) {
     // the event is only a wake-up hint. recheck the slot after a stale wake-up
     // and include time spent inside the game in the original deadline
     while (this->pending_output != IDLE) {
@@ -953,6 +961,7 @@ bool WrappedAsio::wait_for_mixer(long index) {
             continue;
         }
 
+        // a notification can win the race between the timeout and expiring the slot
         long expected = this->native_output_ready ? index : WAITING;
         if (!this->pending_output.compare_exchange_strong(expected, EXPIRED)) {
             break;
@@ -964,13 +973,18 @@ bool WrappedAsio::wait_for_mixer(long index) {
             this->mixer_errors++;
         }
 
-        // only a probe-only host can safely use callback-return processing
+        // don't read unfinished samples from a mixer known to send notifications
         this->probe_only = !this->received_notification;
-        return this->probe_only;
+        if (this->probe_only) {
+            this->process_output(index);
+        }
+        return;
     }
 
     // native notifications already processed the samples before forwarding
-    return !this->native_output_ready;
+    if (!this->native_output_ready) {
+        this->process_output(index);
+    }
 }
 
 void WrappedAsio::process_output(long index) {
@@ -1194,23 +1208,23 @@ AsioError __thiscall WrappedAsio::output_ready() {
 
     // even a late first signal proves the host uses notifications during playback
     const bool running = this->started;
-    const bool first = running && !this->received_notification.exchange(true);
+    const bool first_notification = running && !this->received_notification.exchange(true);
+
+    // claim the buffer once, ignoring late signals during recovery
     const long pending = this->pending_output.exchange(IDLE);
     if (running && (pending == EXPIRED || pending == IDLE)) {
-        // don't ask a native driver to consume an expired or unpublished buffer
         return ASE_OK;
     }
     if (pending >= 0) {
         this->process_output(pending);
     }
 
-    // wake emulated direct callbacks and the initial native capability check
-    if (pending == WAITING || (first && this->native_output_ready && this->mixer_ready)) {
-        if (!SetEvent(this->mixer_ready)) {
-            this->mixer_errors++;
-            if (pending == WAITING) {
-                return ASE_HWMalfunction;
-            }
+    // a failed wake must not prevent forwarding a native notification
+    const bool wake_probe = first_notification && this->native_output_ready && this->mixer_ready;
+    if ((pending == WAITING || wake_probe) && !SetEvent(this->mixer_ready)) {
+        this->mixer_errors++;
+        if (pending == WAITING) {
+            return ASE_HWMalfunction;
         }
     }
 
