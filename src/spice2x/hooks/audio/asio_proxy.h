@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -131,6 +132,8 @@ private:
         long buffer_size,
         AsioCallbacks *callbacks);
 
+    static bool wants_post_process();
+
     // if any post-processing effect (volume boost or stereo downmix) is active, saves the
     // game's callbacks and returns a proxy callback set (our buffer-switch trampolines) to
     // hand the real driver instead, so we can rework its output buffers after the game
@@ -161,17 +164,47 @@ private:
     // buffers. called from dispose_buffers and the destructor
     void detach_post_process();
 
-    // multiplies every recorded output channel's buffer for the given double-buffer index
-    // by the volume boost. runs on the driver's realtime thread from our buffer switch
+    // multiply every recorded output channel by the volume boost
     void apply_output_volume(long double_buffer_index);
 
-    // copies the configured source channel pair onto device channels 0/1 for the given
-    // double-buffer index. runs on the driver's realtime thread from our buffer switch
+    // copy the configured source channel pair onto device channels 0/1
     void apply_downmix(long double_buffer_index);
+
+    void configure_mixer_timeout();
+
+    // both ASIO callback variants use the same mixer handoff
+    void begin_buffer_switch(long index, AsioBool direct_process);
+    void finish_buffer_switch(long index);
+    void finish_direct_buffer(long index);
+    void process_output(long index);
+
+    // shared with the mixer thread. a buffer index lets output_ready claim the
+    // samples; WAITING leaves them to the callback and EXPIRED absorbs a late signal
+    static constexpr long IDLE = -1;
+    static constexpr long WAITING = -2;
+    static constexpr long EXPIRED = -3;
+    std::atomic<long> pending_output {IDLE};
+    std::atomic<bool> native_output_ready {false};
+    std::atomic<bool> received_notification {false};
+
+    // direct callbacks wait on this event only when the driver needs a handoff
+    HANDLE mixer_ready = nullptr;
+    long buffer_frames = 0;
+    DWORD mixer_timeout_ms = 0;
+
+    // callback-thread state
+    enum class Completion { CallbackReturn, OutputReady, WaitForMixer, Recover };
+    Completion completion = Completion::CallbackReturn;
+    bool probe_only = false;
+    std::chrono::steady_clock::time_point mixer_deadline;
+
+    // report failures at stop, never from the audio thread
+    unsigned mixer_timeouts = 0;
+    std::atomic<unsigned> mixer_errors {0};
 
     // realtime-thread trampolines for the buffer-switch callbacks, handed to the real
     // driver in place of the game's; ASIO callbacks carry no user data, so they reach the
-    // active wrapper through active_instance, call the game's original, then rework output.
+    // active wrapper through active_instance and call the game's original callback.
     // the other two callbacks (sample_rate_did_change, asio_message) are forwarded as the
     // game's own pointers, so they need no trampoline
     static void __cdecl proxy_buffer_switch(long double_buffer_index, AsioBool direct_process);
@@ -198,15 +231,14 @@ private:
     // whether the real driver currently has a buffer set / running stream. used to quiesce
     // leftover state when the cached wrapper is reused (see quiesce_for_reuse)
     bool buffers_created = false;
-    bool started = false;
+    std::atomic<bool> started {false};
 
     // our own reference count; we hold one reference on pReal and release it when this
     // drops to zero
     std::atomic<ULONG> ref_count {1};
 
-    // throwaway double buffers handed to the channels we discard when a stereo extraction
-    // is active (see create_buffers). owned for the lifetime of the buffer set and freed
-    // in dispose_buffers; only read by the game from its own bufferSwitch, never by us
+    // output channels not provided by the driver can still be downmix sources.
+    // keep their double buffers alive until dispose_buffers
     std::vector<std::unique_ptr<uint8_t[]>> dummy_buffers;
 
     // one device output channel scaled by the volume boost in our buffer switch
@@ -226,7 +258,6 @@ private:
     // volume_active gates whether the realtime path scales any buffers
     bool volume_active = false;
     float volume_gain = 1.0f;
-    long volume_buffer_size = 0;
     std::vector<VolumeOutputChannel> volume_channels;
 
     // one device channel (0 or 1) fed by a source channel during stereo downmix; both
