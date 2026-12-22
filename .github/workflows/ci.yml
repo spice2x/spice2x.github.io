@@ -57,29 +57,21 @@ jobs:
           delete-merged: true
 
   symbols:
-    name: Build with symbols
+    name: Build (Debug, x64)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     env:
       CCACHE_DIR: ${{ github.workspace }}/src/spice2x/.ccache
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - config: Debug
-            flags: -d
-          - config: RelWithDebInfo
-            flags: -r
     steps:
       - uses: actions/checkout@v5
       - name: Install ccache
         uses: hendrikmuhs/ccache-action@v1.2.23
         with:
-          key: docker-${{ matrix.config }}-x64
+          key: docker-Debug-x64
           max-size: 2GB
       - name: Compile
         working-directory: ./src/spice2x
-        run: ./build_docker.sh -a x64 ${{ matrix.flags }}
+        run: ./build_docker.sh -a x64 -d
 
   msvc-ci:
     name: Build (MSVC ${{ matrix.arch }}-bit)
