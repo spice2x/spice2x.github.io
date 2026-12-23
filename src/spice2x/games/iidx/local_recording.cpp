@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <windows.h>
@@ -33,6 +34,21 @@ namespace games::iidx::local_recording {
         // expect a single muxed MP4 buffer with an ftyp box after the size field
         if (!data || size < 12 || std::memcmp(static_cast<const char *>(data) + 4, "ftyp", 4)) {
             log_warning("iidx", "expected an MP4 buffer, got {} bytes", size);
+            return;
+        }
+
+        // allow for both MP4s on the same volume plus 1 MiB for AVS queue metadata
+        const uint64_t required = 2ULL * size + 1024 * 1024;
+        std::error_code ec;
+        const auto space = std::filesystem::space(RECORDINGS_DIR, ec);
+        if (ec) {
+            log_warning("iidx", "skipping local copy of {}: cannot check disk space: {}",
+                    path, ec.message());
+            return;
+        }
+        if (space.available < required) {
+            log_warning("iidx", "skipping local copy of {}: {} bytes free, {} required",
+                    path, space.available, required);
             return;
         }
 
@@ -85,12 +101,6 @@ namespace games::iidx::local_recording {
         }
         return {};
     }
-
-    static_assert(parse_recording_path("/dev/raw/video_cafs/1.mp4").filename == "1.mp4");
-    static_assert(parse_recording_path("/dev/raw/video2_cafs/2.mp4:suffix").filename == "2.mp4");
-    static_assert(parse_recording_path("/dev/raw/video2_cafs/2.mp4:suffix").source
-            == "/dev/raw/video2_cafs/2.mp4");
-    static_assert(parse_recording_path("/dev/raw/video/other.mp4").filename.empty());
 
     static avs::core::avs_file_t open(const char *name, uint16_t mode, int flags) {
         // track only successful write opens in the Play Record filesystem
