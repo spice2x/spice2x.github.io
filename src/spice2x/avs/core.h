@@ -342,6 +342,7 @@ namespace avs {
             const char *avs_fs_lstat = "?";
             const char *avs_fs_lseek = "?";
             const char *avs_fs_read = "?";
+            const char *avs_fs_write = "?";
             const char *avs_fs_opendir = "?";
             const char *avs_fs_readdir = "?";
             const char *avs_fs_closedir = "?";

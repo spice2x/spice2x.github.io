@@ -3028,6 +3028,15 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .game_name = "Beatmania IIDX",
         .category = OptionCategory::AdvancedGameOptions,
     },
+    .IIDXRecLocal{
+        .title = "IIDX Recording Local Save (EXPERIMENTAL)",
+        .name = "iidxreclocal",
+        .desc = "Save a copy of each TDJ Play Record MP4 in the recordings folder. "
+            "This still requires a server that supports uploads, and videos will upload as before.",
+        .type = OptionType::Bool,
+        .game_name = "Beatmania IIDX",
+        .category = OptionCategory::AdvancedGameOptions,
+    },
     .IIDXRecDisable{
         .title = "IIDX Recording Force Disable",
         .name = "iidxnorec",

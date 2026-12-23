@@ -311,6 +311,7 @@ namespace launcher {
         T spice2x_EnableSMXStage;
         T spice2x_EnableSMXDedicab;
         T IIDXRecQuality;
+        T IIDXRecLocal;
         T IIDXRecDisable;
         T MidiAlgoVer;
         T MidiNoteSustain;
