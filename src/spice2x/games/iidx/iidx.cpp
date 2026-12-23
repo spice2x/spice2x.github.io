@@ -42,6 +42,7 @@
 #include "dxva2.h"
 #include "ezusb.h"
 #include "io.h"
+#include "local_recording.h"
 #include "poke.h"
 
 static decltype(RegCloseKey) *RegCloseKey_orig = nullptr;
@@ -353,6 +354,11 @@ namespace games::iidx {
         }
 
 #if SPICE64
+
+        // save a local copy without changing Play Record uploads
+        if (options->IIDXRecLocal.value_bool()) {
+            local_recording::init();
+        }
 
         // check for new I/O DLL
         auto aio = libutils::try_library("libaio.dll");
