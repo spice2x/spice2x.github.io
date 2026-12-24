@@ -17,6 +17,7 @@
 #include <setupapi.h>
 
 #include "util/logging.h"
+#include "util/sysutils.h"
 #include "external/robin_hood.h"
 #include "util/time.h"
 #include "util/utils.h"
@@ -2228,6 +2229,15 @@ void rawinput::RawInputManager::device_write_output(Device *device, bool only_up
                     auto &usage_off_list = hid->button_output_usages_off;
                     std::fill(report_data.begin(), report_data.end(), 0);
 
+                    // Windows fills in the report ID when the first control is set, but Wine leaves it at 0
+                    // and then rejects the report. A report that's already started keeps its ID, so that
+                    // controls from another report still get INCOMPATIBLE_REPORT_ID below.
+                    auto start_report = [&report_data](UCHAR report_id) {
+                        if (sysutils::is_wine() && !report_data.empty() && report_data[0] == 0) {
+                            report_data[0] = static_cast<CHAR>(report_id);
+                        }
+                    };
+
                     // set buttons
                     for (size_t cap_no = 0; cap_no < hid->button_output_caps_list.size(); cap_no++) {
                         auto &button_cap = hid->button_output_caps_list[cap_no];
@@ -2245,6 +2255,7 @@ void rawinput::RawInputManager::device_write_output(Device *device, bool only_up
                         }
 
                         // set the buttons
+                        start_report(button_cap.ReportID);
                         auto usage_list_length = (ULONG) usage_list.size();
                         while (HidP_SetButtons(
                                        HidP_Output,
@@ -2262,6 +2273,7 @@ void rawinput::RawInputManager::device_write_output(Device *device, bool only_up
                                     report_data.data(),
                                     hid->caps.OutputReportByteLength);
                             std::fill(report_data.begin(), report_data.end(), 0);
+                            start_report(button_cap.ReportID);
                         }
 
                         // clear the buttons
@@ -2286,6 +2298,7 @@ void rawinput::RawInputManager::device_write_output(Device *device, bool only_up
                                     nullptr
                             );
                             std::fill(report_data.begin(), report_data.end(), 0);
+                            start_report(button_cap.ReportID);
                         }
                     }
 
@@ -2307,6 +2320,7 @@ void rawinput::RawInputManager::device_write_output(Device *device, bool only_up
                         }
 
                         // set the state
+                        start_report(value_cap.ReportID);
                         while (HidP_SetUsageValue(
                                 HidP_Output,
                                 value_cap.UsagePage,
@@ -2327,6 +2341,7 @@ void rawinput::RawInputManager::device_write_output(Device *device, bool only_up
                                     nullptr
                             );
                             std::fill(report_data.begin(), report_data.end(), 0);
+                            start_report(value_cap.ReportID);
                         }
                     }
 
