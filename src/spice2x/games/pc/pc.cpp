@@ -3,6 +3,7 @@
 
 #include "pc.h"
 
+#include <audioclient.h>
 #include <format>
 
 #include "bi2x_hook.h"
@@ -12,6 +13,7 @@
 #include "util/unity_player.h"
 #include "util/execexe.h"
 #include "acioemu/handle.h"
+#include "hooks/audio/audio.h"
 #include "hooks/graphics/graphics.h"
 #include "rawinput/rawinput.h"
 #include "util/socd_cleaner.h"
@@ -23,6 +25,41 @@ namespace games::pc {
 
     static acioemu::ACIOHandle *acioHandle = nullptr;
     static std::wstring portName = L"COM1";
+
+#if SPICE64
+    static void (*cri_set_share_mode_orig)(AUDCLNT_SHAREMODE) = nullptr;
+
+    static void cri_set_share_mode_hook(AUDCLNT_SHAREMODE mode) {
+        if (mode == AUDCLNT_SHAREMODE_EXCLUSIVE) {
+            log_info("pc", "redirecting CRIWARE exclusive WASAPI to shared mode");
+            mode = AUDCLNT_SHAREMODE_SHARED;
+        }
+
+        cri_set_share_mode_orig(mode);
+    }
+
+    static void init_shared_audio() {
+        const auto cri = execexe::load_library("cri_ware_unity.dll", false);
+        if (!cri) {
+            log_warning("pc", "failed to load cri_ware_unity.dll for shared audio");
+            return;
+        }
+
+        cri_set_share_mode_orig =
+            execexe::get_proc<decltype(cri_set_share_mode_orig)>(
+                cri, "criAtom_SetAudioClientShareMode_WASAPI", false);
+
+        if (!cri_set_share_mode_orig) {
+            log_warning("pc", "CRIWARE WASAPI share mode setter not found");
+            return;
+        }
+
+        if (!detour::trampoline_try(cri_set_share_mode_orig,
+                cri_set_share_mode_hook, &cri_set_share_mode_orig)) {
+            log_warning("pc", "failed to hook CRIWARE WASAPI share mode");
+        }
+    }
+#endif
 
     static decltype(RegisterRawInputDevices) *RegisterRawInputDevices_orig = nullptr;
     static decltype(EnumDisplaySettingsW) *EnumDisplaySettingsW_orig = nullptr;
@@ -88,6 +125,13 @@ namespace games::pc {
             execexe::load_library("win10actlog.dll");
 
 #if SPICE64
+
+            // this game uses CRIWARE (audio middleware for Unity) to establish WASAPI Exclusive mode
+            // due it being lazily loaded & its unique way of scanning audio devices and initializing
+            // audio, it was way easier to do this one-off hook at DLL level
+            if (hooks::audio::ENABLED && hooks::audio::WASAPI_COMPATIBILITY_MODE) {
+                init_shared_audio();
+            }
 
             if (!PC_NO_IO) {
                 bi2x_hook_init();
