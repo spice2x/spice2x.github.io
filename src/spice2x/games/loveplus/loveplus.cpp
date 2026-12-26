@@ -3,10 +3,12 @@
 #include <windows.h>
 
 #include "avs/game.h"
+#include "hooks/avshook.h"
 #include "hooks/graphics/graphics.h"
 #include "hooks/devicehook.h"
 #include "touch/touch.h"
 #include "util/detour.h"
+#include "util/fileutils.h"
 #include "util/libutils.h"
 #include "util/logging.h"
 #include "util/utils.h"
@@ -185,6 +187,58 @@ namespace games::loveplus {
         HMODULE lpac = libutils::try_library("lpac.dll");
         detour::iat("GetCommandLineA", GetCommandLineA_hook, lpac);
 
+    }
+
+    static decltype(&CreateDirectoryA) CreateDirectoryA_orig = nullptr;
+    static decltype(&CreateFileA) CreateFileA_orig = nullptr;
+
+    static BOOL WINAPI CreateDirectoryA_hook(LPCSTR path, LPSECURITY_ATTRIBUTES security) {
+        if (path && !_stricmp(path, "e:/BOOKKEEPINGS")) {
+            path = "dev\\vfs\\drive_e\\BOOKKEEPINGS";
+        } else if (path && !_stricmp(path, "f:/BOOKKEEPINGS")) {
+            path = "dev\\vfs\\drive_f\\BOOKKEEPINGS";
+        }
+        return CreateDirectoryA_orig(path, security);
+    }
+
+    static HANDLE WINAPI CreateFileA_hook(
+        LPCSTR path, DWORD access, DWORD share,
+        LPSECURITY_ATTRIBUTES security, DWORD disposition,
+        DWORD flags, HANDLE template_file) {
+
+        if (path && !_stricmp(path, "e:/BOOKKEEPINGS/BOOKKEEPINGS")) {
+            path = "dev\\vfs\\drive_e\\BOOKKEEPINGS\\BOOKKEEPINGS";
+        } else if (path && !_stricmp(path, "f:/BOOKKEEPINGS/BOOKKEEPINGS")) {
+            path = "dev\\vfs\\drive_f\\BOOKKEEPINGS\\BOOKKEEPINGS";
+        }
+        return CreateFileA_orig(path, access, share, security, disposition, flags, template_file);
+    }
+
+    void LovePlusGame::post_attach() {
+        Game::post_attach();
+
+        // arkklp bypasses AVS and writes backup files to e: and f: drives
+        // it also creates ./BOOKKEEPINGS but we allow that to happen
+        const auto game = avs::game::DLL_INSTANCE;
+        if (!game || hooks::avs::config::DISABLE_VFS_DRIVE_REDIRECTION || CreateFileA_orig) {
+            return;
+        }
+
+        CreateDirectoryA_orig = detour::iat_try("CreateDirectoryA", CreateDirectoryA_hook, game);
+        if (!CreateDirectoryA_orig) {
+            log_warning("loveplus", "cannot redirect bookkeeping directories");
+            return;
+        }
+
+        CreateFileA_orig = detour::iat_try("CreateFileA", CreateFileA_hook, game);
+        if (!CreateFileA_orig) {
+            detour::iat_try("CreateDirectoryA", CreateDirectoryA_orig, game);
+            log_warning("loveplus", "cannot redirect bookkeeping files");
+            return;
+        }
+
+        fileutils::dir_create_recursive_log("loveplus", "dev\\vfs\\drive_e");
+        fileutils::dir_create_recursive_log("loveplus", "dev\\vfs\\drive_f");
     }
 
     void LovePlusGame::detach() {
