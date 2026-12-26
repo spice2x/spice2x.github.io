@@ -1104,6 +1104,30 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
                 }
             }
 
+            std::vector<HIDOutputReportGroup> output_report_groups;
+            std::map<UCHAR, size_t> output_report_group_indices;
+            auto get_output_report_group = [&](UCHAR report_id) -> HIDOutputReportGroup & {
+                auto [it, inserted] = output_report_group_indices.try_emplace(
+                        report_id,
+                        output_report_groups.size());
+                if (inserted) {
+                    output_report_groups.emplace_back(HIDOutputReportGroup {
+                        .report_id = report_id,
+                        .button_cap_indices = {},
+                        .value_cap_indices = {},
+                    });
+                }
+                return output_report_groups[it->second];
+            };
+            for (size_t i = 0; i < button_output_caps_list.size(); i++) {
+                get_output_report_group(button_output_caps_list[i].ReportID)
+                        .button_cap_indices.push_back(i);
+            }
+            for (size_t i = 0; i < value_output_caps_list.size(); i++) {
+                get_output_report_group(value_output_caps_list[i].ReportID)
+                        .value_cap_indices.push_back(i);
+            }
+
             // generate HID info
             new_device.hidInfo = new DeviceHIDInfo();
             new_device.hidInfo->handle = hid_handle;
@@ -1127,6 +1151,7 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
             new_device.hidInfo->button_report_states = std::move(button_report_states);
             new_device.hidInfo->button_output_states = std::move(button_output_states);
             new_device.hidInfo->button_input_groups = std::move(button_input_groups);
+            new_device.hidInfo->output_report_groups = std::move(output_report_groups);
             new_device.hidInfo->output_report.resize(caps.OutputReportByteLength);
             size_t max_button_output_count = 0;
             for (const auto &button_output_state : new_device.hidInfo->button_output_states) {
@@ -1135,7 +1160,6 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
                 }
             }
             new_device.hidInfo->button_output_usages.reserve(max_button_output_count);
-            new_device.hidInfo->button_output_usages_off.reserve(max_button_output_count);
             new_device.hidInfo->value_states = std::move(value_states);
             new_device.hidInfo->value_states_raw = std::move(value_states_raw);
             new_device.hidInfo->value_output_states = std::move(value_output_states);
@@ -2296,146 +2320,107 @@ void rawinput::RawInputManager::device_write_output(Device *device, bool only_up
 
                     auto &report_data = hid->output_report;
                     auto &usage_list = hid->button_output_usages;
-                    auto &usage_off_list = hid->button_output_usages_off;
-                    std::fill(report_data.begin(), report_data.end(), 0);
+                    if (report_data.empty()) {
+                        break;
+                    }
 
-                    // set buttons
-                    for (size_t cap_no = 0; cap_no < hid->button_output_caps_list.size(); cap_no++) {
-                        auto &button_cap = hid->button_output_caps_list[cap_no];
-                        auto &button_state_list = hid->button_output_states[cap_no];
+                    for (const auto &report : hid->output_report_groups) {
+                        std::fill(report_data.begin(), report_data.end(), 0);
+                        report_data[0] = static_cast<CHAR>(report.report_id);
 
-                        // determine which buttons to turn on
-                        usage_list.clear();
-                        usage_off_list.clear();
-                        for (size_t state_no = 0; state_no < button_state_list.size(); state_no++) {
-                            if (button_state_list[state_no]) {
-                                usage_list.push_back(button_cap.Range.UsageMin + (USAGE) state_no);
-                            } else {
-                                usage_off_list.push_back(button_cap.Range.UsageMin + (USAGE) state_no);
+                        // set buttons
+                        for (const size_t cap_no : report.button_cap_indices) {
+                            const auto &button_cap = hid->button_output_caps_list[cap_no];
+                            const auto &button_state_list = hid->button_output_states[cap_no];
+
+                            // determine which buttons to turn on
+                            usage_list.clear();
+                            for (size_t state_no = 0; state_no < button_state_list.size(); state_no++) {
+                                if (button_state_list[state_no]) {
+                                    usage_list.push_back(button_cap.Range.UsageMin + (USAGE) state_no);
+                                }
+                            }
+
+                            // set the buttons
+                            if (!usage_list.empty()) {
+                                auto usage_list_length = (ULONG) usage_list.size();
+                                HidP_SetButtons(
+                                        HidP_Output,
+                                        button_cap.UsagePage,
+                                        button_cap.LinkCollection,
+                                        usage_list.data(),
+                                        &usage_list_length,
+                                        reinterpret_cast<PHIDP_PREPARSED_DATA>(hid->preparsed_data.get()),
+                                        report_data.data(),
+                                        hid->caps.OutputReportByteLength);
                             }
                         }
 
-                        // set the buttons
-                        auto usage_list_length = (ULONG) usage_list.size();
-                        while (HidP_SetButtons(
-                                       HidP_Output,
-                                       button_cap.UsagePage,
-                                       button_cap.LinkCollection,
-                                       usage_list.data(),
-                                       &usage_list_length,
-                                       reinterpret_cast<PHIDP_PREPARSED_DATA>(hid->preparsed_data.get()),
-                                       report_data.data(),
-                                       hid->caps.OutputReportByteLength) == HIDP_STATUS_INCOMPATIBLE_REPORT_ID) {
+                        // set values
+                        for (const size_t cap_no : report.value_cap_indices) {
+                            const auto &value_cap = hid->value_output_caps_list[cap_no];
+                            const auto &value_state = hid->value_output_states[cap_no];
 
-                            // flush report
-                            HidD_SetOutputReport(
-                                    hid->handle,
+                            // adjust output value per "brightness" setting
+                            auto adjusted_value_state = value_state * HID_LIGHT_BRIGHTNESS / 100;
+
+                            // build value
+                            LONG usage_value = value_cap.LogicalMin +
+                                               lroundf((value_cap.LogicalMax - value_cap.LogicalMin) * adjusted_value_state);
+                            if (usage_value > value_cap.LogicalMax) {
+                                usage_value = value_cap.LogicalMax;
+                            } else if (usage_value < value_cap.LogicalMin) {
+                                usage_value = value_cap.LogicalMin;
+                            }
+
+                            // set the state
+                            HidP_SetUsageValue(
+                                    HidP_Output,
+                                    value_cap.UsagePage,
+                                    value_cap.LinkCollection,
+                                    value_cap.NotRange.Usage,
+                                    static_cast<ULONG>(usage_value),
+                                    reinterpret_cast<PHIDP_PREPARSED_DATA>(hid->preparsed_data.get()),
                                     report_data.data(),
                                     hid->caps.OutputReportByteLength);
-                            std::fill(report_data.begin(), report_data.end(), 0);
                         }
 
-                        // clear the buttons
-                        auto usage_off_list_length = (ULONG) usage_off_list.size();
-                        while (HidP_UnsetButtons(
-                                       HidP_Output,
-                                       button_cap.UsagePage,
-                                       button_cap.LinkCollection,
-                                       usage_off_list.data(),
-                                       &usage_off_list_length,
-                                       reinterpret_cast<PHIDP_PREPARSED_DATA>(hid->preparsed_data.get()),
-                                       report_data.data(),
-                                       hid->caps.OutputReportByteLength) == HIDP_STATUS_INCOMPATIBLE_REPORT_ID) {
+                        // MiniMaid Madness
+                        if (hid->attributes.VendorID == 0xBEEF && hid->attributes.ProductID == 0x5730) {
+                            if (hid->caps.OutputReportByteLength >= 8) {
+                                /*
+                                 * MiniMaid HID Index Positions:
+                                 * 0: HID Report ID
+                                 * 1: EXT Values
+                                 * 2: Cabinet
+                                 * 3: Player 1
+                                 * 4: Player 2
+                                 * 5: Bass
+                                 * 6: Onboard LED Brightness
+                                 * 7: Keyboard Enable
+                                 * 8: Unused 'hax' variable
+                                 */
 
-                            // flush report
-                            DWORD written_bytes = 0;
-                            WriteFile(
-                                    hid->handle,
-                                    report_data.data(),
-                                    hid->caps.OutputReportByteLength,
-                                    &written_bytes,
-                                    nullptr
-                            );
-                            std::fill(report_data.begin(), report_data.end(), 0);
-                        }
-                    }
+                                // put pads in proper mode
+                                // bit 4 high is pad enable.
+                                report_data[3] |= 0x10u; // P1
+                                report_data[4] |= 0x10u; // P2
 
-                    // set values
-                    for (size_t cap_no = 0; cap_no < hid->value_output_caps_list.size(); cap_no++) {
-                        auto &value_cap = hid->value_output_caps_list[cap_no];
-                        auto &value_state = hid->value_output_states[cap_no];
-
-                        // adjust output value per "brightness" setting
-                        auto adjusted_value_state = value_state * HID_LIGHT_BRIGHTNESS / 100;
-
-                        // build value
-                        LONG usage_value = value_cap.LogicalMin +
-                                           lroundf((value_cap.LogicalMax - value_cap.LogicalMin) * adjusted_value_state);
-                        if (usage_value > value_cap.LogicalMax) {
-                            usage_value = value_cap.LogicalMax;
-                        } else if (usage_value < value_cap.LogicalMin) {
-                            usage_value = value_cap.LogicalMin;
+                                // enable keyboard flag
+                                report_data[7] |= 0x01u;
+                            }
                         }
 
-                        // set the state
-                        while (HidP_SetUsageValue(
-                                HidP_Output,
-                                value_cap.UsagePage,
-                                value_cap.LinkCollection,
-                                value_cap.NotRange.Usage,
-                                static_cast<ULONG>(usage_value),
-                                reinterpret_cast<PHIDP_PREPARSED_DATA>(hid->preparsed_data.get()),
+                        // write report
+                        DWORD written_bytes = 0;
+                        WriteFile(
+                                hid->handle,
                                 report_data.data(),
-                                hid->caps.OutputReportByteLength) == HIDP_STATUS_INCOMPATIBLE_REPORT_ID) {
-
-                            // flush report
-                            DWORD written_bytes = 0;
-                            WriteFile(
-                                    hid->handle,
-                                    report_data.data(),
-                                    hid->caps.OutputReportByteLength,
-                                    &written_bytes,
-                                    nullptr
-                            );
-                            std::fill(report_data.begin(), report_data.end(), 0);
-                        }
+                                hid->caps.OutputReportByteLength,
+                                &written_bytes,
+                                nullptr
+                        );
                     }
-
-                    // MiniMaid Madness
-                    if (hid->attributes.VendorID == 0xBEEF && hid->attributes.ProductID == 0x5730) {
-                        if (hid->caps.OutputReportByteLength >= 8) {
-                            /*
-                             * MiniMaid HID Index Positions:
-                             * 0: HID Report ID
-                             * 1: EXT Values
-                             * 2: Cabinet
-                             * 3: Player 1
-                             * 4: Player 2
-                             * 5: Bass
-                             * 6: Onboard LED Brightness
-                             * 7: Keyboard Enable
-                             * 8: Unused 'hax' variable
-                             */
-
-                            // put pads in proper mode
-                            // bit 4 high is pad enable.
-                            report_data[3] |= 0x10u; // P1
-                            report_data[4] |= 0x10u; // P2
-
-                            // enable keyboard flag
-                            report_data[7] |= 0x01u;
-                        }
-                    }
-
-                    // write final report
-                    DWORD written_bytes = 0;
-                    WriteFile(
-                            hid->handle,
-                            report_data.data(),
-                            hid->caps.OutputReportByteLength,
-                            &written_bytes,
-                            nullptr
-                    );
 
                     break;
                 }
