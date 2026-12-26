@@ -1,13 +1,16 @@
 #include "rawinput.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdarg>
+#include <cstring>
 #include <iterator>
 #include <map>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <thread>
 #include <tuple>
 #include <utility>
@@ -18,6 +21,7 @@
 
 #include "util/logging.h"
 #include "external/robin_hood.h"
+#include "util/sysutils.h"
 #include "util/time.h"
 #include "util/utils.h"
 
@@ -51,6 +55,56 @@ namespace rawinput {
     // the price we pay for making spice overlay consume from raw input
     // making focus detection a nightmare
     bool OS_WINDOW_ACTIVE = false;
+
+    // Wine merges the input of all keyboards into one raw input device, and does the same for
+    // mice. both have a fixed handle, but Wine reports the path of whichever HID device it lists
+    // first, which can be a game controller that also has a keyboard interface
+    struct WineSharedDevice {
+        uintptr_t handle;
+        const char *guid_suffix;
+        const char *name;
+        const char *desc;
+    };
+
+    static constexpr std::array<WineSharedDevice, 2> WINE_SHARED_DEVICES {{
+        {
+            1,
+            "#{378DE44C-56EF-11D1-BC8C-00A0C91405DD}",
+            R"(\\?\WINE_MOUSE)",
+            "WINE Mouse",
+        },
+        {
+            2,
+            "#{884B96C3-56EF-11D1-BC8C-00A0C91405DD}",
+            R"(\\?\WINE_KEYBOARD)",
+            "WINE Keyboard",
+        },
+    }};
+
+    // finds the shared device that a keyboard or mouse path belongs to; always null on Windows
+    static const WineSharedDevice *wine_shared_device(const std::string &device_name) {
+        if (!sysutils::is_wine()) {
+            return nullptr;
+        }
+        for (const auto &shared : WINE_SHARED_DEVICES) {
+            if (_stricmp(device_name.c_str(), shared.name) == 0) {
+                return &shared;
+            }
+            const auto guid_length = strlen(shared.guid_suffix);
+            if (device_name.length() > guid_length &&
+                _stricmp(device_name.c_str() + device_name.length() - guid_length, shared.guid_suffix) == 0) {
+                return &shared;
+            }
+        }
+        return nullptr;
+    }
+
+    // Wine changes the case of parts of the path in the raw input device list, but not in hotplug
+    // notifications
+    static bool hotplug_name_matches(const std::string &hotplug_name, const std::string &device_name) {
+        return hotplug_name == device_name ||
+            (sysutils::is_wine() && _stricmp(hotplug_name.c_str(), device_name.c_str()) == 0);
+    }
 
     static USAGE hid_value_usage(const HIDP_VALUE_CAPS &caps) {
         return caps.IsRange ? caps.Range.UsageMin : caps.NotRange.Usage;
@@ -498,7 +552,7 @@ void rawinput::RawInputManager::devices_scan_rawinput(const std::string &device_
     for (auto &device : device_list) {
         if (device_name.length() == 0) {
             devices_scan_rawinput(&device, false);
-        } else if (device_name == rawinput::RawInputManager::rawinput_get_device_name(device.hDevice)) {
+        } else if (hotplug_name_matches(device_name, rawinput_get_device_name(device.hDevice))) {
             log_info("rawinput", "scanning device: {}", device_name);
             devices_scan_rawinput(&device, true);
         }
@@ -1475,11 +1529,28 @@ std::string rawinput::RawInputManager::rawinput_get_device_name(HANDLE hDevice) 
     device_name[1] = '\\'; //
 
     // build string
-    return std::string(device_name.get());
+    std::string name(device_name.get());
+
+    // don't let another device's path stand in for Wine's shared keyboard or mouse
+    const auto *shared = wine_shared_device(name);
+    if (shared != nullptr && reinterpret_cast<uintptr_t>(hDevice) == shared->handle) {
+        if (_stricmp(name.c_str(), shared->name) != 0) {
+            log_misc("rawinput", "Wine reported {} as {}, using {}", shared->desc, name, shared->name);
+        }
+        return shared->name;
+    }
+
+    return name;
 }
 
 std::string rawinput::RawInputManager::rawinput_get_device_description(const rawinput::DeviceInfo &info,
                                                                        const std::string &device_name) {
+
+    // Wine can't tell which physical keyboard or mouse was used
+    const auto *shared = wine_shared_device(device_name);
+    if (shared != nullptr && device_name == shared->name) {
+        return shared->desc;
+    }
 
     // yes this whole motherfucker is just for the device name - gotta <3 microsoft
     std::string device_description;
@@ -1622,7 +1693,7 @@ void rawinput::RawInputManager::devices_remove(const std::string &name) {
         for (auto &device : this->devices) {
 
             // check if name matches
-            if (device.name == name) {
+            if (hotplug_name_matches(name, device.name)) {
 
                 // remove device
                 this->devices_destruct(&device);
@@ -2670,53 +2741,40 @@ rawinput::Device *rawinput::RawInputManager::devices_get(const std::string &name
     // the returned pointer stays valid after unlock because devices is a std::list
     std::lock_guard<std::recursive_mutex> lock(this->devices_mutex);
 
-    // check if caller wants only updated devices
-    if (updated) {
-
-        // iterate the devices
+    auto find_device = [this](std::string_view target) -> Device * {
         for (auto &device : this->devices) {
-
-            // check if the device names match
-            if (device.name == name) {
-
-                // lock the device since we are messing with updated
-                device.mutex->lock();
-
-                // was the device updated?
-                if (device.updated) {
-
-                    // next call shouldn't trigger
-                    device.updated = false;
-
-                    // unlock the device
-                    device.mutex->unlock();
-
-                    // return the device
-                    return &device;
-
-                } else {
-
-                    // unlock the device again
-                    device.mutex->unlock();
-
-                    // return null since the device wasn't updated
-                    return nullptr;
-                }
-            }
-        }
-
-    } else {
-
-        // just the usual "lookup by name"
-        for (auto &device : this->devices) {
-            if (device.name == name) {
+            if (device.name == target) {
                 return &device;
             }
         }
+        return nullptr;
+    };
+
+    auto *device = find_device(name);
+    if (device == nullptr) {
+
+        // under Wine, a config can still name the device that stood in for the shared keyboard or
+        // mouse, or a keyboard from another PC. input only ever comes from the shared device
+        const auto *shared = wine_shared_device(name);
+        if (shared != nullptr && name != shared->name) {
+            device = find_device(shared->name);
+        }
+    }
+    if (device == nullptr) {
+        return nullptr;
     }
 
-    // device not found
-    return nullptr;
+    // check if caller wants only updated devices
+    if (updated) {
+        std::lock_guard<std::mutex> device_lock(*device->mutex);
+        if (device->updated) {
+            device->updated = false;
+            return device;
+        }
+        return nullptr;
+    }
+
+    return device;
 }
 
 bool rawinput::RawInputManager::keyboard_combo_pressed(uint16_t first, uint16_t second) {
