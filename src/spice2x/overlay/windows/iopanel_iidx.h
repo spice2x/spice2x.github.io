@@ -18,6 +18,9 @@ namespace overlay::windows {
         void draw_buttons();
         void draw_sliders();
 
+        enum class SliderLayout { Hidden, Inline, Wrapped };
+        SliderLayout sliders = SliderLayout::Inline;
+
         Button *start_1p = nullptr;
         Light *start_1p_light = nullptr;
 

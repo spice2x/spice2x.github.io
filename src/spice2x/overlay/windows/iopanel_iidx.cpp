@@ -11,6 +11,17 @@ namespace overlay::windows {
     IIDXIOPanel::IIDXIOPanel(SpiceOverlay *overlay) : IOPanel(overlay) {
         this->title = "IIDX IO Panel";
         find_iidx_buttons();
+
+        const auto display = ImGui::GetIO().DisplaySize;
+        this->size_max = ImVec2(display.x - 2 * this->init_pos.x, display.y);
+
+        // only the buttons scale; the sliders and spacers take about 200 pixels.
+        if (games::iidx::TDJ_MODE) {
+            this->sliders = SliderLayout::Hidden;
+        } else if (display.x <= 200 + overlay::apply_scaling(600)) {
+            this->sliders = SliderLayout::Wrapped;
+            this->init_pos.y -= get_suggested_height() + ImGui::GetStyle().ItemSpacing.y;
+        }
     }
 
     void IIDXIOPanel::find_iidx_buttons() {
@@ -36,13 +47,15 @@ namespace overlay::windows {
         ImGui::SameLine();
         this->draw_buttons();
 
-        if (!games::iidx::TDJ_MODE) {
+        if (this->sliders == SliderLayout::Hidden) {
+            return;
+        }
+        if (this->sliders == SliderLayout::Inline) {
             ImGui::SameLine();
             ImGui::Dummy(ImVec2(12, 0));
-
             ImGui::SameLine();
-            this->draw_sliders();
         }
+        this->draw_sliders();
     }
 
     void IIDXIOPanel::draw_buttons() {
@@ -115,7 +128,6 @@ namespace overlay::windows {
         const auto reset_button_size = ImVec2(16, get_suggested_height());
 
         // iterate analogs
-        bool overridden = false;
         const auto analogs = games::get_analogs(eamuse_get_game());
         for (auto &[index, name] : ANALOG_ENTRIES) {
 
@@ -126,7 +138,6 @@ namespace overlay::windows {
 
             // get analog
             auto &analog = (*analogs)[index];
-            overridden |= analog.override_enabled;
 
             // push id and style
             ImGui::PushID((void *) name);
@@ -134,19 +145,17 @@ namespace overlay::windows {
             // vertical slider
             auto new_state = analog.override_enabled ? analog.override_state
                     : GameAPI::Analogs::getState(RI_MGR, analog);
-            if (0 < index) {
+            if (index != ANALOG_ENTRIES.begin()->first) {
                 ImGui::SameLine();
             }
 
-            ImGui::VSliderFloat(
+            if (ImGui::VSliderFloat(
                 "##v",
                 slider_size,
                 &new_state,
                 0.f, 1.f,
                 name,
-                ImGuiSliderFlags_AlwaysClamp);
-
-            if (new_state != analog.override_state) {
+                ImGuiSliderFlags_AlwaysClamp)) {
                 analog.override_state = new_state;
                 analog.override_enabled = true;
             }

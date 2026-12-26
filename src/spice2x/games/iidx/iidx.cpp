@@ -7,6 +7,7 @@
 #include "games/io.h"
 
 #include "games/iidx/legacy_camera.h"
+#include "games/iidx/realtek_vefx.h"
 
 #include "hooks/audio/audio.h"
 #include "hooks/avshook.h"
@@ -560,6 +561,15 @@ namespace games::iidx {
     }
 
     void IIDXGame::post_attach() {
+#ifndef SPICE64
+        // install after the shared audio hooks
+        if (hooks::audio::ENABLED) {
+            const auto options = games::get_options(eamuse_get_game());
+            const auto &vefx = options->IIDXRealtekVEFX;
+            realtek_vefx::init(vefx.is_active() ? vefx.value_text() : "auto");
+        }
+#endif
+
         if (ENABLE_POKE) {
             poke::enable();
         }
@@ -853,6 +863,10 @@ namespace games::iidx {
 
     const char* get_16seg() {
         return IIDXIO_LED_TICKER;
+    }
+
+    bool is_iidx() {
+        return avs::game::is_model({"JDZ", "KDZ", "LDJ"});
     }
 
     bool is_tdj_fhd() {
