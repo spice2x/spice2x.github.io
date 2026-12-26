@@ -356,8 +356,9 @@ void overlay::SpiceOverlay::init() {
     add_font("cordia.ttf", &config, io.Fonts->GetGlyphRangesThai());
     add_font("arial.ttf", &config, io.Fonts->GetGlyphRangesVietnamese());
 
-    // add special font
-    if (avs::game::is_model("LDJ")) {
+    // add iidx segment display font
+    const bool is_iidx = games::iidx::is_iidx();
+    if (is_iidx) {
         DWORD size;
         ImFontConfig config {};
         config.FontDataOwnedByAtlas = false;
@@ -461,7 +462,7 @@ void overlay::SpiceOverlay::init() {
     // IO panel needs to know what game is running
     if (!cfg::CONFIGURATOR_STANDALONE) {
         window_iopanel = nullptr;
-        if (avs::game::is_model("LDJ")) {
+        if (is_iidx) {
             window_iopanel = new overlay::windows::IIDXIOPanel(this);
         } else if (avs::game::is_model("MDX")) {
             window_iopanel = new overlay::windows::DDRIOPanel(this);
@@ -483,7 +484,7 @@ void overlay::SpiceOverlay::init() {
     // subscreens need DirectX, so don't try to initialize them in standalone
     if (!cfg::CONFIGURATOR_STANDALONE) {
         window_sub = nullptr;
-        if (avs::game::is_model("LDJ")) {
+        if (is_iidx) {
             if (games::iidx::TDJ_MODE) {
                 window_sub = new overlay::windows::IIDXSubScreen(this);
             } else {

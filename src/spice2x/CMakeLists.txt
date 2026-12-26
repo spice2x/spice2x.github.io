@@ -447,6 +447,8 @@ set(SOURCE_FILES ${SOURCE_FILES}
         games/hpm/hpm.cpp
         games/hpm/io.cpp
         games/iidx/iidx.cpp
+        games/iidx/realtek_vefx.cpp
+        games/iidx/realtek_vefx_audio.cpp
         games/iidx/dxva2.cpp
         games/iidx/io.cpp
         games/iidx/poke.cpp

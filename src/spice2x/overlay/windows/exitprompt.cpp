@@ -98,7 +98,7 @@ namespace overlay::windows {
         build_button(this->overlay->window_config, "Options", size, NextItem::NEW_LINE);
 
         std::string sub = "Subscreen";
-        if (avs::game::is_model("LDJ")) {
+        if (games::iidx::is_iidx()) {
             if (games::iidx::TDJ_MODE) {
                 sub = "IIDX TDJ Subscreen";
             } else {

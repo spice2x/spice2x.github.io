@@ -16,6 +16,7 @@
 #include "cfg/button.h"
 #include "external/imgui/imgui_memory_editor.h"
 #include "games/io.h"
+#include "games/iidx/iidx.h"
 #include "games/iidx/io.h"
 #include "games/shared/lcdhandle.h"
 #include "hooks/graphics/graphics.h"
@@ -893,7 +894,7 @@ namespace overlay::windows {
     }
 
     void Control::iidx_effectors_view() {
-        if (avs::game::is_model("LDJ") && ImGui::CollapsingHeader("IIDX Effectors")) {
+        if (games::iidx::is_iidx() && ImGui::CollapsingHeader("IIDX Effectors")) {
 
             // effector analog entries
             static const std::map<size_t, const char *> ANALOG_ENTRIES {
@@ -937,8 +938,7 @@ namespace overlay::windows {
                 if (hue > 0.f) {
                     ImGui::SameLine();
                 }
-                ImGui::VSliderFloat("##v", ImVec2(32, 160), &new_state, 0.f, 1.f, name);
-                if (new_state != analog.override_state) {
+                if (ImGui::VSliderFloat("##v", ImVec2(32, 160), &new_state, 0.f, 1.f, name)) {
                     analog.override_state = new_state;
                     analog.override_enabled = true;
                 }

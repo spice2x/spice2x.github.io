@@ -81,6 +81,7 @@ namespace games::iidx {
     unsigned char get_tt(int player, bool slow, const GameAPI::Buttons::PollContext *context);
     unsigned char get_slider(uint8_t slider);
     const char* get_16seg();
+    bool is_iidx();
     bool is_tdj_fhd();
     void apply_audio_hacks();
 
