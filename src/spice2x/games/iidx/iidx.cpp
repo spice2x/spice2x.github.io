@@ -560,13 +560,50 @@ namespace games::iidx {
         }
     }
 
+#ifndef SPICE64
+    static decltype(&CreateFileA) CreateFileA_orig = nullptr;
+
+    static HANDLE WINAPI CreateFileA_hook(
+        LPCSTR path, DWORD access, DWORD share,
+        LPSECURITY_ATTRIBUTES security, DWORD disposition,
+        DWORD flags, HANDLE template_file) {
+
+        // older IIDX versions use these hardcoded paths; redirect them
+        if (path) {
+            if (!_stricmp(path, "e:/settings.bin.0") || !_stricmp(path, "e:\\settings.bin.0")) {
+                path = "dev\\vfs\\drive_e\\settings.bin.0";
+            } else if (!_stricmp(path, "f:/settings.bin.1") || !_stricmp(path, "f:\\settings.bin.1")) {
+                path = "dev\\vfs\\drive_f\\settings.bin.1";
+            }
+        }
+
+        return CreateFileA_orig(path, access, share, security, disposition, flags, template_file);
+    }
+#endif
+
     void IIDXGame::post_attach() {
 #ifndef SPICE64
+        // realtek emulation code for legacy VEFX
         // install after the shared audio hooks
         if (hooks::audio::ENABLED) {
             const auto options = games::get_options(eamuse_get_game());
             const auto &vefx = options->IIDXRealtekVEFX;
             realtek_vefx::init(vefx.is_active() ? vefx.value_text() : "auto");
+        }
+
+        // drive redirection for settings.bin
+        // applies to iidx18/19 but probably for older games as well
+        if (avs::game::is_model({"JDZ", "KDZ"}) &&
+            !hooks::avs::config::DISABLE_VFS_DRIVE_REDIRECTION &&
+            avs::game::DLL_INSTANCE &&
+            !CreateFileA_orig) {
+
+            CreateFileA_orig = detour::iat_try(
+                    "CreateFileA", CreateFileA_hook, avs::game::DLL_INSTANCE);
+
+            if (!CreateFileA_orig) {
+                log_warning("iidx", "cannot redirect settings backups to the AVS drive mounts");
+            }
         }
 #endif
 
