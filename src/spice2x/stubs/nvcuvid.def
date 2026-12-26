@@ -1,14 +1,27 @@
 EXPORTS
+    cuvidGetDecoderCaps
     cuvidCreateDecoder
-    cuvidCreateVideoParser
+    cuvidDestroyDecoder
+    cuvidRegisterDecodeSurfaces
+    cuvidDecodePicture
+    cuvidDecodePictureAsync
+    cuvidGetDecodeStatus
+    cuvidReconfigureDecoder
+    cuvidMapVideoFrame
+    cuvidUnmapVideoFrame
+    cuvidMapVideoFrame64
+    cuvidUnmapVideoFrame64
     cuvidCtxLockCreate
     cuvidCtxLockDestroy
-    cuvidDecodePicture
-    cuvidDestroyDecoder
-    cuvidDestroyVideoParser
-    cuvidGetDecodeStatus
-    cuvidGetDecoderCaps
-    cuvidMapVideoFrame64
+    cuvidCtxLock
+    cuvidCtxUnlock
+    cuvidCreateVideoParser
     cuvidParseVideoData
-    cuvidReconfigureDecoder
-    cuvidUnmapVideoFrame64
+    cuvidDestroyVideoParser
+    cuvidCreateVideoSource
+    cuvidCreateVideoSourceW
+    cuvidDestroyVideoSource
+    cuvidSetVideoSourceState
+    cuvidGetVideoSourceState
+    cuvidGetSourceVideoFormat
+    cuvidGetSourceAudioFormat
