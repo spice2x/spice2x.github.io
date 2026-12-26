@@ -14,6 +14,7 @@ namespace games::loveplus {
         LovePlusGame();
         virtual ~LovePlusGame() override;
         virtual void attach() override;
+        virtual void post_attach() override;
         virtual void detach() override;
     };
 }
