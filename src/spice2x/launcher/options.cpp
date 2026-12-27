@@ -797,9 +797,8 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .title = "IIDX Realtek VEFX Simulation (<IIDX25)",
         .name = "iidxrealtekvefx",
         .desc = "IIDX24 and earlier normally require compatible Realtek hardware for VEFX. "
-            "Auto (default) simulates EQ, ECHO and REVERB when the driver or hardware "
-            "is missing. Select native to disable simulation or software to force it.\n\n"
-            "PITCH is not supported in software mode.",
+            "This option simulates audio effects in software even when such hardware is missing.\n\n"
+            "Note: PITCH is not supported in software mode.",
         .type = OptionType::Enum,
         .game_name = "Beatmania IIDX",
         .category = OptionCategory::AdvancedGameOptions,
