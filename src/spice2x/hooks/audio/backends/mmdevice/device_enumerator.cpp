@@ -97,7 +97,7 @@ HRESULT STDMETHODCALLTYPE WrappedIMMDeviceEnumerator::GetDefaultAudioEndpoint(
     }
 
     // wrap interface
-    *ppEndpoint = new WrappedIMMDevice(*ppEndpoint);
+    *ppEndpoint = WrappedIMMDevice::wrap(*ppEndpoint);
 
     // return original result
     return ret;

@@ -5,6 +5,8 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
+#include <unordered_map>
 
 #include <windows.h>
 #include <initguid.h>
@@ -16,6 +18,7 @@
 
 #include "realtek_vefx_audio.h"
 #include "hooks/audio/backends/mmdevice/device.h"
+#include "hooks/audio/backends/mmdevice/device_collection.h"
 #include "hooks/audio/backends/mmdevice/device_enumerator.h"
 #include "hooks/audio/backends/wasapi/audio_client.h"
 #include "hooks/audio/backends/wasapi/util.h"
@@ -23,6 +26,7 @@
 #include "hooks/audio/util.h"
 #include "util/detour.h"
 #include "util/logging.h"
+#include "util/sysutils.h"
 
 namespace games::iidx::realtek_vefx {
     using Microsoft::WRL::ComPtr;
@@ -384,14 +388,97 @@ namespace games::iidx::realtek_vefx {
         }
     };
 
+    struct Device;
+
+    // Wine's DirectSound compares IMMDevice pointers to skip the default device, so the
+    // same underlying device must always get the same wrapper.
+    // both are never freed, since a device can still be released during static destruction.
+    static auto &wrappers_lock = *new std::mutex();
+    static auto &wrappers = *new std::unordered_map<IMMDevice *, Device *>();
+
     struct Device final : WrappedIMMDevice {
         using WrappedIMMDevice::WrappedIMMDevice;
+
+        // return the live wrapper for this device, or create one. Takes over the caller's reference.
+        static IMMDevice *wrap(IMMDevice *device) {
+            if (!device) {
+                return nullptr;
+            }
+            if (!sysutils::is_wine()) {
+                return new Device(device);
+            }
+
+            std::unique_lock guard(wrappers_lock);
+            auto &entry = wrappers[device];
+            if (!entry) {
+                entry = new Device(device);
+                return entry;
+            }
+
+            // the wrapper already owns a reference to the device, so drop the caller's.
+            const auto wrapper = entry;
+            wrapper->AddRef();
+            guard.unlock();
+            device->Release();
+            return wrapper;
+        }
+
+        // other wrappers can share the underlying endpoint and its reference count.
+        std::atomic<ULONG> refs = 1;
+
+        ULONG WINAPI AddRef() override {
+            return ++refs;
+        }
+
+        ULONG WINAPI Release() override {
+            // wrap() must not find a wrapper that has already dropped to zero.
+            std::unique_lock guard(wrappers_lock, std::defer_lock);
+            if (sysutils::is_wine()) {
+                guard.lock();
+            }
+
+            const auto remaining = --refs;
+            if (!remaining) {
+                if (guard.owns_lock()) {
+                    const auto entry = wrappers.find(pReal);
+                    if (entry != wrappers.end() && entry->second == this) {
+                        wrappers.erase(entry);
+                    }
+                    // the shared audio hook takes its own lock when releasing the device.
+                    guard.unlock();
+                }
+                pReal->Release();
+                delete this;
+            }
+            return remaining;
+        }
 
         HRESULT WINAPI Activate(REFIID iid, DWORD context, PROPVARIANT *params,
                 void **out) override {
             auto hr = pReal->Activate(iid, context, params, out);
             if (SUCCEEDED(hr) && iid == IID_IAudioClient) {
                 *out = new AudioClient(static_cast<IAudioClient *>(*out));
+            }
+            return hr;
+        }
+    };
+
+    // Wine's DirectSound picks its output from the endpoint list, not by ID.
+    struct Collection final : WrappedIMMDeviceCollection {
+        explicit Collection(IMMDeviceCollection *original)
+            : WrappedIMMDeviceCollection(original, eRender), original(original) {
+        }
+
+        IMMDeviceCollection *const original;
+
+        HRESULT WINAPI GetCount(UINT *count) override {
+            return original->GetCount(count);
+        }
+
+        HRESULT WINAPI Item(UINT index, IMMDevice **device) override {
+            auto hr = original->Item(index, device);
+            if (SUCCEEDED(hr) && device && *device) {
+                *device = Device::wrap(*device);
             }
             return hr;
         }
@@ -404,19 +491,41 @@ namespace games::iidx::realtek_vefx {
 
         IMMDeviceEnumerator *const original;
 
-        // leave endpoint enumeration to the shared audio hook.
+        // Wine's enumerator is a static object whose reference count never reaches zero.
+        std::atomic<ULONG> refs = 1;
+
+        ULONG WINAPI AddRef() override {
+            return ++refs;
+        }
+
+        ULONG WINAPI Release() override {
+            const auto remaining = --refs;
+            if (!remaining) {
+                original->Release();
+                delete this;
+            }
+            return remaining;
+        }
+
+        // leave endpoint enumeration to the shared audio hook, except under Wine.
         HRESULT WINAPI EnumAudioEndpoints(EDataFlow flow, DWORD mask,
                 IMMDeviceCollection **devices) override {
-            return original->EnumAudioEndpoints(flow, mask, devices);
+            auto hr = original->EnumAudioEndpoints(flow, mask, devices);
+            if (sysutils::is_wine() && SUCCEEDED(hr) && flow == eRender && devices && *devices) {
+                *devices = new Collection(*devices);
+            }
+            return hr;
         }
 
         // Hypersonik opens the default console output instead of looking it up by ID.
         // keep the shared WASAPI wrapper underneath VEFX so redirects still work.
+        // wrap every role under Wine, which compares the default device to the endpoint list.
         HRESULT WINAPI GetDefaultAudioEndpoint(EDataFlow flow, ERole role,
                 IMMDevice **device) override {
             auto hr = original->GetDefaultAudioEndpoint(flow, role, device);
-            if (SUCCEEDED(hr) && flow == eRender && role == eConsole && device && *device) {
-                *device = new Device(*device);
+            if (SUCCEEDED(hr) && flow == eRender && (role == eConsole || sysutils::is_wine())
+                    && device && *device) {
+                *device = Device::wrap(*device);
             }
             return hr;
         }
@@ -425,7 +534,7 @@ namespace games::iidx::realtek_vefx {
         HRESULT WINAPI GetDevice(LPCWSTR id, IMMDevice **device) override {
             auto hr = original->GetDevice(id, device);
             if (SUCCEEDED(hr) && device && *device) {
-                *device = new Device(*device);
+                *device = Device::wrap(*device);
             }
             return hr;
         }

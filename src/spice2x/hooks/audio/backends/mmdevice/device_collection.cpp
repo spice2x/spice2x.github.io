@@ -70,7 +70,7 @@ HRESULT STDMETHODCALLTYPE WrappedIMMDeviceCollection::Item(UINT nDevice, IMMDevi
 
     // wrap interface
     if (SUCCEEDED(hr) && *ppDevice != nullptr) {
-        *ppDevice = new WrappedIMMDevice(*ppDevice);
+        *ppDevice = WrappedIMMDevice::wrap(*ppDevice);
     }
     return hr;
 }
