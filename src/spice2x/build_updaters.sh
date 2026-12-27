@@ -22,10 +22,11 @@ OUT_DIR="$1"
 {
 	cat <<'HEADER'
 @echo off
-setlocal
+setlocal DisableDelayedExpansion
 REM ============================================================================
 REM  spice2x updater  -  updates spice.exe, spice64.exe and spicecfg.exe in
-REM  this folder to the latest spice2x release from GitHub.
+REM  this folder to the latest spice2x release from GitHub. Also replaces
+REM  this batch file with the selected build's updater, if included.
 REM
 REM  usage: update_spice.bat [stable, beta or nightly]
 REM  without a channel, use the arrow keys to choose, Enter to confirm,
@@ -33,13 +34,17 @@ REM  or Esc to cancel.
 REM  make sure spice/spicecfg are NOT running before updating.
 REM ============================================================================
 
-REM expose the script folder + channel to the embedded PowerShell, then run the
-REM PowerShell part: re-read this file and execute everything after the marker.
+REM expose the script path and channel to the embedded PowerShell
 set "SPICE_DIR=%~dp0"
+set "SPICE_UPDATER=%~f0"
 set "SPICE_CHANNEL=%~1"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$m='#___'+'PS'+'___'; $code=((Get-Content -LiteralPath '%~f0' -Raw) -split $m)[-1]; Invoke-Expression $code"
-set "RC=%ERRORLEVEL%"
-endlocal & exit /b %RC%
+
+REM parse the exit command before PowerShell replaces this batch file
+setlocal EnableDelayedExpansion
+(
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "$m='#___'+'PS'+'___'; $code=((Get-Content -LiteralPath $env:SPICE_UPDATER -Raw) -split $m)[-1]; Invoke-Expression $code"
+    exit /b !errorlevel!
+)
 
 #___PS___
 HEADER
