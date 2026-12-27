@@ -9,6 +9,7 @@
 #include "hooks/audio/audio_private.h"
 #include "hooks/audio/backends/mmdevice/audio_endpoint_volume.h"
 #include "hooks/audio/backends/wasapi/audio_client.h"
+#include "util/sysutils.h"
 #include "util/utils.h"
 
 #define PRINT_FAILED_RESULT(name, ret) \
@@ -40,6 +41,10 @@ static std::recursive_mutex WRAPPERS_LOCK;
 static auto &WRAPPERS = *new std::unordered_map<IMMDevice *, WrappedIMMDevice *>();
 
 IMMDevice *WrappedIMMDevice::wrap(IMMDevice *device) {
+    if (!sysutils::is_wine()) {
+        return new WrappedIMMDevice(device);
+    }
+
     std::lock_guard guard(WRAPPERS_LOCK);
 
     // wrappers share the reference count of the device, so there is nothing to add here
@@ -70,16 +75,21 @@ ULONG STDMETHODCALLTYPE WrappedIMMDevice::AddRef() {
     return pReal->AddRef();
 }
 ULONG STDMETHODCALLTYPE WrappedIMMDevice::Release() {
-    std::lock_guard guard(WRAPPERS_LOCK);
+    std::unique_lock guard(WRAPPERS_LOCK, std::defer_lock);
+    if (sysutils::is_wine()) {
+        guard.lock();
+    }
 
     // get reference count of underlying interface
     ULONG refs = pReal != nullptr ? pReal->Release() : 0;
 
     if (refs == 0) {
         log_misc("audio::mmdevice", "WrappedIMMDevice::Release");
-        const auto wrapper = WRAPPERS.find(pReal);
-        if (wrapper != WRAPPERS.end() && wrapper->second == this) {
-            WRAPPERS.erase(wrapper);
+        if (guard.owns_lock()) {
+            const auto wrapper = WRAPPERS.find(pReal);
+            if (wrapper != WRAPPERS.end() && wrapper->second == this) {
+                WRAPPERS.erase(wrapper);
+            }
         }
         delete this;
     }

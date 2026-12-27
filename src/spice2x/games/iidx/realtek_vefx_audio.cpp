@@ -24,6 +24,7 @@
 #include "hooks/audio/util.h"
 #include "util/detour.h"
 #include "util/logging.h"
+#include "util/sysutils.h"
 
 namespace games::iidx::realtek_vefx {
     using Microsoft::WRL::ComPtr;
@@ -426,10 +427,11 @@ namespace games::iidx::realtek_vefx {
 
         IMMDeviceEnumerator *const original;
 
+        // leave endpoint enumeration to the shared audio hook, except under Wine.
         HRESULT WINAPI EnumAudioEndpoints(EDataFlow flow, DWORD mask,
                 IMMDeviceCollection **devices) override {
             auto hr = original->EnumAudioEndpoints(flow, mask, devices);
-            if (SUCCEEDED(hr) && flow == eRender && devices && *devices) {
+            if (sysutils::is_wine() && SUCCEEDED(hr) && flow == eRender && devices && *devices) {
                 *devices = new Collection(*devices);
             }
             return hr;
