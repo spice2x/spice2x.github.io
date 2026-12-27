@@ -221,6 +221,7 @@ namespace launcher {
         T DownmixAudioToStereo;
         T VolumeBoost;
         T AudioResample;
+        T AudioBufferSizeUnits;
         T AudioExclusiveBuffer;
         T AsioBufferSize;
         T AsioDownmixToStereo;

@@ -2016,7 +2016,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "For best results (under 10ms), use the default Windows inbox audio driver instead of manufacturer supplied driver. "
             "Requires Windows 10 and above.",
         .type = OptionType::Bool,
-        .category = OptionCategory::Audio,
+        .category = OptionCategory::AudioLatency,
         .quick_setting_category = QuickSettingCategory::Audio,
     },
     .AudioBackend{
@@ -2120,27 +2120,37 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             {"192000", "192 kHz"},
         },
     },
+    .AudioBufferSizeUnits{
+        .title = "Buffer Size Units",
+        .name = "buffersizeunits",
+        .desc = "Select the units for WASAPI Exclusive Buffer Size and ASIO Buffer Size Override.\n\n"
+            "Default: milliseconds.",
+        .type = OptionType::Enum,
+        .category = OptionCategory::AudioLatency,
+        .elements = {
+            {"ms", ""},
+            {"frames", ""},
+        },
+    },
     .AudioExclusiveBuffer{
         .title = "WASAPI Exclusive Buffer Size",
         .name = "exclusivebuffer",
-        .desc = "Enlarges the WASAPI exclusive-mode device buffer to the specified duration in milliseconds.\n\n"
-            "Try setting this to 10 or even 20 if you hear crackling or glitches "
-            "(at the cost of slightly increased latency).",
+        .desc = "Overrides the WASAPI exclusive buffer size in the selected units.\n\n"
+            "Leave blank to use the game's request, enter 0 for the device's minimum period, "
+            "or enter a positive integer in the selected units. Device alignment may increase "
+            "the actual size. Smaller buffers reduce latency but may cause crackling.",
         .type = OptionType::Integer,
-        .setting_name = "16",
-        .category = OptionCategory::Audio,
+        .category = OptionCategory::AudioLatency,
     },
     .AsioBufferSize{
         .title = "ASIO Buffer Size Override",
         .name = "asiobuffersize",
         .desc = "Overrides the preferred buffer size reported to games that use native ASIO.\n\n"
-            " * Leave blank for driver's reported preferred size\n"
-            " * Type 0 for driver's reported minimum size\n"
-            " * A positive integer for the desired frame count (NOT milliseconds)\n\n"
-            "Sizes outside the driver's reported range or step pattern are ignored. "
-            "The game will use the driver's preferred size instead.",
+            "Leave blank for the driver's preferred size, enter 0 for its minimum size, "
+            "or enter a positive integer in the selected units. The nearest supported size "
+            "is used, with ties rounded up.",
         .type = OptionType::Integer,
-        .category = OptionCategory::Audio,
+        .category = OptionCategory::AudioLatency,
     },
     .AsioDownmixToStereo{
         .title = "ASIO 7.1 to Stereo Downmix",
@@ -3497,6 +3507,7 @@ static constexpr launcher::Options::OptionsCategory category_group(OptionCategor
         case OptionCategory::GameWindowedSettings:
             return Group::Display;
         case OptionCategory::Audio:
+        case OptionCategory::AudioLatency:
         case OptionCategory::AudioConversion:
         case OptionCategory::AudioHacks:
             return Group::Audio;
