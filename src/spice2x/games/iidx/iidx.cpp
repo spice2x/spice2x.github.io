@@ -45,6 +45,7 @@
 #include "io.h"
 #include "local_recording.h"
 #include "poke.h"
+#include "recording_encoder.h"
 
 static decltype(RegCloseKey) *RegCloseKey_orig = nullptr;
 static decltype(RegEnumKeyA) *RegEnumKeyA_orig = nullptr;
@@ -355,6 +356,8 @@ namespace games::iidx {
         }
 
 #if SPICE64
+
+        init_recording_encoder_logging();
 
         // save a local copy without changing Play Record uploads
         if (options->IIDXRecLocal.value_bool()) {
