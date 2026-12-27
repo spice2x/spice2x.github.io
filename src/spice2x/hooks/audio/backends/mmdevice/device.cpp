@@ -1,6 +1,7 @@
 #include "device.h"
 
 #include <mutex>
+#include <unordered_map>
 
 #include <audioclient.h>
 #include <endpointvolume.h>
@@ -32,6 +33,23 @@ DEFINE_GUID(IID_IMMDevice,
         0x81, 0xf1, 0xb9, 0x48, 0xe8, 0x07, 0x36, 0x3f);
 #endif
 
+// Wine's winmm compares IMMDevice pointers to find the default device, so the same
+// underlying device must always get the same wrapper.
+// recursive because a wrapper can wrap another wrapper.
+static std::recursive_mutex WRAPPERS_LOCK;
+static auto &WRAPPERS = *new std::unordered_map<IMMDevice *, WrappedIMMDevice *>();
+
+IMMDevice *WrappedIMMDevice::wrap(IMMDevice *device) {
+    std::lock_guard guard(WRAPPERS_LOCK);
+
+    // wrappers share the reference count of the device, so there is nothing to add here
+    auto &wrapper = WRAPPERS[device];
+    if (wrapper == nullptr) {
+        wrapper = new WrappedIMMDevice(device);
+    }
+    return wrapper;
+}
+
 HRESULT STDMETHODCALLTYPE WrappedIMMDevice::QueryInterface(REFIID riid, void **ppvObj) {
     if (ppvObj == nullptr) {
         return E_POINTER;
@@ -52,12 +70,17 @@ ULONG STDMETHODCALLTYPE WrappedIMMDevice::AddRef() {
     return pReal->AddRef();
 }
 ULONG STDMETHODCALLTYPE WrappedIMMDevice::Release() {
+    std::lock_guard guard(WRAPPERS_LOCK);
 
     // get reference count of underlying interface
     ULONG refs = pReal != nullptr ? pReal->Release() : 0;
 
     if (refs == 0) {
         log_misc("audio::mmdevice", "WrappedIMMDevice::Release");
+        const auto wrapper = WRAPPERS.find(pReal);
+        if (wrapper != WRAPPERS.end() && wrapper->second == this) {
+            WRAPPERS.erase(wrapper);
+        }
         delete this;
     }
 

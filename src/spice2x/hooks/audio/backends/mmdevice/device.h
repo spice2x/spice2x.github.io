@@ -19,6 +19,9 @@ struct WrappedIMMDevice : IMMDevice {
 
     virtual ~WrappedIMMDevice() = default;
 
+    // return the live wrapper for this device, or create one. Takes over the caller's reference.
+    static IMMDevice *wrap(IMMDevice *device);
+
 #pragma region IUnknown
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void **ppvObj) override;
     ULONG STDMETHODCALLTYPE AddRef() override;
