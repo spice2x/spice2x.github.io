@@ -36,11 +36,16 @@ DEFINE_GUID(IID_IMMDevice,
 
 // Wine's winmm compares IMMDevice pointers to find the default device, so the same
 // underlying device must always get the same wrapper.
-// recursive because a wrapper can wrap another wrapper.
-static std::recursive_mutex WRAPPERS_LOCK;
+// both are never freed, since a device can still be released during static destruction.
+// recursive in case a wrapper ever wraps another.
+static auto &WRAPPERS_LOCK = *new std::recursive_mutex();
 static auto &WRAPPERS = *new std::unordered_map<IMMDevice *, WrappedIMMDevice *>();
 
 IMMDevice *WrappedIMMDevice::wrap(IMMDevice *device) {
+    if (device == nullptr) {
+        return nullptr;
+    }
+
     if (!sysutils::is_wine()) {
         return new WrappedIMMDevice(device);
     }
