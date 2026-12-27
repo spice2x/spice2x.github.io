@@ -12,6 +12,22 @@ function Get-ChannelRelease($name, $headers) {
     return $release
 }
 
+function Update-Updater($zip, $entryPrefix, $path) {
+    $entry = $zip.GetEntry("${entryPrefix}extras/updater/update_spice.bat")
+    if (-not $entry -or -not $entry.Length) { return }
+
+    # stage beside the running batch file so a failed extraction leaves it intact
+    $temp = Join-Path ([IO.Path]::GetDirectoryName($path)) ([IO.Path]::GetRandomFileName())
+    try {
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $temp, $false)
+        # PowerShell 5.1 converts $null to an empty backup path
+        [IO.File]::Replace($temp, $path, [NullString]::Value)
+        Write-Host "  updated $path"
+    } finally {
+        [IO.File]::Delete($temp)
+    }
+}
+
 function Select-ReleaseChannel($stableTag, $betaTag) {
     $selection = 0
     $labels = @("Stable ($stableTag)", "Beta ($betaTag)", 'Nightly (untested)')
@@ -116,12 +132,15 @@ try {
                 Write-Warning "  FAILED to write $name (running / read-only?): $($_.Exception.Message)"
             }
         }
+        if ($env:SPICE_UPDATER) {
+            Update-Updater $zip $entryPrefix $env:SPICE_UPDATER
+        }
     } finally {
         $zip.Dispose()
     }
 
     Write-Host "`nDone. $updated of $($targets.Count) executables updated to $version."
-    Write-Host "Only the .exe files are updated; if you copied any DLL stubs, they were not changed."
+    Write-Host "If you copied any DLL stubs, they were not changed."
     if ($updated -ne $targets.Count) { $rc = 1 }
 } catch {
     Write-Host ''
