@@ -93,7 +93,11 @@ HRESULT STDMETHODCALLTYPE DummyIAudioClient::GetBufferSize(UINT32 *pNumBufferFra
         log_misc("audio::wasapi", "DummyIAudioClient::GetBufferSize");
     });
 
-    CHECK_RESULT(this->backend->on_get_buffer_size(pNumBufferFrames));
+    const HRESULT result = this->backend->on_get_buffer_size(pNumBufferFrames);
+    if (SUCCEEDED(result) && pNumBufferFrames) {
+        hooks::audio::log_iidx_buffer_size(*pNumBufferFrames);
+    }
+    CHECK_RESULT(result);
 }
 HRESULT STDMETHODCALLTYPE DummyIAudioClient::GetStreamLatency(REFERENCE_TIME *phnsLatency) {
     static std::once_flag printed;

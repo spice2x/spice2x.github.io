@@ -58,6 +58,7 @@ namespace hooks::audio {
 
     void init();
     void stop();
+    void log_iidx_buffer_size(uint32_t frames);
 
     inline std::optional<Backend> name_to_backend(const char *value) {
         if (_stricmp(value, "asio") == 0) {
