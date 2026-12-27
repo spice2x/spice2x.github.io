@@ -1063,6 +1063,7 @@ AsioError __thiscall WrappedAsio::create_buffers(
         }
         this->publish_post_process(buffer_size);
         this->buffers_created = true;
+        hooks::audio::log_iidx_buffer_size(buffer_size);
     } else {
         log_warning(
             "audio::wrappedasio",
@@ -1166,6 +1167,7 @@ AsioError WrappedAsio::create_buffers_front_pair(
     this->record_downmix_channels(buffer_infos, num_channels, buffer_size);
     this->publish_post_process(buffer_size);
     this->buffers_created = true;
+    hooks::audio::log_iidx_buffer_size(buffer_size);
 
     log_info(
         "audio::wrappedasio",

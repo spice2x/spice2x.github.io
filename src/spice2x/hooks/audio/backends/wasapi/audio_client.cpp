@@ -349,6 +349,7 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::GetBufferSize(UINT32 *pNumBufferF
 
         if (buffer_frames > 0) {
             *pNumBufferFrames = buffer_frames;
+            hooks::audio::log_iidx_buffer_size(buffer_frames);
 
             return S_OK;
         }
@@ -366,6 +367,10 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::GetBufferSize(UINT32 *pNumBufferF
     if (SUCCEEDED(ret) && this->shared.redirected_from_exclusive && pNumBufferFrames) {
         *pNumBufferFrames = this->shared.clamp_buffer_size(
                 pReal, this->device_format.Format.nSamplesPerSec, *pNumBufferFrames);
+    }
+
+    if (SUCCEEDED(ret) && pNumBufferFrames) {
+        hooks::audio::log_iidx_buffer_size(*pNumBufferFrames);
     }
 
     CHECK_RESULT(ret);
