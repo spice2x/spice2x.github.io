@@ -16,6 +16,7 @@
 
 #include "realtek_vefx_audio.h"
 #include "hooks/audio/backends/mmdevice/device.h"
+#include "hooks/audio/backends/mmdevice/device_collection.h"
 #include "hooks/audio/backends/mmdevice/device_enumerator.h"
 #include "hooks/audio/backends/wasapi/audio_client.h"
 #include "hooks/audio/backends/wasapi/util.h"
@@ -397,6 +398,27 @@ namespace games::iidx::realtek_vefx {
         }
     };
 
+    // Wine's DirectSound picks its output from the endpoint list, not by ID.
+    struct Collection final : WrappedIMMDeviceCollection {
+        explicit Collection(IMMDeviceCollection *original)
+            : WrappedIMMDeviceCollection(original, eRender), original(original) {
+        }
+
+        IMMDeviceCollection *const original;
+
+        HRESULT WINAPI GetCount(UINT *count) override {
+            return original->GetCount(count);
+        }
+
+        HRESULT WINAPI Item(UINT index, IMMDevice **device) override {
+            auto hr = original->Item(index, device);
+            if (SUCCEEDED(hr) && device && *device) {
+                *device = new Device(*device);
+            }
+            return hr;
+        }
+    };
+
     struct Enumerator final : WrappedIMMDeviceEnumerator {
         explicit Enumerator(IMMDeviceEnumerator *original)
             : WrappedIMMDeviceEnumerator(original), original(original) {
@@ -404,10 +426,13 @@ namespace games::iidx::realtek_vefx {
 
         IMMDeviceEnumerator *const original;
 
-        // leave endpoint enumeration to the shared audio hook.
         HRESULT WINAPI EnumAudioEndpoints(EDataFlow flow, DWORD mask,
                 IMMDeviceCollection **devices) override {
-            return original->EnumAudioEndpoints(flow, mask, devices);
+            auto hr = original->EnumAudioEndpoints(flow, mask, devices);
+            if (SUCCEEDED(hr) && flow == eRender && devices && *devices) {
+                *devices = new Collection(*devices);
+            }
+            return hr;
         }
 
         // Hypersonik opens the default console output instead of looking it up by ID.
