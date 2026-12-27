@@ -19,12 +19,12 @@
 namespace games::iidx::local_recording {
 
     constexpr char RECORDINGS_DIR[] = "recordings";
-    constexpr uint16_t AVS_WRITE_MODE = 0x02;
+    constexpr uint32_t AVS_WRITE_MODE = 0x02;
 
-    // forward all calls to the game's original AVS functions
-    static avs::core::AVS_FS_OPEN_T open_orig;
+    // AVS 2.17 uses a 32-bit open mode and returns a status from close
+    static avs::core::avs_file_t (*open_orig)(const char *, uint32_t, int);
     static int32_t (*write_orig)(avs::core::avs_file_t, const void *, uint32_t);
-    static avs::core::AVS_FS_CLOSE_T close_orig;
+    static int32_t (*close_orig)(avs::core::avs_file_t);
 
     // the video worker opens, writes and closes one MP4 on the same thread
     static thread_local avs::core::avs_file_t recording_fd = 0;
@@ -102,7 +102,7 @@ namespace games::iidx::local_recording {
         return {};
     }
 
-    static avs::core::avs_file_t open(const char *name, uint16_t mode, int flags) {
+    static avs::core::avs_file_t open(const char *name, uint32_t mode, int flags) {
         // track only successful write opens in the Play Record filesystem
         const auto fd = open_orig(name, mode, flags);
         if (static_cast<int32_t>(fd) <= 0 || !name || !(mode & AVS_WRITE_MODE)) {
@@ -142,14 +142,14 @@ namespace games::iidx::local_recording {
         return result;
     }
 
-    static void close(avs::core::avs_file_t fd) {
+    static int32_t close(avs::core::avs_file_t fd) {
         // forget the recording before AVS can reuse the descriptor
         if (recording_fd && fd == recording_fd) {
             log_misc("iidx", "Play Record close: fd={}", fd);
             recording_fd = 0;
             destination.clear();
         }
-        close_orig(fd);
+        return close_orig(fd);
     }
 
     void init() {
