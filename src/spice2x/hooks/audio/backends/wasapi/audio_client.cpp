@@ -149,6 +149,62 @@ ULONG STDMETHODCALLTYPE WrappedIAudioClient::Release() {
     return refs;
 }
 
+static HRESULT apply_exclusive_buffer_override(
+        IAudioClient *client, uint32_t game_rate, uint32_t device_rate,
+        REFERENCE_TIME &duration, REFERENCE_TIME &periodicity) {
+
+    if (!hooks::audio::EXCLUSIVE_BUFFER_SIZE) {
+        return S_OK;
+    }
+
+    const auto size = *hooks::audio::EXCLUSIVE_BUFFER_SIZE;
+    const bool in_frames = hooks::audio::BUFFER_SIZE_IN_FRAMES;
+    REFERENCE_TIME requested = 0;
+
+    if (size == 0) {
+        // 0 means user wants the minimum device period
+        const auto hr = client->GetDevicePeriod(nullptr, &requested);
+        if (FAILED(hr) || requested <= 0) {
+            log_warning("audio::wasapi", "cannot get minimum device period (hr={:#x}), "
+                    "keeping the game's buffer size", static_cast<uint32_t>(hr));
+            return S_OK;
+        }
+
+    } else if (!in_frames) {
+        // convert milliseconds to WASAPI's 100 ns units
+        requested = size * 10000LL;
+
+    } else {
+        // user requested buffer size in frames
+        if (!game_rate || !device_rate) {
+            log_warning("audio::wasapi", "cannot set buffer in frames without a sample rate");
+            return E_INVALIDARG;
+        }
+
+        // round up because GetBufferSize rounds down when converting back to game frames
+        const auto device_frames =
+                (static_cast<uint64_t>(size) * device_rate + game_rate - 1) / game_rate;
+        if (device_frames > UINT32_MAX) {
+            log_warning("audio::wasapi", "buffer size exceeds device frame limit");
+            return E_INVALIDARG;
+        }
+        // round to the nearest 100 ns tick
+        requested = (10000000LL * static_cast<UINT32>(device_frames) + device_rate / 2)
+                / device_rate;
+    }
+
+    if (size == 0) {
+        log_info("audio::wasapi", "requesting minimum exclusive buffer of {} hns", requested);
+    } else {
+        log_info("audio::wasapi", "overriding exclusive buffer from {} hns to {} hns ({} {})",
+                duration, requested, size, in_frames ? "frames" : "ms");
+    }
+
+    duration = requested;
+    periodicity = requested;
+    return S_OK;
+}
+
 // IAudioClient
 HRESULT STDMETHODCALLTYPE WrappedIAudioClient::Initialize(
     AUDCLNT_SHAREMODE ShareMode,
@@ -256,23 +312,11 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::Initialize(
         this->exclusive_mode = true;
         this->frame_size = device_format->nChannels * (device_format->wBitsPerSample / 8);
 
-        // optionally enlarge the exclusive buffer. games request a very small buffer (e.g. 3 ms)
-        // which some endpoints (notably NVIDIA HDMI/DP display audio) cannot service in time,
-        // underrunning mid-period and crackling. a larger buffer gives the device slack. exclusive
-        // mode requires periodicity == buffer_duration, so raise both together; the initialize
-        // paths below handle any required buffer-size realignment.
-        if (hooks::audio::EXCLUSIVE_BUFFER_MS.has_value()) {
-            const REFERENCE_TIME min_duration =
-                    (REFERENCE_TIME) hooks::audio::EXCLUSIVE_BUFFER_MS.value() * 10000;
-            if (hnsBufferDuration < min_duration) {
-                log_info("audio::wasapi",
-                        "raising exclusive buffer from {} hns to {} hns ({} ms)",
-                        hnsBufferDuration, min_duration, hooks::audio::EXCLUSIVE_BUFFER_MS.value());
-                hnsBufferDuration = min_duration;
-                if (hnsPeriodicity != 0) {
-                    hnsPeriodicity = min_duration;
-                }
-            }
+        const auto hr = apply_exclusive_buffer_override(
+                pReal, pFormat->nSamplesPerSec, device_format->nSamplesPerSec,
+                hnsBufferDuration, hnsPeriodicity);
+        if (FAILED(hr)) {
+            return hr;
         }
     }
 

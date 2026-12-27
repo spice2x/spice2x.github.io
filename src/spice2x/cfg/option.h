@@ -41,6 +41,7 @@ enum class OptionCategory {
     GameWindowedSettings,
 
     Audio,
+    AudioLatency,
     AudioConversion,
     AudioHacks,
 
@@ -96,6 +97,7 @@ constexpr std::string_view to_string(OptionCategory category) {
         case OptionCategory::WindowedSettings: return "Windowed Settings";
         case OptionCategory::GameWindowedSettings: return "Game Windowed Settings";
         case OptionCategory::Audio: return "Audio";
+        case OptionCategory::AudioLatency: return "Audio Latency";
         case OptionCategory::AudioConversion: return "Audio Conversion";
         case OptionCategory::AudioHacks: return "Audio Hacks";
         case OptionCategory::Network: return "Network";

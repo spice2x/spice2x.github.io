@@ -1,10 +1,11 @@
 #include <condition_variable>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <ranges>
 #include <vector>
 
-#include <climits>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -174,6 +175,23 @@ static bool check_dll(const std::string &model) {
     } else {
         return fileutils::verify_header_pe(MODULE_PATH / model);
     }
+}
+
+// invalid sizes must not be treated as an explicit zero (driver minimum)
+static std::optional<long> parse_buffer_size(const Option &option) {
+    if (!option.is_active()) {
+        return std::nullopt;
+    }
+
+    char *end;
+    errno = 0;
+    const auto size = std::strtol(option.value.c_str(), &end, 10);
+    if (end == option.value.c_str() || *end || errno == ERANGE || size < 0) {
+        log_warning("audio", "ignoring invalid -{}: expected a non-negative buffer size",
+                option.get_definition().name);
+        return std::nullopt;
+    }
+    return size;
 }
 
 void dump_button_bindings(std::vector<Button> *buttons);
@@ -1242,14 +1260,20 @@ int main(int argc, char *argv[]) {
         auto &name = options.DownmixAudioToStereo.value_text();
         hooks::audio::DOWNMIX_ALGORITHM = hooks::audio::Downmix::name_to_algorithm(name.c_str());
     }
-    if (options.AsioBufferSize.is_active()) {
-        const auto frames = options.AsioBufferSize.value_uint32();
-        if (frames <= LONG_MAX) {
-            WrappedAsio::BUFFER_SIZE_OVERRIDE = static_cast<long>(frames);
+
+    const auto &units = options.AudioBufferSizeUnits.value_text();
+    if (!units.empty() && units != "ms" && units != "frames") {
+        if (cfg::CONFIGURATOR_STANDALONE) {
+            log_warning("audio", "invalid -buffersizeunits: {}, using ms", units);
         } else {
-            log_warning("audio", "invalid -asiobuffersize: expected 0 or a positive frame count");
+            log_fatal("audio", "invalid -buffersizeunits: expected ms or frames, got {}", units);
         }
     }
+    hooks::audio::BUFFER_SIZE_IN_FRAMES = units == "frames";
+
+    hooks::audio::EXCLUSIVE_BUFFER_SIZE = parse_buffer_size(options.AudioExclusiveBuffer);
+    WrappedAsio::BUFFER_SIZE_OVERRIDE = parse_buffer_size(options.AsioBufferSize);
+
     if (options.AsioDownmixToStereo.is_active()) {
         // routes the selected pair onto the device's 2.0 front output; a non-None selection
         // implies force-two-channel (see WrappedAsio::force_two_channels)
@@ -1267,12 +1291,6 @@ int main(int argc, char *argv[]) {
         const uint32_t rate = options.AudioResample.value_uint32();
         if (rate > 0) {
             hooks::audio::RESAMPLE_RATE = rate;
-        }
-    }
-    if (options.AudioExclusiveBuffer.is_active()) {
-        const uint32_t ms = options.AudioExclusiveBuffer.value_uint32();
-        if (ms > 0) {
-            hooks::audio::EXCLUSIVE_BUFFER_MS = ms;
         }
     }
     if (options.AudioShared.value_bool()) {

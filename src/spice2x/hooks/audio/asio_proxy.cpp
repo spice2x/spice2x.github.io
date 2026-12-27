@@ -1,7 +1,6 @@
 #include "asio_proxy.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -93,20 +92,37 @@ namespace {
         return (frames * 1000.0) / sample_rate;
     }
 
-    bool valid_buffer_override(long frames, long minimum, long maximum, long granularity) {
-        if (minimum <= 0 || frames < minimum || frames > maximum) {
-            return false;
+    long nearest_buffer_size(double requested, long minimum, long maximum, long granularity) {
+        if (minimum <= 0 || maximum < minimum) {
+            return 0;
         }
-        if (minimum == maximum) {
-            return true;
+        if (minimum == maximum || requested == 0) {
+            return minimum;
+        }
+        if (granularity != -1 && granularity <= 0) {
+            return 0;
         }
 
-        // valid sizes double from the minimum, which need not itself be a power of two
+        // find the largest supported size at or below the clamped request
+        requested = std::clamp<double>(requested, minimum, maximum);
+        long lower = minimum;
+        long step = granularity;
         if (granularity == -1) {
-            return frames % minimum == 0 &&
-                std::has_single_bit(static_cast<uint32_t>(frames / minimum));
+            // sizes double from the minimum, which need not be a power of two
+            while (lower <= maximum / 2 && lower * 2 <= requested) {
+                lower *= 2;
+            }
+            step = lower;
+        } else {
+            const long steps = (static_cast<long>(requested) - minimum) / step;
+            lower += steps * step;
         }
-        return granularity > 0 && (frames - minimum) % granularity == 0;
+
+        // prefer the larger buffer on a tie, without exceeding the driver's limit
+        if (step <= maximum - lower && requested - lower >= step / 2.0) {
+            return lower + step;
+        }
+        return lower;
     }
 
     // scales one planar ASIO output buffer (frames samples of the given type) by gain in
@@ -497,7 +513,7 @@ AsioError __thiscall WrappedAsio::get_buffer_size(
 
     // include millisecond equivalents alongside the frame counts for readability
     AsioSampleRate sample_rate = 0.0;
-    this->pReal->get_sample_rate(&sample_rate);
+    const auto rate_result = this->pReal->get_sample_rate(&sample_rate);
     const long min_frames = min_size ? *min_size : -1;
     const long max_frames = max_size ? *max_size : -1;
     const long preferred_frames = preferred_size ? *preferred_size : -1;
@@ -517,22 +533,41 @@ AsioError __thiscall WrappedAsio::get_buffer_size(
         return result;
     }
 
-    // advertise the size here so the host and driver agree on it at create_buffers
-    const long frames = *BUFFER_SIZE_OVERRIDE == 0 ? min_frames : *BUFFER_SIZE_OVERRIDE;
-    if (!preferred_size || !granularity ||
-            !valid_buffer_override(frames, min_frames, max_frames, *granularity)) {
+    const long size = *BUFFER_SIZE_OVERRIDE;
+    const bool in_frames = hooks::audio::BUFFER_SIZE_IN_FRAMES;
+    // keep fractional frames until we compare the driver's supported sizes
+    double requested = size;
+    if (size > 0 && !in_frames) {
+        requested = size * sample_rate / 1000.0;
+        if (rate_result != ASE_OK || !std::isfinite(requested) || requested <= 0) {
+            if (this->last_buffer_override.exchange(0) != 0) {
+                log_warning("audio::wrappedasio",
+                    "cannot convert {} ms at {} Hz (err={}), keeping driver preference",
+                    size, sample_rate, static_cast<long>(rate_result));
+            }
+            return result;
+        }
+    }
+
+    const long frames = granularity
+            ? nearest_buffer_size(requested, min_frames, max_frames, *granularity)
+            : 0;
+    if (!preferred_size || frames == 0) {
         if (this->last_buffer_override.exchange(0) != 0) {
-            log_warning("audio::wrappedasio", "unsupported buffer size {} frames, "
-                "keeping driver preference of {} frames", frames, preferred_frames);
+            log_warning("audio::wrappedasio", "invalid buffer limits or granularity, "
+                "keeping driver preference of {} frames", preferred_frames);
         }
         return result;
     }
 
+    // advertise the size here so the host and driver agree on it at create_buffers
     *preferred_size = frames;
     if (this->last_buffer_override.exchange(frames) != frames) {
         log_info(
             "audio::wrappedasio",
-            "ASIO buffer size override: {} frames ({:.2f} ms), driver preferred {} frames",
+            "ASIO buffer size override: {} {} -> {} frames ({:.2f} ms), driver preferred {} frames",
+            size,
+            in_frames ? "frames" : "ms",
             frames,
             frames_to_ms(frames, sample_rate),
             preferred_frames);

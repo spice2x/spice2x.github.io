@@ -34,9 +34,9 @@ namespace hooks::audio {
     // target sample rate the hooked output is resampled to, if set
     extern std::optional<uint32_t> RESAMPLE_RATE;
 
-    // minimum WASAPI exclusive buffer duration (milliseconds), if set. enlarges the device buffer
-    // to avoid underrun crackle on endpoints that cannot service a tiny buffer in time.
-    extern std::optional<uint32_t> EXCLUSIVE_BUFFER_MS;
+    // WASAPI exclusive and native ASIO buffer overrides default to milliseconds
+    extern bool BUFFER_SIZE_IN_FRAMES;
+    extern std::optional<uint32_t> EXCLUSIVE_BUFFER_SIZE;
 
     // when true, WASAPI compatibility mode is active: exclusive-mode streams are redirected to
     // shared mode. the Windows audio engine performs any required sample-rate / channel / bit-depth
