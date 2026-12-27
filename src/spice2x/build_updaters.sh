@@ -27,7 +27,7 @@ REM ============================================================================
 REM  spice2x updater  -  updates spice.exe, spice64.exe and spicecfg.exe in
 REM  this folder to the latest spice2x release from GitHub.
 REM
-REM  usage: update_spice.bat [stable or beta]
+REM  usage: update_spice.bat [stable, beta or nightly]
 REM  without a channel, use the arrow keys to choose, Enter to confirm,
 REM  or Esc to cancel.
 REM  make sure spice/spicecfg are NOT running before updating.
