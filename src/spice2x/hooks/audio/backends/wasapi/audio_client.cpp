@@ -555,7 +555,7 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::IsFormatSupported(
     CHECK_RESULT(pReal->IsFormatSupported(ShareMode, pFormat, ppClosestMatch));
 }
 HRESULT STDMETHODCALLTYPE WrappedIAudioClient::GetMixFormat(WAVEFORMATEX **ppDeviceFormat) {
-    WRAP_VERBOSE;
+    WRAP_DEBUG;
 
     if (!ppDeviceFormat) {
         return E_POINTER;
