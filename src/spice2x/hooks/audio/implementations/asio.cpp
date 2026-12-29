@@ -13,7 +13,6 @@
 #include "hooks/audio/backends/wasapi/defs.h"
 #include "util/flags_helper.h"
 #include "util/logging.h"
-#include "util/sysutils.h"
 
 // std::max
 #ifdef max
@@ -197,12 +196,12 @@ AsioBackend::~AsioBackend() {
     // shut down ASIO handler thread
     this->set_thread_state(AsioThreadState::ShuttingDown);
 
-    // Wake a worker blocked in wait_dequeue. On Wine it may see ShuttingDown and
-    // exit before handling this message, so rely on join() instead of a reply.
+    // Wake a worker blocked in wait_dequeue. It may see ShuttingDown and exit
+    // before handling this message, so rely on join() instead of a reply.
     if (this->asio_thread_initialized) {
         this->run_on_asio_thread([]() {
             return ASE_OK;
-        }, !sysutils::is_wine());
+        }, false);
     }
 
     this->asio_thread.join();
