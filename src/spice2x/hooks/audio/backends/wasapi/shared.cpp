@@ -4,7 +4,6 @@
 
 #include <audioclient.h>
 
-#include "hooks/audio/audio.h"
 #include "util/logging.h"
 
 #include "util.h"
@@ -38,31 +37,36 @@ namespace hooks::audio {
         }
     }
 
-    bool SharedRedirect::wants(AUDCLNT_SHAREMODE share_mode, const WAVEFORMATEX *format) {
+    SharedStreamOptions SharedRedirect::resolve(AUDCLNT_SHAREMODE share_mode, const WAVEFORMATEX *format) {
+        if (share_mode == AUDCLNT_SHAREMODE_SHARED && SHARED_STREAM_POLICY && is_pcm_or_float(format)) {
+            return SHARED_STREAM_POLICY(*format);
+        }
 
-        // only redirect PCM / float exclusive streams: the engine converter (AUTOCONVERTPCM) can
-        // handle those, but non-PCM bitstream (AC-3 / DTS passthrough) would fail in shared mode,
-        // so leave it in exclusive untouched.
-        return hooks::audio::WASAPI_COMPATIBILITY_MODE
-                && share_mode == AUDCLNT_SHAREMODE_EXCLUSIVE
-                && is_pcm_or_float(format);
+        // -wasapishared redirects exclusive PCM/float streams, never bitstream passthrough
+        if (share_mode == AUDCLNT_SHAREMODE_EXCLUSIVE && WASAPI_COMPATIBILITY_MODE && is_pcm_or_float(format)) {
+            return { .convert_format = true, .pace_writes = true };
+        }
+        return {};
     }
 
-    void SharedRedirect::apply(AUDCLNT_SHAREMODE *share_mode, DWORD *stream_flags,
+    void SharedRedirect::apply_conversion(AUDCLNT_SHAREMODE *share_mode, DWORD *stream_flags,
             REFERENCE_TIME *periodicity) {
 
         // shared mode requires periodicity == 0; AUTOCONVERTPCM lets the engine accept the game's
         // native format (else shared Initialize returns AUDCLNT_E_UNSUPPORTED_FORMAT).
-        log_info("audio::wasapi", "redirecting exclusive WASAPI to shared mode");
+        if (*share_mode == AUDCLNT_SHAREMODE_EXCLUSIVE) {
+            log_info("audio::wasapi", "redirecting exclusive WASAPI to shared mode");
+        } else {
+            log_info("audio::wasapi", "enabling shared format conversion");
+        }
         *share_mode = AUDCLNT_SHAREMODE_SHARED;
         *periodicity = 0;
         *stream_flags |= AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
-        this->redirected_from_exclusive = true;
     }
 
     UINT32 SharedRedirect::clamp_buffer_size(IAudioClient *real, uint32_t sample_rate,
             UINT32 device_frames) {
-        if (!this->redirected_from_exclusive || real == nullptr || sample_rate == 0 || device_frames == 0) {
+        if (!this->bridge_enabled() || real == nullptr || sample_rate == 0 || device_frames == 0) {
             this->reported_frames = device_frames;
             return device_frames;
         }
@@ -83,7 +87,7 @@ namespace hooks::audio {
     }
 
     void SharedRedirect::enable_bridge(int frame_bytes) {
-        if (!this->redirected_from_exclusive || frame_bytes <= 0) {
+        if (frame_bytes <= 0) {
             return;
         }
 

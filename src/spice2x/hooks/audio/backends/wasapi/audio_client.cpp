@@ -10,7 +10,6 @@
 #include "hooks/audio/util.h"
 #include "hooks/audio/backends/wasapi/util.h"
 #include "hooks/audio/implementations/asio.h"
-#include "hooks/audio/implementations/wave_out.h"
 //#include "util/co_task_mem_ptr.h"
 #include "util/sysutils.h"
 #include "util/utils.h"
@@ -68,53 +67,25 @@ static std::optional<hooks::audio::DownmixAlgorithm> resolve_downmix(const WAVEF
 IAudioClient *wrap_audio_client(IAudioClient *audio_client) {
     log_misc("audio::wasapi", "wrapping IAudioClient");
 
-    AudioBackend *backend = nullptr;
-    bool requires_dummy = false;
-
-    if (hooks::audio::BACKEND.has_value()) {
-        switch (hooks::audio::BACKEND.value()) {
-            case hooks::audio::Backend::Asio:
-                backend = new AsioBackend();
-                requires_dummy = true;
-                break;
-            case hooks::audio::Backend::WaveOut:
-                backend = new WaveOutBackend();
-                break;
-            default:
-                break;
-        }
-    }
-
-    IAudioClient *new_client;
-
-    if (hooks::audio::USE_DUMMY || requires_dummy) {
-
-        // release the old context since it is not used by the dummy context
+    if (hooks::audio::USE_ASIO_BACKEND) {
+        auto backend = new AsioBackend();
         audio_client->Release();
-
-        new_client = new DummyIAudioClient(backend);
-    } else {
-        new_client = new WrappedIAudioClient(audio_client, backend);
+        return new DummyIAudioClient(backend);
     }
 
-    return new_client;
+    return new WrappedIAudioClient(audio_client);
 }
 IAudioClient3 *wrap_audio_client3(IAudioClient3 *audio_client) {
     // TODO: ASIO backend for IAudioClient3, if there is a game that needs it
     log_misc("audio::wasapi", "wrapping IAudioClient3");
 
-    if (hooks::audio::BACKEND.has_value()) {
+    if (hooks::audio::USE_ASIO_BACKEND) {
         log_fatal(
             "audio::wasapi",
-            "IAudioClient3 does not currently support backends! clear -audiobackend and try again");
-    }
-    if (hooks::audio::USE_DUMMY) {
-        log_fatal(
-            "audio::wasapi",
-            "IAudioClient3 does not currently support dummy context, clear -audiodummy and try again");
+            "IAudioClient3 does not currently support the ASIO backend");
     }
 
-    return new WrappedIAudioClient(audio_client, nullptr);
+    return new WrappedIAudioClient(audio_client);
 }
 
 // IUnknown
@@ -225,11 +196,9 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::Initialize(
         fix_rec_format(const_cast<WAVEFORMATEX *>(pFormat));
     }
 
-    // apply the -wasapishared option: redirect an exclusive request to shared mode. once redirected,
-    // spice's own downmix/resample paths below are skipped (gated on redirected_from_exclusive) and
-    // the shared engine handles any format conversion via AUTOCONVERTPCM (PCM / float only).
-    if (hooks::audio::SharedRedirect::wants(ShareMode, pFormat)) {
-        this->shared.apply(&ShareMode, &StreamFlags, &hnsPeriodicity);
+    const auto options = hooks::audio::SharedRedirect::resolve(ShareMode, pFormat);
+    if (options.convert_format) {
+        hooks::audio::SharedRedirect::apply_conversion(&ShareMode, &StreamFlags, &hnsPeriodicity);
     } else if (hooks::audio::WASAPI_COMPATIBILITY_MODE && ShareMode == AUDCLNT_SHAREMODE_SHARED) {
         log_warning(
             "audio::wasapi",
@@ -243,7 +212,7 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::Initialize(
 
     WAVEFORMATEXTENSIBLE full_width_storage = {};
     if (sysutils::is_wine() &&
-        this->shared.redirected_from_exclusive &&
+        options.convert_format &&
         pFormat->wFormatTag == WAVE_FORMAT_EXTENSIBLE &&
         pFormat->cbSize == sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX) &&
         pFormat->wBitsPerSample == 32) {
@@ -264,7 +233,8 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::Initialize(
         }
     }
 
-    if (!this->shared.redirected_from_exclusive) {
+    // both the engine converter and the pacing FIFO expect the game's original frame layout
+    if (!options.convert_format && !options.pace_writes) {
 
         // when downmixing, open the real device as stereo while the game keeps writing its native
         // multi-channel format into the scratch buffer.
@@ -293,19 +263,6 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::Initialize(
     // verbose output
     log_info("audio::wasapi", "IAudioClient::Initialize hook hit");
     print_format(ShareMode, StreamFlags, hnsBufferDuration, hnsPeriodicity, device_format);
-
-    if (this->backend) {
-        SAFE_CALL("AudioBackend", "on_initialize", this->backend->on_initialize(
-                &ShareMode,
-                &StreamFlags,
-                &hnsBufferDuration,
-                &hnsPeriodicity,
-                pFormat,
-                AudioSessionGuid));
-
-        log_info("audio::wasapi", "AudioBackend::on_initialize call finished");
-        print_format(ShareMode, StreamFlags, hnsBufferDuration, hnsPeriodicity, pFormat);
-    }
 
     // check for exclusive mode
     if (ShareMode == AUDCLNT_SHAREMODE_EXCLUSIVE) {
@@ -366,7 +323,7 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::Initialize(
 
     // arm the shared-mode buffer bridge so the redirected game's full-buffer writes are paced to
     // the device instead of overflowing the shared buffer (AUDCLNT_E_BUFFER_TOO_LARGE).
-    if (this->shared.redirected_from_exclusive) {
+    if (options.pace_writes) {
         this->shared.enable_bridge(
                 device_format->nChannels * (device_format->wBitsPerSample / 8));
         this->shared.repair_popn_tail = sysutils::is_wine() && games::popn::is_pikapika_model()
@@ -386,19 +343,6 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::GetBufferSize(UINT32 *pNumBufferF
         log_misc("audio::wasapi", "WrappedIAudioClient::GetBufferSize");
     });
 
-    if (this->backend) {
-        uint32_t buffer_frames = 0;
-
-        SAFE_CALL("AudioBackend", "on_get_buffer_size", this->backend->on_get_buffer_size(&buffer_frames));
-
-        if (buffer_frames > 0) {
-            *pNumBufferFrames = buffer_frames;
-            hooks::audio::log_iidx_buffer_size(buffer_frames);
-
-            return S_OK;
-        }
-    }
-
     HRESULT ret = pReal->GetBufferSize(pNumBufferFrames);
 
     // report the buffer size at the game's native rate; the real device buffer is at the
@@ -408,7 +352,7 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::GetBufferSize(UINT32 *pNumBufferF
     }
 
     // redirected to shared mode: clamp the reported buffer to one device period (see SharedRedirect).
-    if (SUCCEEDED(ret) && this->shared.redirected_from_exclusive && pNumBufferFrames) {
+    if (SUCCEEDED(ret) && this->shared.bridge_enabled() && pNumBufferFrames) {
         *pNumBufferFrames = this->shared.clamp_buffer_size(
                 pReal, this->device_format.Format.nSamplesPerSec, *pNumBufferFrames);
     }
@@ -425,19 +369,6 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::GetStreamLatency(REFERENCE_TIME *
         log_misc("audio::wasapi", "WrappedIAudioClient::GetStreamLatency");
     });
 
-    if (this->backend) {
-        REFERENCE_TIME latency = 0;
-
-        SAFE_CALL("AudioBackend", "on_get_stream_latency", this->backend->on_get_stream_latency(
-                &latency));
-
-        if (latency > 0) {
-            *phnsLatency = latency;
-
-            return S_OK;
-        }
-    }
-
     CHECK_RESULT(pReal->GetStreamLatency(phnsLatency));
 }
 HRESULT STDMETHODCALLTYPE WrappedIAudioClient::GetCurrentPadding(UINT32 *pNumPaddingFrames) {
@@ -445,19 +376,6 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::GetCurrentPadding(UINT32 *pNumPad
     std::call_once(printed, []() {
         log_misc("audio::wasapi", "WrappedIAudioClient::GetCurrentPadding");
     });
-
-    if (pNumPaddingFrames && this->backend) {
-        std::optional<uint32_t> padding_frames;
-
-        SAFE_CALL("AudioBackend", "on_get_current_padding",this->backend->on_get_current_padding(
-                padding_frames));
-
-        if (padding_frames.has_value()) {
-            *pNumPaddingFrames = padding_frames.value();
-
-            return S_OK;
-        }
-    }
 
     HRESULT ret = pReal->GetCurrentPadding(pNumPaddingFrames);
 
@@ -495,14 +413,19 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::IsFormatSupported(
     log_info("audio::wasapi", "IAudioClient::IsFormatSupported hook hit");
     print_format(ShareMode, pFormat);
 
-    // under the exclusive->shared redirect, report the exclusive format as supported so the game
-    // doesn't fall back before reaching Initialize.
-    if (hooks::audio::SharedRedirect::wants(ShareMode, pFormat)) {
-        log_info("audio::wasapi", "... reporting supported (will redirect to shared mode)");
+    // the shared engine will convert this format during Initialize
+    const auto options = hooks::audio::SharedRedirect::resolve(ShareMode, pFormat);
+    if (options.convert_format) {
+        log_info("audio::wasapi", "... reporting supported (shared format conversion)");
         if (ppClosestMatch) {
             *ppClosestMatch = nullptr;
         }
         return S_OK;
+    }
+
+    // pacing alone cannot make an unsupported device format playable
+    if (options.pace_writes) {
+        CHECK_RESULT(pReal->IsFormatSupported(ShareMode, pFormat, ppClosestMatch));
     }
 
     // when downmixing, the real device is opened as stereo, so check whether the equivalent
@@ -539,19 +462,6 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::IsFormatSupported(
         CHECK_RESULT(pReal->IsFormatSupported(ShareMode, resample_format, ppClosestMatch));
     }
 
-    if (this->backend) {
-        HRESULT ret = this->backend->on_is_format_supported(&ShareMode, pFormat, ppClosestMatch);
-
-        if (SUCCEEDED(ret)) {
-            return ret;
-        }
-
-        // return errors other than unsupported format
-        if (ret != AUDCLNT_E_UNSUPPORTED_FORMAT) {
-            SAFE_CALL("AudioBackend", "on_is_format_supported", ret);
-        }
-    }
-
     CHECK_RESULT(pReal->IsFormatSupported(ShareMode, pFormat, ppClosestMatch));
 }
 HRESULT STDMETHODCALLTYPE WrappedIAudioClient::GetMixFormat(WAVEFORMATEX **ppDeviceFormat) {
@@ -559,19 +469,6 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::GetMixFormat(WAVEFORMATEX **ppDev
 
     if (!ppDeviceFormat) {
         return E_POINTER;
-    }
-
-    if (this->backend) {
-        HRESULT ret = this->backend->on_get_mix_format(ppDeviceFormat);
-
-        if (SUCCEEDED(ret)) {
-            return ret;
-        }
-
-        // return errors other than E_NOTIMPL
-        if (ret != E_NOTIMPL) {
-            SAFE_CALL("AudioBackend", "on_get_mix_format", ret);
-        }
     }
 
     CHECK_RESULT(pReal->GetMixFormat(ppDeviceFormat));
@@ -585,37 +482,17 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::GetDevicePeriod(
         log_misc("audio::wasapi", "WrappedIAudioClient::GetDevicePeriod");
     });
 
-    HRESULT ret = pReal->GetDevicePeriod(phnsDefaultDevicePeriod, phnsMinimumDevicePeriod);
-
-    if (SUCCEEDED(ret) && this->backend) {
-        SAFE_CALL("AudioBackend", "on_get_device_period", this->backend->on_get_device_period(
-                phnsDefaultDevicePeriod,
-                phnsMinimumDevicePeriod));
-    }
-
-    CHECK_RESULT(ret);
+    CHECK_RESULT(pReal->GetDevicePeriod(phnsDefaultDevicePeriod, phnsMinimumDevicePeriod));
 }
 HRESULT STDMETHODCALLTYPE WrappedIAudioClient::Start() {
     WRAP_VERBOSE;
 
-    HRESULT ret = pReal->Start();
-
-    if (SUCCEEDED(ret) && this->backend) {
-        SAFE_CALL("AudioBackend", "on_start", this->backend->on_start());
-    }
-
-    CHECK_RESULT(ret);
+    CHECK_RESULT(pReal->Start());
 }
 HRESULT STDMETHODCALLTYPE WrappedIAudioClient::Stop() {
     WRAP_VERBOSE;
 
-    HRESULT ret = pReal->Stop();
-
-    if (SUCCEEDED(ret) && this->backend) {
-        SAFE_CALL("AudioBackend", "on_stop", this->backend->on_stop());
-    }
-
-    CHECK_RESULT(ret);
+    CHECK_RESULT(pReal->Stop());
 }
 HRESULT STDMETHODCALLTYPE WrappedIAudioClient::Reset() {
     WRAP_VERBOSE;
@@ -623,10 +500,6 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioClient::Reset() {
 }
 HRESULT STDMETHODCALLTYPE WrappedIAudioClient::SetEventHandle(HANDLE eventHandle) {
     WRAP_VERBOSE;
-
-    if (this->backend) {
-        SAFE_CALL("AudioBackend", "on_set_event_handle", this->backend->on_set_event_handle(&eventHandle));
-    }
 
     CHECK_RESULT(pReal->SetEventHandle(eventHandle));
 }

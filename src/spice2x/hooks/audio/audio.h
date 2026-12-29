@@ -12,11 +12,6 @@
 #endif
 
 namespace hooks::audio {
-    enum class Backend {
-        Asio,
-        WaveOut,
-    };
-
     // surround-to-stereo downmix algorithm
     enum class DownmixAlgorithm {
         FrontOnly, // keep only the front channels
@@ -43,9 +38,18 @@ namespace hooks::audio {
     // conversion, so the game's format is passed through unchanged and other applications can play
     // audio simultaneously.
     extern bool WASAPI_COMPATIBILITY_MODE;
-    extern bool USE_DUMMY;
+
+    struct SharedStreamOptions {
+        bool convert_format = false;
+        bool pace_writes = false;
+    };
+
+    // set before audio initialization; only applies to native WASAPI shared PCM/float streams
+    using SharedStreamPolicy = SharedStreamOptions (*)(const WAVEFORMATEX &format);
+    extern SharedStreamPolicy SHARED_STREAM_POLICY;
+
+    extern bool USE_ASIO_BACKEND;
     extern WAVEFORMATEXTENSIBLE FORMAT;
-    extern std::optional<Backend> BACKEND;
 
     // when true, a synthetic "Realtek" render endpoint is injected into device enumeration that
     // discards all audio. used by gitadora arena, whose device search crashes when no render
@@ -57,16 +61,8 @@ namespace hooks::audio {
     extern bool LOW_LATENCY_SHARED_WASAPI;
 
     void init();
+    // requires init() to have captured CoCreateInstance during the initial import scan
+    bool hook_module(HMODULE module);
     void stop();
     void log_iidx_buffer_size(uint32_t frames);
-
-    inline std::optional<Backend> name_to_backend(const char *value) {
-        if (_stricmp(value, "asio") == 0) {
-            return Backend::Asio;
-        } else if (_stricmp(value, "waveout") == 0) {
-            return Backend::WaveOut;
-        }
-
-        return std::nullopt;
-    }
 }

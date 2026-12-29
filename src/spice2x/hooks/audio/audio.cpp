@@ -49,9 +49,9 @@ namespace hooks::audio {
     bool BUFFER_SIZE_IN_FRAMES = false;
     std::optional<uint32_t> EXCLUSIVE_BUFFER_SIZE = std::nullopt;
     bool WASAPI_COMPATIBILITY_MODE = false;
-    bool USE_DUMMY = false;
+    SharedStreamPolicy SHARED_STREAM_POLICY = nullptr;
+    bool USE_ASIO_BACKEND = false;
     WAVEFORMATEXTENSIBLE FORMAT {};
-    std::optional<Backend> BACKEND = std::nullopt;
     bool INJECT_FAKE_REALTEK_AUDIO = false;
     std::optional<size_t> ASIO_DRIVER_ID = std::nullopt;
     std::string ASIO_DRIVER_NAME = "";
@@ -189,6 +189,12 @@ namespace hooks::audio {
         if (avs::game::is_model("PAN")) {
             hooks::audio::xact::init();
         }
+    }
+
+    bool hook_module(HMODULE module) {
+        // late-loaded Unity plugins are not part of the initial import scan
+        return ENABLED && module && CoCreateInstance_orig &&
+                detour::iat_try("CoCreateInstance", CoCreateInstance_hook, module) != nullptr;
     }
 
     void stop() {

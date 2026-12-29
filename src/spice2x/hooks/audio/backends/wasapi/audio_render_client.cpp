@@ -50,14 +50,6 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioRenderClient::GetBuffer(UINT32 NumFramesR
         log_misc("audio::wasapi", "WrappedIAudioRenderClient::GetBuffer");
     });
 
-    if (this->client->backend) {
-        SAFE_CALL("AudioBackend", "on_get_buffer", this->client->backend->on_get_buffer(
-                NumFramesRequested,
-                ppData));
-
-        return S_OK;
-    }
-
     // downmix + resample chained: the game writes its multi-channel native-rate audio into the
     // downmix scratch, which is downmixed to stereo and then resampled on release. size the
     // resampler's (stereo) input scratch now and hand the game the multi-channel downmix scratch.
@@ -100,14 +92,6 @@ HRESULT STDMETHODCALLTYPE WrappedIAudioRenderClient::ReleaseBuffer(UINT32 NumFra
     std::call_once(printed, []() {
         log_misc("audio::wasapi", "WrappedIAudioRenderClient::ReleaseBuffer");
     });
-
-    if (this->client->backend) {
-        SAFE_CALL("AudioBackend", "on_release_buffer", this->client->backend->on_release_buffer(
-                NumFramesWritten,
-                dwFlags));
-
-        return S_OK;
-    }
 
     // downmix + resample chained: downmix the game's multi-channel scratch into the resampler's
     // stereo input scratch, then let the resampler convert and push it to the device. a silent
