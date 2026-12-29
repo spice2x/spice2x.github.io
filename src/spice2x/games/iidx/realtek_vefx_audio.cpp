@@ -326,7 +326,7 @@ namespace games::iidx::realtek_vefx {
     // DirectSound mixes keysounds and music from separate secondary buffers. Intercept
     // the final stream instead of adding a separate effect chain to every keysound.
     struct AudioClient final : WrappedIAudioClient {
-        explicit AudioClient(IAudioClient *client) : WrappedIAudioClient(client, nullptr) {
+        explicit AudioClient(IAudioClient *client) : WrappedIAudioClient(client) {
         }
 
         // the shared audio hook can retain the inner client after DirectSound is done.

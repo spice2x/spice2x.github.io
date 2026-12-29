@@ -4,7 +4,6 @@
 #include <audioclient.h>
 #include <mmdeviceapi.h>
 
-#include "hooks/audio/implementations/backend.h"
 #include "hooks/audio/audio_private.h"
 #include "util/logging.h"
 
@@ -23,12 +22,12 @@ IAudioClient3 *wrap_audio_client3(IAudioClient3 *client);
 
 struct WrappedIAudioClient : IAudioClient3 {
 
-    explicit WrappedIAudioClient(IAudioClient3 *orig3, AudioBackend *backend) :
-        pReal(orig3), pReal3(orig3), backend(backend) {
+    explicit WrappedIAudioClient(IAudioClient3 *orig3) :
+        pReal(orig3), pReal3(orig3) {
     }
 
-    explicit WrappedIAudioClient(IAudioClient *orig, AudioBackend *backend) :
-        pReal(orig), pReal3(nullptr), backend(backend) {
+    explicit WrappedIAudioClient(IAudioClient *orig) :
+        pReal(orig), pReal3(nullptr) {
     }
 
     WrappedIAudioClient(const WrappedIAudioClient &) = delete;
@@ -93,11 +92,9 @@ struct WrappedIAudioClient : IAudioClient3 {
 
     IAudioClient *const pReal;
     IAudioClient3 *const pReal3;
-    AudioBackend *const backend;
     bool exclusive_mode = false;
 
-    // -wasapishared redirect state: when an exclusive request was redirected to shared mode, the
-    // engine converts the native format and the reported buffer size is clamped (see SharedRedirect).
+    // buffer pacing for native shared and redirected exclusive streams
     hooks::audio::SharedRedirect shared;
     int frame_size = 0;
 

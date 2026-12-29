@@ -7,6 +7,7 @@
 #include <mmreg.h>
 #include <audioclient.h>
 
+#include "hooks/audio/audio.h"
 #include "popn_tail_repair.h"
 
 struct IAudioRenderClient;
@@ -18,23 +19,16 @@ namespace hooks::audio {
     // some latency. Only PCM / float is converted; bitstream (AC-3 / DTS) is left alone.
     struct SharedRedirect {
 
-        // true once apply() has redirected an exclusive request. gates the buffer clamp; stays false
-        // for a natively-shared stream (it paces itself, so must not be clamped).
-        bool redirected_from_exclusive = false;
-
         // when true, inspect 441-frame stereo blocks for repeated missing final frames under Wine.
         bool repair_popn_tail = false;
 
-        // whether an exclusive-mode request should be redirected, given the -wasapishared option.
-        // only PCM / float is eligible; bitstream (AC-3 / DTS) is left in exclusive mode.
-        static bool wants(AUDCLNT_SHAREMODE share_mode, const WAVEFORMATEX *format);
+        static SharedStreamOptions resolve(AUDCLNT_SHAREMODE share_mode, const WAVEFORMATEX *format);
 
-        // redirect an exclusive request to shared mode. caller must have checked wants() first.
-        void apply(AUDCLNT_SHAREMODE *share_mode, DWORD *stream_flags, REFERENCE_TIME *periodicity);
+        static void apply_conversion(AUDCLNT_SHAREMODE *share_mode, DWORD *stream_flags, REFERENCE_TIME *periodicity);
 
         // clamp a reported buffer size to one device period. the FIFO bridge below is what prevents
         // the overflow; this just keeps the game's per-event writes small so the bridge adds minimal
-        // latency. caches the chosen value for virtual_padding. a no-op unless redirected.
+        // latency. caches the chosen value for virtual_padding. a no-op unless pacing writes.
         UINT32 clamp_buffer_size(IAudioClient *real, uint32_t sample_rate, UINT32 device_frames);
 
         // FIFO bridge: the redirected game writes a whole reported buffer per event paced by its own

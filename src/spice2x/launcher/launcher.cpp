@@ -1299,26 +1299,25 @@ int main(int argc, char *argv[]) {
 
     if (options.AudioBackend.is_active()) {
         auto &name = options.AudioBackend.value_text();
-        auto backend = hooks::audio::name_to_backend(name.c_str());
-        if (!backend.has_value() && !cfg::CONFIGURATOR_STANDALONE) {
+        if (_stricmp(name.c_str(), "asio") == 0) {
+            hooks::audio::USE_ASIO_BACKEND = true;
+        } else if (_stricmp(name.c_str(), "waveout") == 0) {
+            log_info("launcher", "ignoring obsolete -audiobackend waveout");
+        } else if (!cfg::CONFIGURATOR_STANDALONE) {
             log_fatal("launcher", "invalid audio backend: {}", name);
         }
-        hooks::audio::BACKEND = backend;
     }
 
     if (options.AsioDriverId.is_active()) {
         hooks::audio::ASIO_DRIVER_ID = options.AsioDriverId.value_uint32();
     }
     if (options.AsioDriverName.is_active()) {
-        hooks::audio::BACKEND = hooks::audio::name_to_backend("asio");
+        hooks::audio::USE_ASIO_BACKEND = true;
         hooks::audio::ASIO_DRIVER_NAME = options.AsioDriverName.value_text();
         // this new option overrides the old one
         hooks::audio::ASIO_DRIVER_ID.reset();
     }
 
-    if (options.AudioDummy.value_bool()) {
-        hooks::audio::USE_DUMMY = true;
-    }
     if (options.EAAutomap.value_bool()) {
         easrv_maint = false;
         automap = true;

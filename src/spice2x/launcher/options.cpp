@@ -2028,8 +2028,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .hidden = true,
         .category = OptionCategory::AudioConversion,
         .elements = {
-            {"asio", "ASIO"},
-            {"waveout", "broken, do not use"}
+            {"asio", "ASIO"}
         },
     },
     .AsioDriverId{
@@ -2054,8 +2053,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
     .AudioDummy{
         .title = "WASAPI Dummy Context",
         .name = "audiodummy",
-        .desc = "Uses a dummy `IAudioClient` context to maintain full audio control. "
-            "This is automatically enabled when required and not normally needed.",
+        .desc = "Ignored for compatibility. ASIO automatically uses a dummy audio context.",
         .type = OptionType::Bool,
         .hidden = true,
         .category = OptionCategory::AudioHacks,
