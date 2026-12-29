@@ -476,6 +476,7 @@ namespace games::iidx {
             return;
         }
         if (DeviceIoControl_orig) {
+            init_camera_warmup();
             log_info("iidx::cam", "emulating USB hub camera discovery");
             return;
         }

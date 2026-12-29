@@ -850,6 +850,7 @@ endif()
 
 set(RESOURCE_FILES build/manifest.manifest build/manifest64.rc build/icon.rc cfg/Win32D.rc)
 add_executable(spicetools_spice64 ${SOURCE_FILES} ${RESOURCE_FILES}
+        games/iidx/camera_warmup.cpp
         games/iidx/emulated_camera.cpp
         games/iidx/mf_wrappers.cpp)
 
