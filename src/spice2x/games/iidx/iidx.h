@@ -18,8 +18,8 @@ namespace games::iidx {
     enum class cab_camera_access_mode {
         automatic,
         off,
-        on,
-        legacy,
+        official,
+        emulated,
     };
 
     enum class iidx_aio_emulation_state {

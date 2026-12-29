@@ -1,5 +1,6 @@
 #include "cfgmgr32hook.h"
 
+#include <mutex>
 #include <vector>
 #include <windows.h>
 #include <cfgmgr32.h>
@@ -15,6 +16,7 @@ static CM_Get_Parent_t CM_Get_Parent_real = nullptr;
 static CM_Get_Device_IDA_t CM_Get_Device_IDA_real = nullptr;
 
 static std::vector<CFGMGR32_HOOK_SETTING> CFGMGR32_HOOK_SETTINGS;
+static std::mutex settings_mutex;
 
 static CONFIGRET WINAPI CM_Locate_DevNodeA_hook(PDEVINST pdnDevInst, DEVINSTID_A pDeviceID, ULONG ulFlags) {
 
@@ -22,7 +24,7 @@ static CONFIGRET WINAPI CM_Locate_DevNodeA_hook(PDEVINST pdnDevInst, DEVINSTID_A
     if (!pDeviceID)
         return CM_Locate_DevNodeA_real(pdnDevInst, pDeviceID, ulFlags);
 
-    // custom
+    std::unique_lock lock(settings_mutex);
     for (auto &setting : CFGMGR32_HOOK_SETTINGS) {
         if (_stricmp(pDeviceID, setting.device_node_id.c_str()) == 0) {
             *pdnDevInst = (DEVINST) setting.device_instance;
@@ -31,12 +33,13 @@ static CONFIGRET WINAPI CM_Locate_DevNodeA_hook(PDEVINST pdnDevInst, DEVINSTID_A
     }
 
     // fallback
+    lock.unlock();
     return CM_Locate_DevNodeA_real(pdnDevInst, pDeviceID, ulFlags);
 }
 
 static CONFIGRET WINAPI CM_Get_Parent_hook(PDEVINST pdnDevInst, DEVINST dnDevInst, ULONG ulFlags) {
 
-    // custom
+    std::unique_lock lock(settings_mutex);
     for (auto &setting : CFGMGR32_HOOK_SETTINGS) {
         if (dnDevInst == (DEVINST) setting.device_instance) {
             *pdnDevInst = (DEVINST) setting.parent_instance;
@@ -45,12 +48,13 @@ static CONFIGRET WINAPI CM_Get_Parent_hook(PDEVINST pdnDevInst, DEVINST dnDevIns
     }
 
     // fallback
+    lock.unlock();
     return CM_Get_Parent_real(pdnDevInst, dnDevInst, ulFlags);
 }
 
 static CONFIGRET WINAPI CM_Get_Device_IDA_hook(DEVINST dnDevInst, PSTR Buffer, ULONG BufferLen, ULONG ulFlags) {
 
-    // custom
+    std::unique_lock lock(settings_mutex);
     for (auto &setting : CFGMGR32_HOOK_SETTINGS) {
         if (dnDevInst == (DEVINST) setting.parent_instance) {
 
@@ -65,6 +69,7 @@ static CONFIGRET WINAPI CM_Get_Device_IDA_hook(DEVINST dnDevInst, PSTR Buffer, U
     }
 
     // fallback
+    lock.unlock();
     return CM_Get_Device_IDA_real(dnDevInst, Buffer, BufferLen, ulFlags);
 }
 
@@ -80,5 +85,6 @@ void cfgmgr32hook_init(HINSTANCE module) {
 }
 
 void cfgmgr32hook_add(CFGMGR32_HOOK_SETTING setting) {
+    std::lock_guard lock(settings_mutex);
     CFGMGR32_HOOK_SETTINGS.push_back(setting);
 }

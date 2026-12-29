@@ -548,21 +548,20 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .category = OptionCategory::CabPeripherals,
     },
     .IIDXCabCamAccess{
-        .title = "IIDX Official AC Camera Access",
+        .title = "IIDX Camera Access",
         .name = "iidxcabcams",
         .desc = "Controls how the game accesses USB cameras for IIDX 25+.\n\n"
-            "auto (default): use [off] when the IIDX module is enabled; otherwise, use [on].\n\n"
-            "on: game discovers and directly accesses cameras; requires official cameras on correct USB ports.\n\n"
-            "legacy: for IIDX 25/26 only; allow camera access with emulated discovery.\n\n"
+            "Default: off with the IIDX module enabled, otherwise official.\n\n"
+            "official: use official cabinet cameras on the correct USB ports.\n\n"
+            "emulated: let the game capture directly from compatible USB webcams.\n\n"
             "off: prevent game from accessing USB cameras.",
         .type = OptionType::Enum,
         .game_name = "Beatmania IIDX",
         .category = OptionCategory::CabPeripherals,
         .elements = {
-            {"auto", ""},
-            {"on", ""},
-            {"legacy", ""},
-            {"off", ""},
+            {"official", "official cams"},
+            {"emulated", "any usb cams"},
+            {"off", "none"},
         },
     },
     .IIDXCamHook{

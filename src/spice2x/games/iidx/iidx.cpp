@@ -6,7 +6,6 @@
 #include "cfg/configurator.h"
 #include "games/io.h"
 
-#include "games/iidx/legacy_camera.h"
 #include "games/iidx/realtek_vefx.h"
 
 #include "hooks/audio/audio.h"
@@ -15,6 +14,7 @@
 #include "hooks/devicehook.h"
 #include "hooks/graphics/graphics.h"
 #ifdef SPICE64
+#include "games/iidx/emulated_camera.h"
 #include "hooks/graphics/nvenc_hook.h"
 #endif
 #include "hooks/setupapihook.h"
@@ -456,12 +456,11 @@ namespace games::iidx {
         RegQueryValueExA_orig = detour::iat_try(
                 "RegQueryValueExA", RegQueryValueExA_hook, avs::game::DLL_INSTANCE);
 
-        // check if cam hook should be enabled
-        if (CAB_CAMERA_ACCESS == cab_camera_access_mode::legacy) {
-            init_legacy_camera_hook(FLIP_CAMS);
-        }
-
 #if SPICE64
+
+        if (CAB_CAMERA_ACCESS == cab_camera_access_mode::emulated) {
+            init_emulated_camera_hook(FLIP_CAMS);
+        }
 
         // dxvk workaround for movie decoder
         init_dxva2_workaround(

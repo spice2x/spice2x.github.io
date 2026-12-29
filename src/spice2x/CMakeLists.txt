@@ -456,12 +456,10 @@ set(SOURCE_FILES ${SOURCE_FILES}
         games/iidx/bi2x.cpp
         games/iidx/bi2x_hook.cpp
         games/iidx/ezusb.cpp
-        games/iidx/legacy_camera.cpp
         games/iidx/local_camera.cpp
         games/iidx/local_recording.cpp
         games/iidx/recording_encoder.cpp
         games/iidx/camera.cpp
-        games/iidx/mf_wrappers.cpp
         games/sdvx/bi2x_hook.cpp
         games/sdvx/sdvx.cpp
         games/sdvx/sdvx_live2d.cpp
@@ -851,11 +849,13 @@ endif()
 #############
 
 set(RESOURCE_FILES build/manifest.manifest build/manifest64.rc build/icon.rc cfg/Win32D.rc)
-add_executable(spicetools_spice64 ${SOURCE_FILES} ${RESOURCE_FILES})
+add_executable(spicetools_spice64 ${SOURCE_FILES} ${RESOURCE_FILES}
+        games/iidx/emulated_camera.cpp
+        games/iidx/mf_wrappers.cpp)
 
 # do NOT link against: mf, mfplat, mfreadwrite; otherwise unity games will break
 target_link_libraries(spicetools_spice64
-        PUBLIC d3d9 ws2_32 version comctl32 shlwapi iphlpapi hid secur32 setupapi psapi winmm winhttp mfuuid strmiids dxva2
+        PUBLIC d3d9 ws2_32 version comctl32 shlwapi iphlpapi hid secur32 setupapi cfgmgr32 psapi winmm winhttp mfuuid strmiids dxva2
         PRIVATE fmt::fmt discord-rpc imgui hash-library minhook wslay imm32 dwmapi CpuFeatures::cpu_features spice_jpeg spice_x264)
 set_target_properties(spicetools_spice64 PROPERTIES PREFIX "")
 set_target_properties(spicetools_spice64 PROPERTIES OUTPUT_NAME "spice64")

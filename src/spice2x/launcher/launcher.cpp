@@ -569,16 +569,15 @@ int main(int argc, char *argv[]) {
     }
 
     // Resolve the IIDX camera policy here so it also applies without the -iidx module.
-    const auto &cab_camera_access = options.IIDXCabCamAccess;
-    if (cab_camera_access.is_active()) {
-        const auto value = cab_camera_access.value_text();
-        if (value == "off") {
-            games::iidx::CAB_CAMERA_ACCESS = games::iidx::cab_camera_access_mode::off;
-        } else if (value == "on") {
-            games::iidx::CAB_CAMERA_ACCESS = games::iidx::cab_camera_access_mode::on;
-        } else if (value == "legacy") {
-            games::iidx::CAB_CAMERA_ACCESS = games::iidx::cab_camera_access_mode::legacy;
-        }
+    const auto &camera_access = options.IIDXCabCamAccess.value_text();
+    if (camera_access == "off") {
+        games::iidx::CAB_CAMERA_ACCESS = games::iidx::cab_camera_access_mode::off;
+    } else if (camera_access == "official" || camera_access == "on") {
+        games::iidx::CAB_CAMERA_ACCESS = games::iidx::cab_camera_access_mode::official;
+    } else if (camera_access == "emulated" || camera_access == "legacy") {
+        games::iidx::CAB_CAMERA_ACCESS = games::iidx::cab_camera_access_mode::emulated;
+    } else if (!camera_access.empty() && camera_access != "auto") {
+        log_warning("launcher::iidx", "unknown camera access mode: {}", camera_access);
     }
 
     if (options.IIDXDisableCameras.value_bool()) {
