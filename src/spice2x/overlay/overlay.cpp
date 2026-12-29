@@ -426,7 +426,8 @@ void overlay::SpiceOverlay::init() {
     this->window_add(window_control = new overlay::windows::Control(this));
     this->window_add(window_log = new overlay::windows::Log(this));
 #if SPICE64 && !SPICE_XP
-    if (avs::game::is_model("LDJ")) {
+    if (avs::game::is_model("LDJ") &&
+            games::iidx::CAB_CAMERA_ACCESS == games::iidx::cab_camera_access_mode::camhook) {
         this->window_add(window_camera = new overlay::windows::CameraControl(this));
     }
 #endif

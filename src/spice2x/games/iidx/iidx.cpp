@@ -63,7 +63,6 @@ namespace games::iidx {
     // settings
     bool FLIP_CAMS = false;
     cab_camera_access_mode CAB_CAMERA_ACCESS = cab_camera_access_mode::automatic;
-    bool TDJ_CAMERA = false;
     bool TDJ_CAMERA_PREFER_16_9 = true;
     bool TDJ_MODE = false;
     bool FORCE_720P = false;
@@ -458,7 +457,7 @@ namespace games::iidx {
 
 #if SPICE64
 
-        if (CAB_CAMERA_ACCESS == cab_camera_access_mode::emulated) {
+        if (CAB_CAMERA_ACCESS == cab_camera_access_mode::native) {
             init_emulated_camera_hook(FLIP_CAMS);
         }
 

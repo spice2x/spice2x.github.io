@@ -307,6 +307,10 @@ int main(int argc, char *argv[]) {
 
     // parse arguments
     LAUNCHER_OPTIONS = launcher::parse_options(argc, argv, cfg::CONFIGURATOR_STANDALONE);
+    if (LAUNCHER_OPTIONS->IIDXCamHook.value_bool()) {
+        LAUNCHER_OPTIONS->IIDXCabCamAccess.value = "camhook";
+        LAUNCHER_OPTIONS->IIDXCamHook.value.clear();
+    }
 
     // command line override (must be done before merging options with cfg)
     if (LAUNCHER_OPTIONS->OptionConflictResolution.value_bool()) {
@@ -568,34 +572,27 @@ int main(int argc, char *argv[]) {
         games::iidx::FLIP_CAMS = true;
     }
 
-    // Resolve the IIDX camera policy here so it also applies without the -iidx module.
+    // resolve camera access even when the IIDX module is disabled
     const auto &camera_access = options.IIDXCabCamAccess.value_text();
-    if (camera_access == "off") {
+    if (camera_access == "camhook") {
+        games::iidx::CAB_CAMERA_ACCESS = games::iidx::cab_camera_access_mode::camhook;
+        if (options.IIDXCamHookOverride.is_active()) {
+            games::iidx::TDJ_CAMERA_OVERRIDE = options.IIDXCamHookOverride.value_text();
+        }
+        if (options.IIDXCamHookRatio.is_active()) {
+            games::iidx::TDJ_CAMERA_PREFER_16_9 = options.IIDXCamHookRatio.value_text() != "43";
+        }
+    } else if (camera_access == "off" || options.IIDXDisableCameras.value_bool()) {
         games::iidx::CAB_CAMERA_ACCESS = games::iidx::cab_camera_access_mode::off;
     } else if (camera_access == "official" || camera_access == "on") {
         games::iidx::CAB_CAMERA_ACCESS = games::iidx::cab_camera_access_mode::official;
-    } else if (camera_access == "emulated" || camera_access == "legacy") {
-        games::iidx::CAB_CAMERA_ACCESS = games::iidx::cab_camera_access_mode::emulated;
+    } else if (camera_access == "native" || camera_access == "emulated" ||
+            camera_access == "legacy") {
+        games::iidx::CAB_CAMERA_ACCESS = games::iidx::cab_camera_access_mode::native;
     } else if (!camera_access.empty() && camera_access != "auto") {
         log_warning("launcher::iidx", "unknown camera access mode: {}", camera_access);
     }
 
-    if (options.IIDXDisableCameras.value_bool()) {
-        games::iidx::CAB_CAMERA_ACCESS = games::iidx::cab_camera_access_mode::off;
-    }
-    if (options.IIDXCamHook.value_bool()) {
-        games::iidx::TDJ_CAMERA = true;
-        games::iidx::CAB_CAMERA_ACCESS = games::iidx::cab_camera_access_mode::off;
-    }
-    // CONNECT_CAMERA env var will be set once logging is enabled
-
-    if (options.IIDXCamHookOverride.is_active()) {
-        games::iidx::TDJ_CAMERA_OVERRIDE = options.IIDXCamHookOverride.value_text();
-    }
-    if (options.IIDXCamHookRatio.is_active() &&
-        options.IIDXCamHookRatio.value_text() == "169") {
-        games::iidx::TDJ_CAMERA_PREFER_16_9 = true;
-    }
     if (options.IIDXSoundOutputDevice.is_active()) {
         games::iidx::SOUND_OUTPUT_DEVICE = options.IIDXSoundOutputDevice.value_text();
     }
@@ -1887,9 +1884,10 @@ int main(int argc, char *argv[]) {
         GRAPHICS_FS_ORIENTATION_SWAP = true;
     }
 
-    // apply an explicit off outside of the -iidx module so it also works on cabinets.
-    if (games::iidx::CAB_CAMERA_ACCESS == games::iidx::cab_camera_access_mode::off &&
-        !cfg::CONFIGURATOR_STANDALONE) {
+    // camhook needs exclusive access to the webcams
+    if (!cfg::CONFIGURATOR_STANDALONE &&
+            (games::iidx::CAB_CAMERA_ACCESS == games::iidx::cab_camera_access_mode::off ||
+             games::iidx::CAB_CAMERA_ACCESS == games::iidx::cab_camera_access_mode::camhook)) {
         log_misc("launcher::iidx", "CONNECT_CAMERA env var set to 0");
         SetEnvironmentVariable("CONNECT_CAMERA", "0");
     }
@@ -2767,7 +2765,7 @@ int main(int argc, char *argv[]) {
 
 #if SPICE64 && !SPICE_XP
     if (!cfg::CONFIGURATOR_STANDALONE) {
-        if (games::iidx::TDJ_CAMERA) {
+        if (games::iidx::CAB_CAMERA_ACCESS == games::iidx::cab_camera_access_mode::camhook) {
             games::iidx::init_camera_hooks();
         }
         if (!D3D9_DEVICE_HOOK_DISABLE) {
