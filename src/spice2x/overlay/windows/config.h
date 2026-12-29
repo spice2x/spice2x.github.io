@@ -47,6 +47,12 @@ namespace overlay::windows {
         bool soft;
     };
 
+    enum class KeypadPreset {
+        Numpad,
+        TopRow,
+        None,
+    };
+
     class Config : public Window {
     private:
 
@@ -175,7 +181,8 @@ namespace overlay::windows {
             Button *button,
             const int button_it,
             const int button_it_max,
-            const int alt_index);
+            const int alt_index,
+            const int row_index);
 
         void bind_button_popup(const std::string &bind_name, Button *button, const int button_it_max, const int alt_index);
         void naive_button_popup(const std::string &naive_string, Button *button, const int button_it_max, const int alt_index);
@@ -189,6 +196,10 @@ namespace overlay::windows {
             const bool allow_modifiers);
         void clear_button(Button *button, const int alt_index, std::optional<unsigned short> vKey_default = std::nullopt);
         void reset_button_to_default(Button *button, unsigned short vKey_default);
+        unsigned short get_keypad_preset_key(const Button &p1_button, KeypadPreset preset);
+        void apply_keypad_preset(std::vector<Button> &buttons, KeypadPreset preset, const int player);
+        bool is_keypad_preset_in_use(std::vector<Button> &buttons, KeypadPreset preset, const int player);
+        void build_keypad_preset_warning(std::vector<Button> &buttons, const int player);
         unsigned int get_keypad_top_row(const Button &button);
 
         void build_analogs(const std::string &name, std::vector<Analog> *analogs);

@@ -616,7 +616,12 @@ namespace overlay::windows {
                         this->build_buttons("Keypad", keypad_buttons,
                                             0, games::KeypadButtons::Size - 1);
                     } else if (keypad_count >= 2) {
-                        this->build_buttons("Keypad", keypad_buttons);
+                        // one section per player, each with its own preset button
+                        const int keypad_size = games::KeypadButtons::Size;
+                        this->build_buttons("Keypad", keypad_buttons, 0, keypad_size - 1);
+                        ImGui::TextUnformatted("");
+                        this->build_buttons("Keypad", keypad_buttons,
+                                            keypad_size, keypad_size * 2 - 1);
                     }
                     break;
                 }
@@ -851,11 +856,20 @@ namespace overlay::windows {
     }
 
     void Config::build_buttons(const std::string &name, std::vector<Button> *buttons, int min, int max) {
+        // games with two keypads get one section for each player
+        const bool is_keypad = name == "Keypad";
+        const bool is_split_keypad = is_keypad && eamuse_get_game_keypads_name() >= 2;
+        const int keypad_player = min >= games::KeypadButtons::Size ? 1 : 0;
+        std::string title = name;
+        if (is_split_keypad) {
+            title = keypad_player == 0 ? "P1 Keypad" : "P2 Keypad";
+        }
+
         ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(ImVec4(1.f, 0.7f, 0, 1), "%s Buttons", name.c_str());
+        ImGui::TextColored(ImVec4(1.f, 0.7f, 0, 1), "%s Buttons", title.c_str());
 
         std::string reset_button_str = "Clear All";
-        if (name == "Keypad") {
+        if (is_keypad) {
             reset_button_str = "Use Preset";
         } else if (name == "Overlay") {
             reset_button_str = "Reset All";
@@ -866,43 +880,56 @@ namespace overlay::windows {
         ImGui::SameLine();
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - clear_w);
 
-        std::string reset_str = "Reset all " + name + " button bindings";
+        std::string reset_str = "Reset all " + title + " button bindings";
+        if (is_keypad) {
+            reset_str = title + ": Use Preset";
+        }
 
         // clear all
-        ImGui::PushID(name.c_str());
+        ImGui::PushID(title.c_str());
         if (ImGui::Button(reset_button_str.c_str())) {
             ImGui::OpenPopup(reset_str.c_str());
         }
         if (ImGui::BeginPopupModal(reset_str.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::TextUnformatted("Are you sure? This can't be undone.");
+            if (is_keypad) {
+                ImGui::Text("This replaces all %s bindings.", title.c_str());
+                ImGui::TextUnformatted("This can't be undone.");
+                if (is_split_keypad && buttons) {
+                    build_keypad_preset_warning(*buttons, keypad_player);
+                }
+            } else {
+                ImGui::TextUnformatted("Are you sure? This can't be undone.");
+            }
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
-            if (name == "Keypad") {
+            if (is_keypad) {
                 if (ImGui::Button("Use Numpad")) {
-                    for (auto &button : *buttons) {
-                        reset_button_to_default(&button, button.getVKeyDefault());
+                    if (buttons) {
+                        apply_keypad_preset(*buttons, KeypadPreset::Numpad, keypad_player);
                     }
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::SameLine();
                 if (ImGui::Button("Use Top Row")) {
-                    for (auto &button : *buttons) {
-                        reset_button_to_default(&button, get_keypad_top_row(button));
+                    if (buttons) {
+                        apply_keypad_preset(*buttons, KeypadPreset::TopRow, keypad_player);
                     }
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::SameLine();
                 if (ImGui::Button("Remove All")) {
-                    for (auto &button : *buttons) {
-                        reset_button_to_default(&button, 0xFF);
+                    if (buttons) {
+                        apply_keypad_preset(*buttons, KeypadPreset::None, keypad_player);
                     }
                     ImGui::CloseCurrentPopup();
                 }
             } else {
                 if (ImGui::Button("Yes")) {
-                    for (auto &button : *buttons) {
-                        reset_button_to_default(&button, button.getVKeyDefault());
+                    if (buttons) {
+                        for (auto &button : *buttons) {
+                            reset_button_to_default(&button, button.getVKeyDefault());
+                        }
                     }
                     ImGui::CloseCurrentPopup();
                 }
@@ -941,13 +968,18 @@ namespace overlay::windows {
             // check buttons
             if (buttons) {
                 const int button_it_max = max < 0 ? buttons->size() - 1 : std::min((int) buttons->size() - 1, max);
+
+                // binding many buttons in a row continues from the P1 section into P2
+                const int bind_many_max = is_split_keypad ? (int) buttons->size() - 1 : button_it_max;
                 for (int button_it = min; button_it <= button_it_max; button_it++) {
 
                     Button &primary_button = buttons->at(button_it);
+                    const int row_index = button_it - min;
 
                     // primary
                     bool append_alternate = build_button(
-                            name, primary_button, &primary_button, button_it, button_it_max, 0);
+                            name, primary_button, &primary_button,
+                            button_it, bind_many_max, 0, row_index);
                     ImGui::HighlightTableRowOnHover();
 
                     // alternatives
@@ -955,7 +987,8 @@ namespace overlay::windows {
                     for (auto &alt : primary_button.getAlternatives()) {
                         if (alt.isValid()) {
                             append_alternate |= build_button(
-                                    name, primary_button, &alt, button_it, button_it_max, alt_index);
+                                    name, primary_button, &alt,
+                                    button_it, bind_many_max, alt_index, row_index);
                             ImGui::HighlightTableRowOnHover();
                         }
                         alt_index++;
@@ -983,10 +1016,11 @@ namespace overlay::windows {
             Button *button,
             const int button_it,
             const int button_it_max,
-            const int alt_index) {
+            const int alt_index,
+            const int row_index) {
 
         ImGui::TableNextRow();
-        set_alternating_row_colors(button_it);
+        set_alternating_row_colors(row_index);
         ImGui::TableNextColumn();
 
         // get button info
@@ -1319,6 +1353,89 @@ namespace overlay::windows {
         }
         // reset primary button to default
         clear_button(button, 0, vKey_default);
+    }
+
+    unsigned short Config::get_keypad_preset_key(const Button &p1_button, KeypadPreset preset) {
+        switch (preset) {
+            case KeypadPreset::Numpad:
+                return p1_button.getVKeyDefault();
+            case KeypadPreset::TopRow:
+                return get_keypad_top_row(p1_button);
+            default:
+                return INVALID_VKEY;
+        }
+    }
+
+    void Config::apply_keypad_preset(
+        std::vector<Button> &buttons, KeypadPreset preset, const int player) {
+
+        const bool has_two_keypads = eamuse_get_game_keypads_name() >= 2;
+
+        // buttons are ordered as all P1 keys, followed by all P2 keys
+        for (size_t i = 0; i < buttons.size(); i++) {
+            const int button_player = i / games::KeypadButtons::Size;
+            unsigned short vkey = INVALID_VKEY;
+            if (button_player == player) {
+                // only P1 has default keys, so P2 uses those of the matching P1 button
+                vkey = get_keypad_preset_key(
+                    buttons.at(i % games::KeypadButtons::Size), preset);
+            } else if (has_two_keypads) {
+                // leave the other player's bindings alone
+                continue;
+            }
+            // for games with one keypad, P2 is hidden and gets unbound
+            reset_button_to_default(&buttons.at(i), vkey);
+        }
+    }
+
+    bool Config::is_keypad_preset_in_use(
+        std::vector<Button> &buttons, KeypadPreset preset, const int player) {
+
+        const size_t size = games::KeypadButtons::Size;
+        const auto in_use = [&](const Button &button) {
+            if (button.getVKey() == INVALID_VKEY) {
+                return false;
+            }
+            // presets react to any keyboard, so keys bound to one keyboard count as well
+            if (!button.isNaive()) {
+                const auto device = RI_MGR->devices_get(button.getDeviceIdentifier());
+                if (device == nullptr || device->type != rawinput::KEYBOARD) {
+                    return false;
+                }
+            }
+            for (size_t i = 0; i < size; i++) {
+                if (get_keypad_preset_key(buttons.at(i), preset) == button.getVKey()) {
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        for (size_t i = player * size; i < (player + 1) * size; i++) {
+            auto &button = buttons.at(i);
+            const auto &alternatives = button.getAlternatives();
+            if (in_use(button) ||
+                std::any_of(alternatives.begin(), alternatives.end(), in_use)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void Config::build_keypad_preset_warning(std::vector<Button> &buttons, const int player) {
+        const int other = 1 - player;
+        const std::pair<KeypadPreset, const char *> presets[] = {
+            { KeypadPreset::Numpad, "Numpad" },
+            { KeypadPreset::TopRow, "Top Row" },
+        };
+        for (const auto &[preset, preset_name] : presets) {
+            if (is_keypad_preset_in_use(buttons, preset, other)) {
+                ImGui::TextColored(
+                    ImVec4(1, 0.5f, 0.5f, 1.f),
+                    "WARNING: P%d already uses %s keys. Shared keys will trigger both players.",
+                    other + 1, preset_name);
+            }
+        }
     }
 
     unsigned int Config::get_keypad_top_row(const Button &button) {
