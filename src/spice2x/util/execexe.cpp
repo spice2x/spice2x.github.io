@@ -2,7 +2,6 @@
 
 #include <cstring>
 
-#include "avs/game.h"
 #include "util/logging.h"
 #include "util/libutils.h"
 #include "util/utils.h"
@@ -24,6 +23,8 @@ namespace execexe {
     static std::wstring port_name;
     static bool port_opened = false;
     static std::function<void()> deferred_function = nullptr;
+
+    static PreloadHook preload_hook = PreloadHook::Export;
 
     template<typename T>
     static T resolve_export_thunk(T entry) {
@@ -102,7 +103,8 @@ namespace execexe {
         return result;
     }
 
-    HMODULE init() {
+    HMODULE init(PreloadHook hook) {
+        preload_hook = hook;
         execexe_module = libutils::load_library("execexe.dll");
         execexe_LoadLibraryW = libutils::get_proc<decltype(&LoadLibraryW)>(execexe_module, MAKEINTRESOURCE(34));
         execexe_GetModuleHandleW = libutils::get_proc<decltype(&GetModuleHandleW)>(execexe_module, MAKEINTRESOURCE(25));
@@ -112,7 +114,7 @@ namespace execexe {
         execexe_CreateFileW = libutils::get_proc<decltype(&CreateFileW)>(execexe_module, MAKEINTRESOURCE(11));
         execexe_PreLoadLibraries = libutils::get_proc<decltype(execexe_PreLoadLibraries)>(execexe_module, MAKEINTRESOURCE(48));
 
-        if (avs::game::is_model("UDN")) {
+        if (preload_hook == PreloadHook::KamunityImport) {
             execexe_CloseHandle = resolve_export_thunk(execexe_CloseHandle);
             execexe_CreateFileA = resolve_export_thunk(execexe_CreateFileA);
             execexe_CreateFileW = resolve_export_thunk(execexe_CreateFileW);
@@ -133,11 +135,10 @@ namespace execexe {
         }
         deferred_function = std::move(init_func);
 
-        // DANCE aROUND calls PreLoadLibraries through kamunity's ordinal
-        // import. Hook that call site directly: execexe can be loaded in the
+        // hook kamunity's ordinal import directly: execexe can be loaded in the
         // low address range immediately next to the AVS heap, where MinHook
         // may be unable to reserve a nearby trampoline page.
-        if (avs::game::is_model("UDN")) {
+        if (preload_hook == PreloadHook::KamunityImport) {
             const auto kamunity_module = GetModuleHandleW(L"kamunity.dll");
             const auto imported_pre_load_libraries = kamunity_module ? detour::iat_try_ordinal(
                     "execexe.dll",
@@ -168,7 +169,7 @@ namespace execexe {
 
         port_name = portName;
         acio = acioHandle;
-        if (avs::game::is_model("UDN")) {
+        if (preload_hook == PreloadHook::KamunityImport) {
             detour::trampoline_try(execexe_CloseHandle,
                                    execexe_CloseHandle_hook, &execexe_CloseHandle);
             detour::trampoline_try(execexe_CreateFileA,
@@ -244,7 +245,7 @@ namespace execexe {
         HMODULE module = get_module(dll);
         FARPROC proc = get_proc(module, func);
 
-        if (avs::game::is_model("UDN")) {
+        if (preload_hook == PreloadHook::KamunityImport) {
             // The existing detour helper reads *orig as the target to enable.
             *orig = reinterpret_cast<void *>(proc);
         }
@@ -266,7 +267,7 @@ namespace execexe {
             return false;
         }
 
-        if (avs::game::is_model("UDN")) {
+        if (preload_hook == PreloadHook::KamunityImport) {
             *orig = reinterpret_cast<void *>(proc);
         }
         return detour::trampoline(
