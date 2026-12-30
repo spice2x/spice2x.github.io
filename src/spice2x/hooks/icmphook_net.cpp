@@ -228,7 +228,8 @@ SOCKET alloc_icmp_socket() {
     std::lock_guard<std::recursive_mutex> lock(g_mu);
     for (;;) {
         uint32_t x = g_seq.fetch_add(1, std::memory_order_relaxed);
-        SOCKET s = (SOCKET)(socket_uint)(0xE0000000u | (x & 0x0FFFFFFFu));
+        // some callers treat negative signed 32-bit socket values as errors
+        SOCKET s = (SOCKET)(socket_uint)(0x60000000u | (x & 0x0FFFFFFFu));
         if (s == INVALID_SOCKET) {
             continue;
         }

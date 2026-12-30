@@ -3,7 +3,6 @@
 #include <vector>
 
 #include "avs/game.h"
-#include "games/gitadora/gitadora.h"
 #include "util/detour.h"
 #include "util/utils.h"
 
@@ -28,6 +27,7 @@ static decltype(CreateFileA) *CreateFileA_orig = nullptr;
 static decltype(CreateFileW) *CreateFileW_orig = nullptr;
 static decltype(DeviceIoControl) *DeviceIoControl_orig = nullptr;
 static decltype(EscapeCommFunction) *EscapeCommFunction_orig = nullptr;
+static decltype(FlushFileBuffers) *FlushFileBuffers_orig = nullptr;
 static decltype(GetCommState) *GetCommState_orig = nullptr;
 static decltype(GetFileSize) *GetFileSize_orig = nullptr;
 static decltype(GetFileSizeEx) *GetFileSizeEx_orig = nullptr;
@@ -334,9 +334,17 @@ static BOOL WINAPI DeviceIoControl_hook(HANDLE hDevice, DWORD dwIoControlCode, L
         int count = custom_handle->device_io(dwIoControlCode, lpInBuffer, nInBufferSize, lpOutBuffer, nOutBufferSize);
         if (count >= 0) {
             SetLastError(0);
-            *lpBytesReturned = (DWORD) count;
+            if (lpBytesReturned) {
+                *lpBytesReturned = (DWORD) count;
+            }
+
+            // publish the completed transfer before waking the caller
             if (lpOverlapped) {
-                SetEvent(lpOverlapped->hEvent);
+                lpOverlapped->InternalHigh = (ULONG_PTR) count;
+                lpOverlapped->Internal = 0;
+                if (lpOverlapped->hEvent) {
+                    SetEvent(lpOverlapped->hEvent);
+                }
             }
             return true;
         } else {
@@ -400,9 +408,7 @@ static BOOL WINAPI ClearCommError_hook(HANDLE hFile, LPDWORD lpErrors, LPCOMSTAT
             lpStat->cbInQue = custom_handle->bytes_available();
         }
 
-        // gitadora arena model needs this, or else
-        // the game will keep spamming 0xAA
-        if (games::gitadora::is_arena_model() && lpErrors) {
+        if (lpErrors) {
             *lpErrors = 0;
         }
 
@@ -419,6 +425,16 @@ static BOOL WINAPI EscapeCommFunction_hook(HANDLE hFile, DWORD dwFunc) {
     }
 
     return EscapeCommFunction_orig(hFile, dwFunc);
+}
+
+static BOOL WINAPI FlushFileBuffers_hook(HANDLE hFile) {
+    // synthetic handles process writes synchronously and have no OS buffer to flush
+    auto *custom_handle = get_custom_handle(hFile);
+    if (custom_handle && !custom_handle->com_pass && hFile == reinterpret_cast<HANDLE>(custom_handle)) {
+        return TRUE;
+    }
+
+    return FlushFileBuffers_orig(hFile);
 }
 
 static BOOL WINAPI GetCommState_hook(HANDLE hFile, LPDCB lpDCB) {
@@ -572,6 +588,7 @@ void devicehook_init(HMODULE module) {
     STORE(CreateFileW_orig, detour::iat_try("CreateFileW", CreateFileW_hook, module));
     STORE(DeviceIoControl_orig, detour::iat_try("DeviceIoControl", DeviceIoControl_hook, module));
     STORE(EscapeCommFunction_orig, detour::iat_try("EscapeCommFunction", EscapeCommFunction_hook, module));
+    STORE(FlushFileBuffers_orig, detour::iat_try("FlushFileBuffers", FlushFileBuffers_hook, module));
     STORE(GetCommState_orig, detour::iat_try("GetCommState", GetCommState_hook, module));
     STORE(GetFileSize_orig, detour::iat_try("GetFileSize", GetFileSize_hook, module));
     STORE(GetFileSizeEx_orig, detour::iat_try("GetFileSizeEx", GetFileSizeEx_hook, module));
@@ -609,6 +626,7 @@ void devicehook_init_trampoline() {
     detour::trampoline_try("kernel32.dll", "CreateFileW", CreateFileW_hook, &CreateFileW_orig);
     detour::trampoline_try("kernel32.dll", "DeviceIoControl", DeviceIoControl_hook, &DeviceIoControl_orig);
     detour::trampoline_try("kernel32.dll", "EscapeCommFunction", EscapeCommFunction_hook, &EscapeCommFunction_orig);
+    detour::trampoline_try("kernel32.dll", "FlushFileBuffers", FlushFileBuffers_hook, &FlushFileBuffers_orig);
     detour::trampoline_try("kernel32.dll", "WriteFile", WriteFile_hook, &WriteFile_orig);
     detour::trampoline_try("kernel32.dll", "GetFileSize", GetFileSize_hook, &GetFileSize_orig);
     detour::trampoline_try("kernel32.dll", "GetFileSizeEx", GetFileSizeEx_hook, &GetFileSizeEx_orig);

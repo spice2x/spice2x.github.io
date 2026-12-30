@@ -38,7 +38,7 @@ namespace acioemu {
         bool parse_msg(MessageData *msg_in, circular_buffer<uint8_t> *response_buffer) override;
 
         void update_card(int unit);
-        void update_keypad(int unit, bool update_edge);
+        void update_keypad(int unit);
         void update_status(int unit);
     };
 }
