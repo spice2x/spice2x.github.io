@@ -31,6 +31,7 @@
 #include "games/iidx/mf_wrappers.h"
 #include "hooks/cfgmgr32hook.h"
 #include "hooks/setupapihook.h"
+#include "util/deferlog.h"
 #include "util/detour.h"
 #include "util/logging.h"
 #include "util/memutils.h"
@@ -467,6 +468,16 @@ namespace games::iidx {
         if (!detour::iat_find("MFEnumDeviceSources", game)) {
             log_warning("iidx::cam", "MFEnumDeviceSources unavailable");
             return;
+        }
+
+        // iidx27 010 DLL can crash on 4:2:2 MJPEG webcams due to a bug in bm2dx;
+        // its NVDEC decoder copies 720 chroma rows from a 720p NV12 surface with only 360.
+        if (detour::iat_find("cuvidParseVideoData", game)) {
+            constexpr auto warning = "NVDEC camera decoder detected; webcams using 4:2:2 MJPEG "
+                                     "may cause the game to crash.";
+            constexpr auto workaround = "  * try camhook instead (-iidxcabcams camhook) for this version.";
+            log_warning("iidx::cam", "{} {}", warning, workaround);
+            deferredlogs::defer_error_messages({warning, workaround});
         }
 
         // iidx27+ uses these imports to walk the USB tree and needs the real device list
