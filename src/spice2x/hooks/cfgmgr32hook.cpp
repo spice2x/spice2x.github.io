@@ -88,3 +88,10 @@ void cfgmgr32hook_add(CFGMGR32_HOOK_SETTING setting) {
     std::lock_guard lock(settings_mutex);
     CFGMGR32_HOOK_SETTINGS.push_back(setting);
 }
+
+void cfgmgr32hook_remove(DWORD device_instance) {
+    std::lock_guard lock(settings_mutex);
+    std::erase_if(CFGMGR32_HOOK_SETTINGS, [device_instance](const auto &setting) {
+        return setting.device_instance == device_instance;
+    });
+}

@@ -567,11 +567,11 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         },
     },
     .IIDXCamHook{
-        .title = "IIDX Cam Hook (deprecated)",
+        .title = "IIDX Cam Hook (DEPRECATED  - use -iidxcabcams instead)",
         .name = "iidxtdjcamhook",
         .display_name = "iidxcamhook",
         .aliases = {"iidxcamhook"},
-        .desc = "Forces camhook regardless of IIDX Camera Access. Disable this to use the dropdown.",
+        .desc = "Use IIDX Camera Access instead.",
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "Beatmania IIDX",

@@ -59,6 +59,7 @@ namespace games::iidx {
      * iidx32-33 (012) check the SMBIOS Type 2 baseboard product name:
      * Supermicro C7C242-CB-M selects 4/9, Asus H310M-IM-A selects 4/3.
      * unknown boards fall back to the cabinet subtype (LDJ-JI: 4/9).
+     * native mode only emulates 4/9 configuration.
      */
 
     struct CameraProfile {
@@ -166,7 +167,7 @@ namespace games::iidx {
     // protected by registration_mutex across discovery and capture enumerations
     static std::unordered_set<std::wstring> unsupported_links;
 
-    static const CameraProfile *select_profile(const std::wstring &link) {
+    static const CameraProfile *select_profile(const std::wstring &link, bool &probe_failed) {
         // iidx25-26 only recognize the 480p30 profile
         if (!DeviceIoControl_orig) {
             return &SD_30;
@@ -175,9 +176,10 @@ namespace games::iidx {
         std::vector<double> rates;
         const auto hr = get_native_mjpeg_rates(link.c_str(), HD_60.width, HD_60.height, rates);
         if (FAILED(hr)) {
-            log_warning("iidx::cam", "cannot probe {} ({:#x}), trying 720p30",
+            log_warning("iidx::cam", "cannot probe {} ({:#x}), reserving as 720p30 fallback",
                     ws2s(link), static_cast<ULONG>(hr));
-            return &HD_30;
+            probe_failed = true;
+            return nullptr;
         }
 
         // the game's 0.001 fps tolerance excludes 59.94 fps
@@ -198,8 +200,15 @@ namespace games::iidx {
         return nullptr;
     }
 
-    static void register_camera(CameraSlot &slot, const std::wstring &link, IMFActivate *source) {
+    struct CameraCandidate {
+        IMFActivate *source;
+        std::wstring link;
+    };
+
+    static void register_camera(CameraSlot &slot, const CameraCandidate &candidate,
+            const CameraProfile &profile) {
         const auto &hardware = slot.hardware;
+        const auto &[source, link] = candidate;
 
         // keep the instance and interface suffix intact, even with variable-length serials
         const auto instance = link.find(L'#', USB_PREFIX.size());
@@ -224,11 +233,7 @@ namespace games::iidx {
         }
 
         // use the same hardware ID for the symbolic link and the device node
-        const auto *profile = select_profile(link);
-        if (!profile) {
-            return;
-        }
-        webcam.reported_link = std::wstring(USB_PREFIX) + profile->usb_id + link.substr(instance);
+        webcam.reported_link = std::wstring(USB_PREFIX) + profile.usb_id + link.substr(instance);
         setting.device_node_id = ws2s(device_node(webcam.reported_link));
 
         // publish the slot once both hooks can identify the webcam
@@ -243,28 +248,62 @@ namespace games::iidx {
 
         log_info("iidx::cam", "{} camera: {} -> {} (MJPEG {}x{} @ {} fps)",
                 hardware.position, ws2s(link), setting.device_node_id,
-                profile->width, profile->height, profile->fps);
+                profile.width, profile.height, profile.fps);
     }
 
-    static void assign_camera(IMFActivate *source, const std::wstring &link) {
-        if (_wcsnicmp(link.c_str(), USB_PREFIX.data(), USB_PREFIX.size()) != 0) {
-            return;
+    static void release_missing_cameras(const std::vector<CameraCandidate> &devices) {
+        const auto missing = [&](const std::wstring &link) {
+            return std::none_of(devices.begin(), devices.end(), [&](const auto &device) {
+                return device.link == link;
+            });
+        };
+        std::erase_if(unsupported_links, missing);
+
+        std::lock_guard lock(camera_mutex);
+        for (auto &slot : cameras) {
+            if (slot.registered() && missing(slot.webcam.real_link)) {
+                cfgmgr32hook_remove(slot.hardware.device_instance);
+                slot.webcam = {};
+                slot.port_logged = false;
+            }
+        }
+    }
+
+    // a disconnected top camera can leave a gap before a still-active front camera
+    static CameraSlot *available_slot(const CameraCandidate &device) {
+        CameraSlot *available = nullptr;
+        for (auto &slot : cameras) {
+            if (slot.webcam.real_link == device.link) {
+                std::lock_guard lock(camera_mutex);
+                hook_camera_vtable(device.source->lpVtbl);
+                return nullptr;
+            }
+            if (!available && !slot.registered()) {
+                available = &slot;
+            }
+        }
+        return available;
+    }
+
+    static void assign_cameras(const std::vector<CameraCandidate> &devices) {
+        std::vector<const CameraCandidate *> fallbacks;
+        for (const auto &device : devices) {
+            auto slot = available_slot(device);
+            if (!slot || unsupported_links.contains(device.link)) {
+                continue;
+            }
+            bool probe_failed = false;
+            if (const auto profile = select_profile(device.link, probe_failed)) {
+                register_camera(*slot, device, *profile);
+            } else if (probe_failed) {
+                fallbacks.push_back(&device);
+            }
         }
 
-        // discovery and capture enumerate separately. keep the same slot for each webcam.
-        std::lock_guard lock(registration_mutex);
-        if (unsupported_links.contains(link)) {
-            return;
-        }
-        for (auto &slot : cameras) {
-            if (!slot.registered()) {
-                register_camera(slot, link, source);
-                return;
-            }
-            if (slot.webcam.real_link == link) {
-                std::lock_guard lock(camera_mutex);
-                hook_camera_vtable(source->lpVtbl);
-                return;
+        // keep enumeration order within each group, including when flipped
+        for (const auto device : fallbacks) {
+            if (auto slot = available_slot(*device)) {
+                register_camera(*slot, *device, HD_30);
             }
         }
     }
@@ -366,9 +405,19 @@ namespace games::iidx {
     static HRESULT WINAPI MFEnumDeviceSources_hook(IMFAttributes *attributes,
             IMFActivate ***sources, UINT32 *count) {
         const auto result = MFEnumDeviceSources_orig(attributes, sources, count);
-        if (FAILED(result) || !*count) {
+        GUID type;
+        if (FAILED(result) || FAILED(attributes->lpVtbl->GetGUID(attributes,
+                MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE, &type)) ||
+                type != MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID) {
             return result;
         }
+
+        // filtered or incomplete lists cannot establish that a webcam was disconnected
+        std::lock_guard lock(registration_mutex);
+        UINT32 attribute_count = 0;
+        bool complete = SUCCEEDED(attributes->lpVtbl->GetCount(attributes, &attribute_count)) &&
+                attribute_count == 1;
+        std::vector<CameraCandidate> devices;
 
         // -iidxflipcams assigns cameras in reverse enumeration order
         for (UINT32 i = 0; i < *count; ++i) {
@@ -378,12 +427,18 @@ namespace games::iidx {
             UINT32 length = 0;
             if (FAILED(read_device_string(source,
                     MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK, &value, &length))) {
+                complete = false;
                 continue;
             }
-            const std::wstring link(value, length);
+            if (_wcsnicmp(value, USB_PREFIX.data(), USB_PREFIX.size()) == 0) {
+                devices.push_back({source, std::wstring(value, length)});
+            }
             CoTaskMemFree(value);
-            assign_camera(source, link);
         }
+        if (complete) {
+            release_missing_cameras(devices);
+        }
+        assign_cameras(devices);
         return result;
     }
 
