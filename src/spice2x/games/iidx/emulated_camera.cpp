@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "avs/game.h"
+#include "games/iidx/iidx.h"
 #include "games/iidx/mf_wrappers.h"
 #include "hooks/cfgmgr32hook.h"
 #include "hooks/setupapihook.h"
@@ -388,9 +389,11 @@ namespace games::iidx {
     // USB topology hooks
 
     static ULONG reported_usb_port(HANDLE hub, ULONG physical_port) {
+        // the 003 build also expects 4/9 when the cabinet ROM selects TDJ.
         // iidx27-29: only the 010 build imports NVENC, even without -iidxtdj.
         // iidx30 introduced the 012 build with 4/9 wiring and no NVENC import.
         static const bool use_003_layout =
+            !TDJ_MODE &&
             avs::game::is_ext(2019101600, 2022101899) &&
             !detour::iat_find("NvEncodeAPICreateInstance", avs::game::DLL_INSTANCE);
 
