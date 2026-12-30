@@ -5,6 +5,8 @@
 
 namespace games::ddr {
 
+    inline constexpr char UNITY_DATA_DIR[] = "game/stomp_Data";
+
     // settings
     extern bool SDMODE;
     extern bool NO_CODEC_REGISTRATION;
@@ -15,12 +17,13 @@ namespace games::ddr {
 
     class DDRGame : public games::Game {
     public:
-        DDRGame();
+        explicit DDRGame(bool unity);
         virtual void pre_attach() override;
         virtual void attach() override;
         virtual void detach() override;
 
     private:
+        const bool unity;
         void register_codecs();
     };
 

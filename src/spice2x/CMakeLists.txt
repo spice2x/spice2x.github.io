@@ -500,6 +500,8 @@ set(SOURCE_FILES ${SOURCE_FILES}
         games/qma/qma.cpp
         games/qma/io.cpp games/qma/ezusb.cpp
         games/ddr/ddr.cpp
+        games/ddr/bi3a_hook.cpp
+        games/ddr/mdxf_hook.cpp
         games/ddr/io.cpp
         games/ddr/p3io/foot.cpp
         games/ddr/p3io/p3io.cpp

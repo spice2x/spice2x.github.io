@@ -30,6 +30,8 @@ namespace games::ddr {
             P2_MENU_DOWN,
             P2_MENU_LEFT,
             P2_MENU_RIGHT,
+            P2_SERVICE,
+            P2_COIN_MECH,
         };
     }
 

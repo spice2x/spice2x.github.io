@@ -1,13 +1,13 @@
 #include "io.h"
 
 std::vector<Button> &games::ddr::get_buttons() {
-    static std::vector<Button> analogs;
+    static std::vector<Button> buttons;
 
-    if (analogs.empty()) {
-        analogs = GameAPI::Buttons::getButtons("Dance Dance Revolution");
+    if (buttons.empty()) {
+        buttons = GameAPI::Buttons::getButtons("Dance Dance Revolution");
 
         GameAPI::Buttons::sortButtons(
-                &analogs,
+                &buttons,
                 "Service",
                 "Test",
                 "Coin Mech",
@@ -28,11 +28,13 @@ std::vector<Button> &games::ddr::get_buttons() {
                 "P2 Menu Up",
                 "P2 Menu Down",
                 "P2 Menu Left",
-                "P2 Menu Right"
+                "P2 Menu Right",
+                "P2 Service",
+                "P2 Coin Mech"
         );
     }
 
-    return analogs;
+    return buttons;
 }
 
 

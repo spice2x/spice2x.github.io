@@ -2,20 +2,26 @@
 
 #include "acioemu/handle.h"
 #include "avs/game.h"
+#include "hooks/audio/audio.h"
 #include "hooks/avshook.h"
 #include "hooks/cfgmgr32hook.h"
 #include "hooks/devicehook.h"
+#include "hooks/graphics/graphics.h"
 #include "hooks/setupapihook.h"
 #include "hooks/sleephook.h"
 #include "hooks/input/dinput8/hook.h"
 #include "util/deferlog.h"
+#include "util/execexe.h"
+#include "util/unity_player.h"
 #include "util/utils.h"
 #include "util/libutils.h"
 #include "util/fileutils.h"
 #include "util/detour.h"
 #include "cfg/configurator.h"
 
+#include "bi3a_hook.h"
 #include "io.h"
+#include "mdxf_hook.h"
 
 #include "p3io/foot.h"
 #include "p3io/p3io.h"
@@ -63,7 +69,7 @@ namespace games::ddr {
         return true;
     }
 
-    DDRGame::DDRGame() : Game("Dance Dance Revolution") {
+    DDRGame::DDRGame(bool unity) : Game("Dance Dance Revolution"), unity(unity) {
     }
 
     void DDRGame::register_codecs() {
@@ -142,6 +148,10 @@ namespace games::ddr {
 
 
     void DDRGame::pre_attach() {
+        if (this->unity) {
+            return;
+        }
+
         if (!cfg::CONFIGURATOR_STANDALONE && avs::game::is_model("TDX")) {
             log_warning(
                 "ddr",
@@ -191,8 +201,50 @@ namespace games::ddr {
         }
     }
 
+    static void init_unity_plugins() {
+        bi3a_hook_init();
+        mdxf_hook_init();
+
+        if (hooks::audio::ENABLED) {
+            const auto audin = execexe::load_library("AudinPlugin.dll", false);
+            if (!hooks::audio::hook_module(audin)) {
+                log_warning("ddr", "failed to hook AudinPlugin WASAPI");
+            }
+        }
+    }
+
+    static void attach_unity() {
+        // prepare the Unity log before the player starts
+        fileutils::dir_create_recursive_log("ddr", "dev/raw/log");
+        if (!fileutils::bin_write("dev/raw/log/output_log.txt", nullptr, 0)) {
+            log_warning("ddr", "failed to create Unity output log");
+        }
+
+        // Audin needs endpoint conversion and writes a full buffer on every event
+        hooks::audio::SHARED_STREAM_POLICY = [](const WAVEFORMATEX &format) {
+            const bool audin = format.nChannels == 4 && format.nSamplesPerSec == 44100;
+            return hooks::audio::SharedStreamOptions {
+                .convert_format = audin,
+                .pace_writes = audin,
+            };
+        };
+
+        execexe::init(execexe::PreloadHook::KamunityImport);
+        execexe::init_deferred(init_unity_plugins);
+
+        if (GRAPHICS_SHOW_CURSOR) {
+            unity_utils::force_show_cursor(true);
+        }
+        unity_utils::set_args(GetCommandLineA() + unity_utils::get_unity_player_args());
+    }
+
     void DDRGame::attach() {
         Game::attach();
+
+        if (this->unity) {
+            attach_unity();
+            return;
+        }
 
         // dinput hook on this dll since the game dll doesn't load it
         auto game_mdx = libutils::try_library(MODULE_PATH / "gamemdx.dll");
@@ -288,8 +340,9 @@ namespace games::ddr {
     void DDRGame::detach() {
         Game::detach();
 
-        // dispose device hook
-        devicehook_dispose();
+        if (!this->unity) {
+            devicehook_dispose();
+        }
     }
 
     static void get_analog_xy_axis(Analog &analog, bool &less, bool &more) {

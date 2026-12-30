@@ -2381,6 +2381,16 @@ int main(int argc, char *argv[]) {
                 break;
             }
 
+            // Dance Dance Revolution (Unity)
+            if (check_dll("kamunity.dll") && fileutils::dir_exists(games::ddr::UNITY_DATA_DIR)) {
+                avs::game::DLL_NAME = "kamunity.dll";
+                attach_io = true;
+                attach_ddr = true;
+                launcher::signal::USE_VEH_WORKAROUND = true;
+                show_cursor_if_no_touch = true;
+                break;
+            }
+
             // DANCE aROUND
             if (check_dll("kamunity.dll") && fileutils::dir_exists("game/dancearound_Data")) {
                 avs::game::DLL_NAME = "kamunity.dll";
@@ -2454,8 +2464,10 @@ int main(int argc, char *argv[]) {
         games.push_back(new games::bbc::BBCGame());
     }
     if (attach_ddr) {
-        avs::core::set_default_heap_size("arkmdxp3.dll");
-        games.push_back(new games::ddr::DDRGame());
+        const bool unity = avs::game::DLL_NAME == "kamunity.dll" &&
+                fileutils::dir_exists(games::ddr::UNITY_DATA_DIR);
+        avs::core::set_default_heap_size(unity ? "kamunity.dll" : "arkmdxp3.dll");
+        games.push_back(new games::ddr::DDRGame(unity));
     }
     if (attach_iidx) {
         avs::core::set_default_heap_size("bm2dx.dll");

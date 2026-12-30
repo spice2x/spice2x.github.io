@@ -693,7 +693,8 @@ void eamuse_autodetect_game() {
         eamuse_set_game("GitaDora");
     else if (avs::game::is_model("JDX") ||
              avs::game::is_model("KDX") ||
-             avs::game::is_model("MDX"))
+             avs::game::is_model("MDX") ||
+             avs::game::is_model("ZAR"))
         eamuse_set_game("Dance Dance Revolution");
     else if (avs::game::is_model("PAN"))
         eamuse_set_game("Nostalgia");

@@ -4,6 +4,7 @@
 
 #include "bbc/io.h"
 #include "bs/io.h"
+#include "ddr/ddr.h"
 #include "ddr/io.h"
 #include "dea/io.h"
 #include "drs/io.h"
@@ -101,6 +102,7 @@ namespace games {
         file_hints[ddr].push_back({"ddr.dll"});
         file_hints[ddr].push_back({"mdxja_945.dll"});
         file_hints[ddr].push_back({"arkmdxp3.dll"});
+        file_hints[ddr].push_back({ddr::UNITY_DATA_DIR});
 
         // dea
         const std::string dea("Dance Evolution");

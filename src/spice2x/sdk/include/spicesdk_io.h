@@ -158,6 +158,8 @@ typedef enum SPICE_SDK_DDR_BUTTONS {
     DDR_Button_P2_MENU_DOWN,
     DDR_Button_P2_MENU_LEFT,
     DDR_Button_P2_MENU_RIGHT,
+    DDR_Button_P2_SERVICE,
+    DDR_Button_P2_COIN_MECH,
 } SPICE_SDK_DDR_BUTTONS;
 
 typedef enum SPICE_SDK_DDR_ANALOGS {
