@@ -50,7 +50,7 @@ ICCADevice::ICCADevice(bool flip_order, bool keypad_thread, uint8_t node_count) 
             timeutils::PreciseSleepTimer timer;
             while (!stop_token.stop_requested()) {
                 for (int unit = 0; unit < this->node_count; unit++) {
-                    this->update_keypad(unit, false);
+                    this->update_keypad(unit);
                 }
                 timer.sleep(7);
             }
@@ -135,7 +135,7 @@ bool ICCADevice::parse_msg(MessageData *msg_in,
 
             // update things
             update_card(unit);
-            update_keypad(unit, true);
+            update_keypad(unit);
             update_status(unit);
 
             // copy status
@@ -183,7 +183,7 @@ bool ICCADevice::parse_msg(MessageData *msg_in,
 
             // update things
             update_card(unit);
-            update_keypad(unit, true);
+            update_keypad(unit);
             update_status(unit);
 
             // copy status
@@ -299,7 +299,7 @@ bool ICCADevice::parse_msg(MessageData *msg_in,
 
             // update things
             update_card(unit);
-            update_keypad(unit, true);
+            update_keypad(unit);
             update_status(unit);
 
             // copy status
@@ -447,7 +447,7 @@ static uint8_t KEYPAD_KEY_CODE_NUMS[]{
         0, 1, 5, 9, 2, 6, 10, 3, 7, 11, 8, 4
 };
 
-void ICCADevice::update_keypad(int unit, bool update_edge) {
+void ICCADevice::update_keypad(int unit) {
 
     // lock keypad so threads can't interfere
     std::lock_guard<std::mutex> lock(this->keypad_mutex);
@@ -459,7 +459,6 @@ void ICCADevice::update_keypad(int unit, bool update_edge) {
     uint16_t eamu_state = eamuse_get_keypad_state((size_t) unit);
 
     // iterate keypad
-    bool edge = false;
     for (int n = 0; n < 12; n++) {
         int i = n;
 
@@ -472,23 +471,18 @@ void ICCADevice::update_keypad(int unit, bool update_edge) {
                 this->keypad[unit] |= KEYPAD_KEY_CODES[i];
             }
 
-            if (!this->keypad_last[unit][i] && update_edge) {
+            // keep the first press until the game reads it, even if released
+            if (!this->keypad_last[unit][i] && !this->keydown[unit]) {
                 this->keydown[unit] = (this->keypad_capture[unit] << 4) | KEYPAD_KEY_CODE_NUMS[n];
-                this->keypad_last[unit][i] = true;
-                edge = true;
+                this->keypad_capture[unit]++;
+                this->keypad_capture[unit] |= 0x08;
             }
+            this->keypad_last[unit][i] = true;
         } else {
             this->keypad_last[unit][i] = false;
         }
     }
 
-    // update keypad capture
-    if (update_edge && edge) {
-        this->keypad_capture[unit]++;
-        this->keypad_capture[unit] |= 0x08;
-    } else {
-        this->keydown[unit] = 0;
-    }
 }
 
 void ICCADevice::update_status(int unit) {
@@ -579,7 +573,11 @@ void ICCADevice::update_status(int unit) {
 
     // other flags
     buffer[11] = 0x03;
+
+    // consume the pending press alongside the current held keys
+    std::lock_guard<std::mutex> lock(this->keypad_mutex);
     buffer[12] = keydown[unit];
+    keydown[unit] = 0;
     buffer[13] = 0x00;
     buffer[14] = (uint8_t) (keypad[unit] >> 8);
     buffer[15] = (uint8_t) (keypad[unit] & 0xFF);
