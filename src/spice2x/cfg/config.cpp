@@ -1237,9 +1237,6 @@ std::unique_ptr<launcher::Options> Config::getOptions(const std::string &gameNam
             return options;
         }
 
-        tinyxml2::XMLElement *camera_access = nullptr;
-        tinyxml2::XMLElement *camhook = nullptr;
-
         // iterate options
         auto gameOptionNode = gameOptionsNode->FirstChildElement("option");
         while (gameOptionNode != nullptr) {
@@ -1251,28 +1248,9 @@ std::unique_ptr<launcher::Options> Config::getOptions(const std::string &gameNam
             } else if (auto option = options->find(optionNodeName); option && seen.insert(option).second) {
                 const char *value = gameOptionNode->Attribute("value");
                 option->value = value ? value : "";
-                if (option == &options->IIDXCabCamAccess) {
-                    camera_access = gameOptionNode;
-                } else if (option == &options->IIDXCamHook) {
-                    camhook = gameOptionNode;
-                }
             }
 
             gameOptionNode = nextGameOptionNode;
-        }
-
-        // migrate the old checkbox in memory so changing or clearing the dropdown sticks
-        if (camhook && options->IIDXCamHook.value_bool()) {
-            if (camera_access) {
-                camhook->SetAttribute("value", "");
-            } else {
-                camera_access = camhook;
-                const auto name = options->IIDXCabCamAccess.get_definition().name;
-                camera_access->SetAttribute("name", std::string(name).c_str());
-            }
-            camera_access->SetAttribute("value", "camhook");
-            options->IIDXCabCamAccess.value = "camhook";
-            options->IIDXCamHook.value.clear();
         }
     }
 

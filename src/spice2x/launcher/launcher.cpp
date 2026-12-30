@@ -307,10 +307,6 @@ int main(int argc, char *argv[]) {
 
     // parse arguments
     LAUNCHER_OPTIONS = launcher::parse_options(argc, argv, cfg::CONFIGURATOR_STANDALONE);
-    if (LAUNCHER_OPTIONS->IIDXCamHook.value_bool()) {
-        LAUNCHER_OPTIONS->IIDXCabCamAccess.value = "camhook";
-        LAUNCHER_OPTIONS->IIDXCamHook.value.clear();
-    }
 
     // command line override (must be done before merging options with cfg)
     if (LAUNCHER_OPTIONS->OptionConflictResolution.value_bool()) {
@@ -574,7 +570,7 @@ int main(int argc, char *argv[]) {
 
     // resolve camera access even when the IIDX module is disabled
     const auto &camera_access = options.IIDXCabCamAccess.value_text();
-    if (camera_access == "camhook") {
+    if (options.IIDXCamHook.value_bool() || camera_access == "camhook") {
         games::iidx::CAB_CAMERA_ACCESS = games::iidx::cab_camera_access_mode::camhook;
         if (options.IIDXCamHookOverride.is_active()) {
             games::iidx::TDJ_CAMERA_OVERRIDE = options.IIDXCamHookOverride.value_text();

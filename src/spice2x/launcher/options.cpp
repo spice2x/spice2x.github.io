@@ -571,12 +571,11 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .name = "iidxtdjcamhook",
         .display_name = "iidxcamhook",
         .aliases = {"iidxcamhook"},
-        .desc = "Use IIDX Camera Access instead.",
+        .desc = "Forces camhook regardless of IIDX Camera Access. Disable this to use the dropdown.",
         .type = OptionType::Bool,
         .hidden = true,
         .game_name = "Beatmania IIDX",
         .category = OptionCategory::CabPeripherals,
-        .disabled = true,
     },
     .IIDXCamHookRatio{
         .title = "IIDX Cam Hook Aspect Ratio",
