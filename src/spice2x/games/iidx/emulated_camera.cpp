@@ -46,15 +46,17 @@ namespace games::iidx {
      * emulate 05A3:9230 only when the webcam advertises native 720p60 MJPEG.
      *
      * expected USB ports (top/front):
-     *             LDJ                  TDJ
-     * iidx25-26   1/7                  n/a
-     * iidx27-29   1/7                  4/9
-     * iidx30      1/7 (003), 4/9 (012) 4/9
-     * iidx31      4/9                  4/9 (JA), 4/3 (JB)
-     * iidx32-33   4/9 or 4/3           4/9 or 4/3
-     * iidx34      4 (top only)         4 (top only)
+     *             LDJ                    TDJ
+     * iidx25-26   1/7                    -
+     * iidx27-29   1/7 (003)              4/9 (010)
+     * iidx30      1/7 (003), 4/9 (012)   4/9 (010)
+     * iidx31      4/9 (012)              4/9 (010 JA), 4/3 (010 JB)
+     * iidx32-33   4/9 or 4/3 (012)       4/9 (010 JA), 4/3 (010 JB)
+     * iidx34      4 (012, top only)      4 (010, top only)
      *
-     * we report 1/7 via SetupAPI on iidx25-26 and 4/9 via USB hub queries on iidx27+.
+     * iidx32-33 (012) check the SMBIOS Type 2 baseboard product name:
+     * Supermicro C7C242-CB-M selects 4/9, Asus H310M-IM-A selects 4/3.
+     * unknown boards fall back to the cabinet subtype (LDJ-JI: 4/9).
      */
 
     struct CameraProfile {
@@ -73,8 +75,8 @@ namespace games::iidx {
         const char *position;
         DWORD device_instance;
         const char *controller_id;
-        DWORD setupapi_address;
-        ULONG hub_port;
+        ULONG port_003;
+        ULONG port_010_012;
 
         static constexpr char description[] = "USB Composite Device";
     };
@@ -83,16 +85,16 @@ namespace games::iidx {
         .position = "top",
         .device_instance = 0xDEADBEEF,
         .controller_id = "USB\\VEN_1022&DEV_7908",
-        .setupapi_address = 1,
-        .hub_port = 4,
+        .port_003 = 1,
+        .port_010_012 = 4,
     };
 
     static constexpr CameraHardware FRONT_CAMERA {
         .position = "front",
         .device_instance = 0xBEEFDEAD,
         .controller_id = "USB\\VEN_1022&DEV_7914",
-        .setupapi_address = 7,
-        .hub_port = 9,
+        .port_003 = 7,
+        .port_010_012 = 9,
     };
 
     // webcam discovery and profile selection
@@ -386,6 +388,12 @@ namespace games::iidx {
     // USB topology hooks
 
     static ULONG reported_usb_port(HANDLE hub, ULONG physical_port) {
+        // iidx27-29: only the 010 build imports NVENC, even without -iidxtdj.
+        // iidx30 introduced the 012 build with 4/9 wiring and no NVENC import.
+        static const bool use_003_layout =
+            avs::game::is_ext(2019101600, 2022101899) &&
+            !detour::iat_find("NvEncodeAPICreateInstance", avs::game::DLL_INSTANCE);
+
         // query the real port first. the driver key distinguishes two identical webcams.
         struct {
             USB_NODE_CONNECTION_DRIVERKEY_NAME name;
@@ -411,7 +419,7 @@ namespace games::iidx {
                 continue;
             }
 
-            const auto port = slot.hardware.hub_port;
+            const auto port = use_003_layout ? slot.hardware.port_003 : slot.hardware.port_010_012;
             if (!slot.port_logged) {
                 log_info("iidx::cam", "{} camera: USB port {} -> {}",
                         slot.hardware.position, physical_port, port);
@@ -487,7 +495,7 @@ namespace games::iidx {
         memcpy(settings.property_devicedesc, CameraHardware::description,
                 sizeof(CameraHardware::description));
         for (size_t slot = 0; slot < std::size(cameras); ++slot) {
-            settings.property_address[slot] = cameras[slot].hardware.setupapi_address;
+            settings.property_address[slot] = cameras[slot].hardware.port_003;
         }
         setupapihook_add(settings);
     }
