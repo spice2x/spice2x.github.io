@@ -3,7 +3,6 @@
 #include <vector>
 
 #include "avs/game.h"
-#include "games/gitadora/gitadora.h"
 #include "util/detour.h"
 #include "util/utils.h"
 
@@ -334,9 +333,17 @@ static BOOL WINAPI DeviceIoControl_hook(HANDLE hDevice, DWORD dwIoControlCode, L
         int count = custom_handle->device_io(dwIoControlCode, lpInBuffer, nInBufferSize, lpOutBuffer, nOutBufferSize);
         if (count >= 0) {
             SetLastError(0);
-            *lpBytesReturned = (DWORD) count;
+            if (lpBytesReturned) {
+                *lpBytesReturned = (DWORD) count;
+            }
+
+            // publish the completed transfer before waking the caller
             if (lpOverlapped) {
-                SetEvent(lpOverlapped->hEvent);
+                lpOverlapped->InternalHigh = (ULONG_PTR) count;
+                lpOverlapped->Internal = 0;
+                if (lpOverlapped->hEvent) {
+                    SetEvent(lpOverlapped->hEvent);
+                }
             }
             return true;
         } else {
@@ -400,9 +407,7 @@ static BOOL WINAPI ClearCommError_hook(HANDLE hFile, LPDWORD lpErrors, LPCOMSTAT
             lpStat->cbInQue = custom_handle->bytes_available();
         }
 
-        // gitadora arena model needs this, or else
-        // the game will keep spamming 0xAA
-        if (games::gitadora::is_arena_model() && lpErrors) {
+        if (lpErrors) {
             *lpErrors = 0;
         }
 
