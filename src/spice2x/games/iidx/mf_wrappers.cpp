@@ -1,6 +1,8 @@
 #include "mf_wrappers.h"
 #include "util/libutils.h"
 #include "util/logging.h"
+#include <mferror.h>
+#include <wrl/client.h>
 
 namespace games::iidx {
 
@@ -95,6 +97,65 @@ namespace games::iidx {
         }
 
         log_misc("mf_wrappers", "creating delay-loaded wrappers for MF routines - DONE");
+    }
+
+    // probe a separate source so the game's IMFActivate stays untouched
+    HRESULT get_native_mjpeg_rates(LPCWSTR symbolic_link, UINT32 width, UINT32 height,
+                                   std::vector<double> &rates) {
+        using Microsoft::WRL::ComPtr;
+        static const auto create_source = reinterpret_cast<decltype(&MFCreateDeviceSource)>(
+                libutils::get_proc(mf_dll, "MFCreateDeviceSource"));
+        if (!create_source) {
+            return HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
+        }
+
+        ComPtr<IMFAttributes> attributes;
+        HRESULT hr = MFCreateAttributes(&attributes, 2);
+        if (SUCCEEDED(hr)) {
+            hr = attributes->SetGUID(MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE,
+                    MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID);
+        }
+        if (SUCCEEDED(hr)) {
+            hr = attributes->SetString(MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK,
+                    symbolic_link);
+        }
+        if (FAILED(hr)) {
+            return hr;
+        }
+
+        ComPtr<IMFMediaSource> source;
+        hr = create_source(attributes.Get(), &source);
+        if (FAILED(hr)) {
+            return hr;
+        }
+
+        // the reader shuts down its source on release
+        ComPtr<IMFSourceReader> reader;
+        hr = MFCreateSourceReaderFromMediaSource(source.Get(), nullptr, &reader);
+        if (FAILED(hr)) {
+            source->Shutdown();
+            return hr;
+        }
+
+        // inspect the game's first video stream without starting capture or converting frames
+        for (DWORD index = 0; ; ++index) {
+            ComPtr<IMFMediaType> type;
+            hr = reader->GetNativeMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, index, &type);
+            if (FAILED(hr)) {
+                return hr == MF_E_NO_MORE_TYPES ? S_OK : hr;
+            }
+
+            GUID subtype;
+            UINT32 w, h, numerator, denominator;
+            if (SUCCEEDED(type->GetGUID(MF_MT_SUBTYPE, &subtype)) &&
+                    subtype == MFVideoFormat_MJPG &&
+                    SUCCEEDED(MFGetAttributeSize(type.Get(), MF_MT_FRAME_SIZE, &w, &h)) &&
+                    w == width && h == height &&
+                    SUCCEEDED(MFGetAttributeRatio(type.Get(), MF_MT_FRAME_RATE,
+                            &numerator, &denominator)) && denominator != 0) {
+                rates.push_back(static_cast<double>(numerator) / denominator);
+            }
+        }
     }
 
     HRESULT WrappedMFCreateAttributes (

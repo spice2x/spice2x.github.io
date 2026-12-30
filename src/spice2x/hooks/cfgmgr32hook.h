@@ -13,3 +13,4 @@ struct CFGMGR32_HOOK_SETTING {
 
 void cfgmgr32hook_init(HINSTANCE module);
 void cfgmgr32hook_add(CFGMGR32_HOOK_SETTING setting);
+void cfgmgr32hook_remove(DWORD device_instance);

@@ -548,30 +548,32 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .category = OptionCategory::CabPeripherals,
     },
     .IIDXCabCamAccess{
-        .title = "IIDX Official AC Camera Access",
+        .title = "IIDX Camera Access",
         .name = "iidxcabcams",
         .desc = "Controls how the game accesses USB cameras for IIDX 25+.\n\n"
-            "auto (default): use [off] when the IIDX module is enabled; otherwise, use [on].\n\n"
-            "on: game discovers and directly accesses cameras; requires official cameras on correct USB ports.\n\n"
-            "legacy: for IIDX 25/26 only; allow camera access with emulated discovery.\n\n"
+            "Default: off with the IIDX module enabled, otherwise official.\n\n"
+            "official: use official cabinet cameras on the correct USB ports.\n\n"
+            "native: let the game capture directly from compatible USB webcams.\n\n"
+            "camhook: inject webcam feed into game textures (IIDX 27+).\n\n"
             "off: prevent game from accessing USB cameras.",
         .type = OptionType::Enum,
         .game_name = "Beatmania IIDX",
         .category = OptionCategory::CabPeripherals,
         .elements = {
-            {"auto", ""},
-            {"on", ""},
-            {"legacy", ""},
-            {"off", ""},
+            {"official", "official cams"},
+            {"native", "USB webcams"},
+            {"camhook", "texture injection"},
+            {"off", "none"},
         },
     },
     .IIDXCamHook{
-        .title = "IIDX Cam Hook",
+        .title = "IIDX Cam Hook (DEPRECATED  - use -iidxcabcams instead)",
         .name = "iidxtdjcamhook",
         .display_name = "iidxcamhook",
         .aliases = {"iidxcamhook"},
-        .desc = "Experimental camera support for IIDX 27+ via texture hooking. Requires camera(s) that support YUY2 or NV12 encoding.",
+        .desc = "Use IIDX Camera Access instead.",
         .type = OptionType::Bool,
+        .hidden = true,
         .game_name = "Beatmania IIDX",
         .category = OptionCategory::CabPeripherals,
     },

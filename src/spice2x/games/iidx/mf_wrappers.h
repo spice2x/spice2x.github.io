@@ -1,12 +1,18 @@
+#pragma once
+
+#ifndef CINTERFACE
 #include <mfapi.h>
+#endif
 #include <mfidl.h>
 #include <mfreadwrite.h>
 #include <mfobjects.h>
-
-#pragma once
+#include <vector>
 
 namespace games::iidx {
     void init_mf_library();
+
+    HRESULT get_native_mjpeg_rates(LPCWSTR symbolic_link, UINT32 width, UINT32 height,
+                                   std::vector<double> &rates);
 
     HRESULT WrappedMFCreateAttributes (
         _Out_ IMFAttributes** ppMFAttributes,
