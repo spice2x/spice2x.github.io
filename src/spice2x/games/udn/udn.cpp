@@ -118,7 +118,7 @@ namespace games::udn {
         devicehook_init_trampoline();
         devicehook_add(acio_handle);
 
-        execexe::init();
+        execexe::init(execexe::PreloadHook::KamunityImport);
         execexe::init_deferred([]() {
             execexe::init_port_hook(port_name, acio_handle);
 
