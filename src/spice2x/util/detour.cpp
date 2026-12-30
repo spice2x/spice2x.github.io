@@ -446,20 +446,17 @@ bool detour::trampoline(void *func, void *hook, void **orig) {
 bool detour::trampoline_try(const char *dll, const char *func, void *hook, void **orig) {
     minhook_init();
     auto dll_w = s2ws(dll);
-    auto target = *orig;
-    auto create = MH_CreateHookApi(dll_w.c_str(), func, hook, orig);
-    if (create != MH_OK) {
-        // log_warning("detour", "MH_CreateHookApi({}, {}): {}", dll, func, MH_StatusToString(create));
+    void *target = nullptr;
+    if (MH_CreateHookApiEx(dll_w.c_str(), func, hook, orig, &target) != MH_OK) {
         return false;
     }
-    return !(MH_EnableHook(target) != MH_OK);
+    return MH_EnableHook(target) == MH_OK;
 }
 
 bool detour::trampoline_try(void *func, void *hook, void **orig) {
     minhook_init();
-    auto target = *orig;
     if (MH_CreateHook(func, hook, orig) != MH_OK) {
         return false;
     }
-    return !(MH_EnableHook(target) != MH_OK);
+    return MH_EnableHook(func) == MH_OK;
 }
