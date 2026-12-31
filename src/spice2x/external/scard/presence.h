@@ -10,16 +10,34 @@ class CardPresence {
     bool removing = false;
     std::uint64_t since = 0;
 
+    // a failed read is tried again while the card is held, but not forever
+    static constexpr unsigned MAX_READS = 10;
+    static constexpr std::uint64_t RETRY_DELAY_MS = 250;
+    bool unread = false;
+    unsigned reads = 0;
+    std::uint64_t retry_at = 0;
+
 public:
     bool active() const { return occupied; }
 
-    bool insert() {
+    void insert() {
         removing = false;
         if (occupied) {
-            return false;
+            return;
         }
         occupied = true;
-        return true;
+        unread = true;
+        reads = 0;
+        retry_at = 0;
+    }
+
+    bool should_read(std::uint64_t now) const {
+        return unread && !removing && now >= retry_at;
+    }
+
+    void read_done(bool handled, std::uint64_t now) {
+        unread = !handled && ++reads < MAX_READS;
+        retry_at = now + RETRY_DELAY_MS;
     }
 
     void empty(std::uint64_t now) {
@@ -35,6 +53,7 @@ public:
         }
         occupied = false;
         removing = false;
+        unread = false;
         return true;
     }
 };

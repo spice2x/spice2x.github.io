@@ -144,7 +144,8 @@ static WinSCardApi winscard_api {};
 
 winscard_config_t WINSCARD_CONFIG = {};
 
-void scard_update(SCARDCONTEXT hContext, LPCSTR readerName, uint8_t unit_no) {
+// Returns false if the read failed and is worth trying again.
+static bool scard_update(SCARDCONTEXT hContext, LPCSTR readerName, uint8_t unit_no) {
     const bool wine = sysutils::is_wine();
 
     // Connect to the smart card.
@@ -161,7 +162,7 @@ void scard_update(SCARDCONTEXT hContext, LPCSTR readerName, uint8_t unit_no) {
 
     if (lRet != SCARD_S_SUCCESS) {
         log_warning("scard", "error connecting to the card: 0x{:08x}", static_cast<unsigned>(lRet));
-        return;
+        return false;
     }
 
     // Disconnect cleanly on every exit path so the reader is not left locked.
@@ -176,13 +177,13 @@ void scard_update(SCARDCONTEXT hContext, LPCSTR readerName, uint8_t unit_no) {
         if ((lRet = winscard_api.Transmit(hCard, pci, PICC_OPERATING_PARAM_CMD, sizeof(PICC_OPERATING_PARAM_CMD),
                 nullptr, pbRecv, &cbRecv)) != SCARD_S_SUCCESS) {
             log_warning("scard", "error setting PICC params: 0x{:08x}", static_cast<unsigned>(lRet));
-            return;
+            return false;
         }
 
         if (cbRecv > 2 && pbRecv[0] != PICC_SUCCESS && pbRecv[1] != PICC_OPERATING_PARAMS) {
             log_warning("scard", "PICC params not valid 0x{:02x} != 0x{:02x}",
                     static_cast<unsigned>(pbRecv[1]), static_cast<unsigned>(PICC_OPERATING_PARAMS));
-            return;
+            return false;
         }
     }
 
@@ -194,13 +195,13 @@ void scard_update(SCARDCONTEXT hContext, LPCSTR readerName, uint8_t unit_no) {
     lRet = winscard_api.Status(hCard, szReader, &cchReader, nullptr, nullptr, atr, &cByteAtr);
     if (lRet != SCARD_S_SUCCESS) {
         log_warning("scard", "error getting card status: 0x{:08x}", static_cast<unsigned>(lRet));
-        return;
+        return false;
     }
 
     // Only care about 20-byte ATRs returned by arcade-type smart cards
     if (cByteAtr != 20) {
         log_warning("scard", "ignoring card with len(atr) = {} ({})", cByteAtr, bin2hex(atr, cByteAtr));
-        return;
+        return true;
     } else {
         // https://pcsc-tools.apdu.fr/smartcard_list.txt
         log_misc("scard", "atr string (format of card) = {}", bin2hex(atr, cByteAtr));
@@ -241,7 +242,7 @@ void scard_update(SCARDCONTEXT hContext, LPCSTR readerName, uint8_t unit_no) {
     }
     if (lRet != SCARD_S_SUCCESS) {
         log_warning("scard", "error querying card UID: 0x{:08x}", static_cast<unsigned>(lRet));
-        return;
+        return false;
     }
 
     // check response
@@ -253,7 +254,7 @@ void scard_update(SCARDCONTEXT hContext, LPCSTR readerName, uint8_t unit_no) {
         } else {
             log_warning("scard", "UID query failed - received {:x} {:x} ({} bytes)", pbRecv[0], pbRecv[1], cbRecv);
         }
-        return;
+        return false;
     }
 
     // according to ACS's spec the response format is
@@ -326,6 +327,8 @@ void scard_update(SCARDCONTEXT hContext, LPCSTR readerName, uint8_t unit_no) {
     if (WINSCARD_CONFIG.cardinfo_callback) {
         WINSCARD_CONFIG.cardinfo_callback(flip_order ? ~unit_no : unit_no, &card_info);
     }
+
+    return true;
 }
 
 void scard_clear(uint8_t unitNo) {
@@ -345,29 +348,34 @@ static void scard_loop_wine(SCARDCONTEXT hContext, SCARD_READERSTATEA *readers, 
     bool connected = true;
     while (connected && !should_exit.load()) {
         const LONG lRet = winscard_api.GetStatusChange(hContext, SCARD_POLL_INTERVAL_MS, readers, count);
-        const auto now = static_cast<std::uint64_t>(get_performance_milliseconds());
         if (lRet != SCARD_S_SUCCESS && lRet != SCARD_E_TIMEOUT) {
             log_warning("scard", "reader connection lost: 0x{:08x}", static_cast<unsigned>(lRet));
             break;
         }
         for (uint8_t unit = 0; unit < count; ++unit) {
+            // reading a card in the other reader can take a while
+            const auto now = static_cast<std::uint64_t>(get_performance_milliseconds());
             if (cards[unit].removed(now, SCARD_WINE_ABSENCE_MS)) {
                 scard_clear(unit);
             }
             auto &reader = readers[unit];
-            if (lRet == SCARD_E_TIMEOUT || !(reader.dwEventState & SCARD_STATE_CHANGED)) {
-                continue;
+            if (lRet != SCARD_E_TIMEOUT && (reader.dwEventState & SCARD_STATE_CHANGED)) {
+                const DWORD state = reader.dwEventState & ~SCARD_STATE_CHANGED;
+                reader.dwCurrentState = state;
+                if (state & (SCARD_STATE_UNKNOWN | SCARD_STATE_UNAVAILABLE)) {
+                    connected = false;
+                    break;
+                }
+                if (state & SCARD_STATE_EMPTY) {
+                    cards[unit].empty(now);
+                } else if (state & SCARD_STATE_PRESENT) {
+                    cards[unit].insert();
+                }
             }
-            const DWORD state = reader.dwEventState & ~SCARD_STATE_CHANGED;
-            reader.dwCurrentState = state;
-            if (state & (SCARD_STATE_UNKNOWN | SCARD_STATE_UNAVAILABLE)) {
-                connected = false;
-                break;
-            }
-            if (state & SCARD_STATE_EMPTY) {
-                cards[unit].empty(now);
-            } else if ((state & SCARD_STATE_PRESENT) && cards[unit].insert()) {
-                scard_update(hContext, reader.szReader, unit);
+            if (cards[unit].should_read(now)) {
+                const bool handled = scard_update(hContext, reader.szReader, unit);
+                cards[unit].read_done(
+                        handled, static_cast<std::uint64_t>(get_performance_milliseconds()));
             }
         }
         // Some Wine versions return repeated empty notifications immediately.
