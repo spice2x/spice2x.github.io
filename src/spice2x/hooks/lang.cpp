@@ -384,11 +384,16 @@ void hooks::lang::init() {
 
     detour::iat_try("RtlMultiByteToUnicodeN", RtlMultiByteToUnicodeN_hook, nullptr, "ntdll.dll");
 
-    MultiByteToWideChar_orig = detour::iat_try(
+    // other threads can call the hook before iat_try returns, so set the original first
+    MultiByteToWideChar_orig = MultiByteToWideChar;
+    const auto orig = detour::iat_try(
             "MultiByteToWideChar",
             MultiByteToWideChar_hook,
             nullptr,
             "kernel32.dll");
+    if (orig != nullptr) {
+        MultiByteToWideChar_orig = orig;
+    }
 }
 
 bool hooks::lang::is_native_shiftjis() {

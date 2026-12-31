@@ -6,6 +6,30 @@
 #include "peb.h"
 #include "utils.h"
 
+using LdrLockLoaderLock_t = NTSTATUS (NTAPI *)(ULONG, ULONG *, ULONG_PTR *);
+
+template<typename T>
+static T ntdll_proc(const char *name) {
+    return reinterpret_cast<T>(reinterpret_cast<void *>(
+            GetProcAddress(GetModuleHandleW(L"ntdll.dll"), name)));
+}
+
+peb::LoaderLock::LoaderLock() {
+    // look up both before locking, so nothing is resolved while the lock is held
+    static const auto lock = ntdll_proc<LdrLockLoaderLock_t>("LdrLockLoaderLock");
+    static const auto unlock = ntdll_proc<LdrUnlockLoaderLock_t>("LdrUnlockLoaderLock");
+
+    if (lock != nullptr && unlock != nullptr && lock(0, nullptr, &this->cookie) >= 0) {
+        this->unlock = unlock;
+    }
+}
+
+peb::LoaderLock::~LoaderLock() {
+    if (this->unlock != nullptr) {
+        this->unlock(0, this->cookie);
+    }
+}
+
 static bool skip_entry(const LDR_DATA_TABLE_ENTRY* entry) {
 
     // dont skip null

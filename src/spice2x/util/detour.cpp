@@ -307,6 +307,9 @@ void *detour::iat_try(const char *function, void *new_func, HMODULE module, cons
     // apply to all loaded modules by default
     if (module == nullptr) {
         void *ret = nullptr;
+
+        // another thread may be loading or unloading modules (e.g. the async MIDI scan)
+        const peb::LoaderLock loader_lock;
         auto cur_entry = peb::entry_first();
 
         while (cur_entry != nullptr) {
@@ -377,6 +380,9 @@ void *detour::iat_try_proc(const char *iid_name, void *proc, void *new_func, HMO
     // apply to all loaded modules by default
     if (module == nullptr) {
         void *ret = nullptr;
+
+        // another thread may be loading or unloading modules (e.g. the async MIDI scan)
+        const peb::LoaderLock loader_lock;
         auto cur_entry = peb::entry_first();
 
         while (cur_entry != nullptr) {
