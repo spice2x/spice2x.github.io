@@ -32,7 +32,7 @@ typedef void **(__fastcall *camera_hook_a_t)(PBYTE);
 static camera_hook_a_t camera_hook_a_orig = nullptr;
 auto static hook_a_init = std::once_flag {};
 
-static LPDIRECT3DDEVICE9EX device;
+static IDirect3DDevice9 *device;
 static LPDIRECT3DTEXTURE9 *camera_texture_a = nullptr;
 static LPDIRECT3DTEXTURE9 *camera_texture_b = nullptr;
 static LPDIRECT3DTEXTURE9 *preview_texture_a = nullptr;
@@ -81,7 +81,7 @@ namespace games::iidx {
         }
     }
 
-    bool find_camera_hooks() {
+    static bool find_camera_hooks(bool &legacy) {
         std::string dll_name = avs::game::DLL_NAME;
         dll_path = MODULE_PATH / dll_name;
 
@@ -108,6 +108,11 @@ namespace games::iidx {
         get_pe_identifier(dll_path, &time_date_stamp, &address_of_entry_point);
         auto pe = fmt::format("{:x}_{:x}", time_date_stamp, address_of_entry_point);
         log_info("iidx:camhook", "Locating predefined hook addresses for LDJ-{}", pe);
+
+        legacy = try_init_legacy_camera_hooks(iidx_module, pe);
+        if (legacy) {
+            return true;
+        }
 
         for (auto &hook : g_predefinedHooks) {
             if (pe.compare(hook.pe_identifier) == 0) {
@@ -299,11 +304,21 @@ namespace games::iidx {
         return hr;
     }
 
+    std::array<IIDXLocalCamera *, 2> init_legacy_cameras(IDirect3DDevice9 *game_device,
+            IDirect3DTexture9 **top, IDirect3DTexture9 **front) {
+        // the preview and gameplay share the same registered texture on iidx25-26
+        device = game_device;
+        camera_texture_a = preview_texture_a = top;
+        camera_texture_b = preview_texture_b = front;
+        init_local_camera();
+        return {top_camera, front_camera};
+    }
+
     bool init_local_camera() {
         HRESULT hr = S_OK;
         IMFAttributes *pAttributes = nullptr;
         IMFActivate **ppDevices = nullptr;
-        uint32_t numDevices;
+        uint32_t numDevices = 0;
 
         // Initialize an attribute store to specify enumeration parameters.
         hr = WrappedMFCreateAttributes(&pAttributes, 1);
@@ -322,6 +337,10 @@ namespace games::iidx {
         }
 
         log_info("iidx:camhook", "MFEnumDeviceSources returned {} device(s)", numDevices);
+        if (FAILED(hr)) {
+            log_warning("iidx:camhook", "camera enumeration failed: {:#x}", static_cast<ULONG>(hr));
+            goto done;
+        }
         if (numDevices > 0) {
             hr = create_d3d_device_manager();
         }
@@ -480,22 +499,25 @@ namespace games::iidx {
     }
 
     bool init_camera_hooks() {
-        bool result = find_camera_hooks();
-        if (result) {
+        bool legacy = false;
+        bool result = find_camera_hooks(legacy);
+        if (result && !legacy) {
             log_misc(
                 "iidx:camhook",
                 "found hooks:\n    hook_a             0x{:x}\n    textures           0x{:x}\n    camera_manager     0x{:x}\n    device_offset      0x{:x}\n    afp_texture_offset 0x{:x}",
                 addr_hook_a, addr_textures, addr_camera_manager, addr_device_offset, addr_afp_texture_offset);
             result = create_hooks();
-            if (result) {
-                init_mf_library();
-            }
+        }
+        if (result) {
+            init_mf_library();
         }
 
         return result;
     }
 
     void camera_release() {
+        CAMERA_READY = false;
+        LOCAL_CAMERA_LIST.clear();
         if (top_camera) {
             top_camera->Release();
             top_camera = nullptr;

@@ -142,8 +142,8 @@ namespace overlay::windows {
         ImGui::SameLine();
         ImGui::HelpMarker(
             "Stretch: direct copy from source to destination\n\n"
-            "Crop: Keep aspect ratio (16:9) and cut off horizontally or vertically\n\n"
-            "Letterbox: Keep aspect ratio (16:9) and add black space horizontally or vertically\n\n"
+            "Crop: Fill the target without stretching, cutting off the edges if needed\n\n"
+            "Letterbox: Fit the entire image without stretching, adding black bars if needed\n\n"
             "Crop to 4:3: Crop to display as 4:3\n\n"
             "Letterbox to 4:3: Like Letterbox, but target 4:3"
             );

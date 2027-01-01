@@ -460,6 +460,7 @@ set(SOURCE_FILES ${SOURCE_FILES}
         games/iidx/local_recording.cpp
         games/iidx/recording_encoder.cpp
         games/iidx/camera.cpp
+        games/iidx/legacy_camera.cpp
         games/sdvx/bi2x_hook.cpp
         games/sdvx/sdvx.cpp
         games/sdvx/sdvx_live2d.cpp

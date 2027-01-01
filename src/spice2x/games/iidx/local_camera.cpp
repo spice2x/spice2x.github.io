@@ -35,9 +35,6 @@ std::string DRAW_MODE_LABELS[] = {
 //     return hr;
 // }
 
-LONG TARGET_SURFACE_WIDTH = 1280;
-LONG TARGET_SURFACE_HEIGHT = 720;
-
 double RATIO_16_9 = 16.0 / 9.0;
 double RATIO_4_3 = 4.0 / 3.0;
 
@@ -202,7 +199,7 @@ namespace games::iidx {
         BOOL prefer_16_by_9,
         IMFActivate *pActivate,
         IDirect3DDeviceManager9 *pD3DManager,
-        LPDIRECT3DDEVICE9EX device,
+        IDirect3DDevice9 *device,
         LPDIRECT3DTEXTURE9 *camera_texture_target,
         LPDIRECT3DTEXTURE9 *preview_texture_target
     ):
@@ -364,7 +361,7 @@ namespace games::iidx {
 
     bool IIDXLocalCamera::IsBetterAutoType(
             const MediaTypeInfo &candidate,
-            const MediaTypeInfo &current) {
+            const MediaTypeInfo &current) const {
         const bool candidateExact =
             candidate.width == (UINT32)TARGET_SURFACE_WIDTH &&
             candidate.height == (UINT32)TARGET_SURFACE_HEIGHT;
@@ -775,28 +772,34 @@ namespace games::iidx {
         EnterCriticalSection(&m_critsec);
 
         double cameraRatio = (double)m_cameraWidth / m_cameraHeight;
+        const double targetRatio = static_cast<double>(TARGET_SURFACE_WIDTH) / TARGET_SURFACE_HEIGHT;
         const auto drawMode = m_drawMode.load();
 
         RECT cameraRect = {0, 0, m_cameraWidth, m_cameraHeight};
         RECT targetRect = {0, 0, TARGET_SURFACE_WIDTH, TARGET_SURFACE_HEIGHT};
 
-        switch (drawMode) {
+        // on a 4:3 surface both letterbox options already have the same target
+        const auto mode = targetRatio == RATIO_4_3 && drawMode == DrawModeLetterbox4_3
+                ? DrawModeLetterbox : drawMode;
+        switch (mode) {
             case DrawModeStretch: {
                 CopyRect(&m_rcSource, &cameraRect);
                 CopyRect(&m_rcDest, &targetRect);
                 break;
             }
+            case DrawModeCrop4_3:
             case DrawModeCrop: {
-                if (cameraRatio > RATIO_16_9) {
+                const double ratio = mode == DrawModeCrop4_3 ? RATIO_4_3 : targetRatio;
+                if (cameraRatio > ratio) {
                     // take full source height, crop left/right
-                    LONG croppedWidth = m_cameraHeight * RATIO_16_9;
+                    LONG croppedWidth = m_cameraHeight * ratio;
                     m_rcSource.left = (LONG)(m_cameraWidth - croppedWidth) / 2;
                     m_rcSource.top = 0;
                     m_rcSource.right = m_rcSource.left + croppedWidth;
                     m_rcSource.bottom = m_cameraHeight;
                 } else {
                     // take full source width, crop top/bottom
-                    LONG croppedHeight = m_cameraWidth / RATIO_16_9;
+                    LONG croppedHeight = m_cameraWidth / ratio;
                     m_rcSource.left = 0;
                     m_rcSource.top = (LONG)(m_cameraHeight - croppedHeight) / 2;
                     m_rcSource.right = m_cameraWidth;
@@ -807,7 +810,7 @@ namespace games::iidx {
             }
             case DrawModeLetterbox: {
                 CopyRect(&m_rcSource, &cameraRect);
-                if (cameraRatio > RATIO_16_9) {
+                if (cameraRatio > targetRatio) {
                     // take full dest width, empty top/bottom
                     LONG boxedHeight = TARGET_SURFACE_WIDTH / cameraRatio;
                     m_rcDest.left = 0;
@@ -822,25 +825,6 @@ namespace games::iidx {
                     m_rcDest.right = m_rcDest.left + boxedWidth;
                     m_rcDest.bottom = TARGET_SURFACE_HEIGHT;
                 }
-                break;
-            }
-            case DrawModeCrop4_3: {
-                if (cameraRatio > RATIO_4_3) {
-                    // take full source height, crop left/right
-                    LONG croppedWidth = m_cameraHeight * RATIO_4_3;
-                    m_rcSource.left = (LONG)(m_cameraWidth - croppedWidth) / 2;
-                    m_rcSource.top = 0;
-                    m_rcSource.right = m_rcSource.left + croppedWidth;
-                    m_rcSource.bottom = m_cameraHeight;
-                } else {
-                    // take full source width, crop top/bottom
-                    LONG croppedHeight = m_cameraWidth / RATIO_4_3;
-                    m_rcSource.left = 0;
-                    m_rcSource.top = (LONG)(m_cameraHeight - croppedHeight) / 2;
-                    m_rcSource.right = m_cameraWidth;
-                    m_rcSource.bottom = m_rcSource.top + croppedHeight;
-                }
-                CopyRect(&m_rcDest, &targetRect);
                 break;
             }
             case DrawModeLetterbox4_3: {
@@ -895,6 +879,13 @@ namespace games::iidx {
         LeaveCriticalSection(&m_critsec);
     }
 
+    bool IIDXLocalCamera::HasRecentFrame() const {
+        // a disconnected camera can leave the reader blocked or retrying indefinitely
+        const auto last = m_lastFrame.load();
+        return last != std::chrono::steady_clock::time_point{} &&
+                std::chrono::steady_clock::now() - last < std::chrono::seconds(2);
+    }
+
     void IIDXLocalCamera::CreateThread() {
         // Create thread
         m_drawThread = new std::thread([this]() {
@@ -906,6 +897,7 @@ namespace games::iidx {
             while (this->m_active) {
                 const HRESULT hr = this->Render();
                 if (hr == S_OK) {
+                    m_lastFrame.store(std::chrono::steady_clock::now());
                     retryDelay = std::chrono::milliseconds(10);
                 } else if (this->m_active) {
                     std::this_thread::sleep_for(retryDelay);
@@ -1152,8 +1144,20 @@ namespace games::iidx {
     HRESULT IIDXLocalCamera::InitTargetTexture() {
         HRESULT hr = S_OK;
 
-        // Create a new destination texture
-        hr = m_device->CreateTexture(TARGET_SURFACE_WIDTH, TARGET_SURFACE_HEIGHT, 1, D3DUSAGE_RENDERTARGET, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &m_texture, NULL);
+        // identical slots mean the game already registered one shared target (iidx25-26).
+        // retain it instead of replacing it and invalidating the game's AFP binding.
+        if (m_camera_texture_target == m_preview_texture_target) {
+            D3DSURFACE_DESC desc {};
+            hr = m_camera_texture_original->GetLevelDesc(0, &desc);
+            if (FAILED(hr)) { goto done; }
+            TARGET_SURFACE_WIDTH = desc.Width;
+            TARGET_SURFACE_HEIGHT = desc.Height;
+            m_texture = m_camera_texture_original;
+            m_texture->AddRef();
+        } else {
+            hr = m_device->CreateTexture(TARGET_SURFACE_WIDTH, TARGET_SURFACE_HEIGHT, 1,
+                    D3DUSAGE_RENDERTARGET, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &m_texture, nullptr);
+        }
         if (FAILED(hr)) { goto done; }
 
         // Create a D3D9 surface for the destination texture so that camera sample can be drawn onto it
