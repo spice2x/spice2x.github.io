@@ -185,7 +185,12 @@ namespace hooks::audio {
         hooks::audio::acm::init();
 
         // general hooks
-        CoCreateInstance_orig = detour::iat_try("CoCreateInstance", CoCreateInstance_hook);
+        // other threads can call the hook before iat_try returns, so set the original first
+        CoCreateInstance_orig = CoCreateInstance;
+        const auto orig = detour::iat_try("CoCreateInstance", CoCreateInstance_hook);
+        if (orig != nullptr) {
+            CoCreateInstance_orig = orig;
+        }
         if (avs::game::is_model("PAN")) {
             hooks::audio::xact::init();
         }

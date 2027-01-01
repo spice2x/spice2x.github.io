@@ -4,6 +4,7 @@
 
 #include "avs/game.h"
 #include "util/detour.h"
+#include "util/peb.h"
 #include "util/utils.h"
 
 #include <tlhelp32.h>
@@ -578,6 +579,8 @@ void devicehook_init(HMODULE module) {
 
     log_info("devicehook", "init");
 
+    // iat_try needs the loader lock, so don't suspend a thread that is holding it
+    const peb::LoaderLock loader_lock;
     suspend_or_resume_other_threads(true);
 
     // IAT hooks
