@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <condition_variable>
+#include <emmintrin.h>
 
 #include "util/logging.h"
 #include "util/utils.h"
@@ -1300,6 +1301,24 @@ namespace games::iidx {
         return hr;
     }
 
+    static void flip_row(const uint32_t *src, uint32_t *dest, size_t width) {
+        // SSE2 holds four RGB32 pixels. Read blocks from right to left and write forward.
+        // use unaligned loads and stores since row addresses need not be 16-byte aligned
+        while (width >= 4) {
+            width -= 4;
+            const auto pixels = _mm_loadu_si128(reinterpret_cast<const __m128i *>(src + width));
+
+            // _MM_SHUFFLE lists lanes high to low: [A, B, C, D] becomes [D, C, B, A]
+            // without changing the color bytes within each pixel
+            const auto reversed = _mm_shuffle_epi32(pixels, _MM_SHUFFLE(0, 1, 2, 3));
+            _mm_storeu_si128(reinterpret_cast<__m128i *>(dest), reversed);
+            dest += 4;
+        }
+
+        // finish any remaining pixels at the left edge without reading past the row
+        std::reverse_copy(src, src + width, dest);
+    }
+
     HRESULT IIDXLocalCamera::DrawSample(IMFMediaBuffer *pSrcBuffer) {
         if (!m_active) {
             return E_FAIL;
@@ -1357,7 +1376,9 @@ namespace games::iidx {
                 srcLocked = SUCCEEDED(hr);
             }
             if (SUCCEEDED(hr)) {
-                hr = m_pTransformResultSurf->LockRect(&destLockedRect, NULL, D3DLOCK_NOSYSLOCK);
+                // every pixel is overwritten, so the previous frame need not be preserved
+                hr = m_transformResultTexture->LockRect(0, &destLockedRect, nullptr,
+                        D3DLOCK_NOSYSLOCK | D3DLOCK_DISCARD);
                 destLocked = SUCCEEDED(hr);
             }
 
@@ -1372,11 +1393,7 @@ namespace games::iidx {
                     if (flip_h) {
                         const auto *srcPixels = reinterpret_cast<const uint32_t *>(srcRow);
                         auto *destPixels = reinterpret_cast<uint32_t *>(destRow);
-                        std::reverse_copy(
-                            srcPixels,
-                            srcPixels + TARGET_SURFACE_WIDTH,
-                            destPixels
-                        );
+                        flip_row(srcPixels, destPixels, TARGET_SURFACE_WIDTH);
                     } else {
                         memcpy(destRow, srcRow, rowBytes);
                     }
@@ -1384,7 +1401,7 @@ namespace games::iidx {
             }
 
             if (destLocked) {
-                m_pTransformResultSurf->UnlockRect();
+                m_transformResultTexture->UnlockRect(0);
             }
             if (srcLocked) {
                 m_pTransformSurf->UnlockRect();
