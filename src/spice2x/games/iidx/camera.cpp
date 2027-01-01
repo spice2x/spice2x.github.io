@@ -599,27 +599,20 @@ namespace games::iidx {
                             camera->m_flipVertical.store(flipVerticalPointer->GetBool());
                         }
 
-                        // Allow manual control
-                        auto manualControlPointer = rapidjson::Pointer(root + "/" + symLink + "/AllowManualControl").Get(doc);
-                        if (manualControlPointer && manualControlPointer->IsBool() && manualControlPointer->GetBool()) {
-                            camera->m_allowManualControl = true;
-                        }
-
-                        // Camera control
-                        // if m_allowManualControl is false, SetCameraControlProp will fail, but run through this code
-                        // anyway to exercise parsing code
-                        for (int propIndex = 0; propIndex < CAMERA_CONTROL_PROP_SIZE; propIndex++) {
-                            std::string label = CAMERA_CONTROL_LABELS[propIndex];
-                            CameraControlProp prop = {};
-                            camera->GetCameraControlProp(propIndex, &prop);
-                            auto valuePointer = rapidjson::Pointer(root + "/" + symLink + "/" + label + "/value").Get(doc);
-                            auto flagsPointer = rapidjson::Pointer(root + "/" + symLink + "/" + label + "/flags").Get(doc);
-                            if (valuePointer && valuePointer->IsInt() && flagsPointer && flagsPointer->IsInt()) {
-                                prop.value = (long)valuePointer->GetInt();
-                                prop.valueFlags = (long)flagsPointer->GetInt();
-                                camera->SetCameraControlProp(propIndex, prop.value, prop.valueFlags);
+                        // some cameras persist hardware changes, so require explicit opt-in
+                        auto allow = rapidjson::Pointer("/AllowManualControl").Get(*cameraNode);
+                        camera->m_allowManualControl = allow && allow->IsBool() && allow->GetBool();
+                        if (camera->m_allowManualControl) {
+                            const auto &controls = camera->GetCameraControls();
+                            for (size_t j = 0; j < controls.size(); ++j) {
+                                const auto path = std::string("/") + controls[j].label;
+                                auto value = rapidjson::Pointer(path + "/value").Get(*cameraNode);
+                                auto flags = rapidjson::Pointer(path + "/flags").Get(*cameraNode);
+                                if (value && value->IsInt() && flags && flags->IsInt()) {
+                                    camera->SetCameraControlProp(
+                                            j, value->GetInt(), flags->GetInt());
+                                }
                             }
-
                         }
                         log_misc("iidx:camhook", "  >> done");
                     } else {
@@ -676,12 +669,9 @@ namespace games::iidx {
             rapidjson::Pointer(root + "AllowManualControl").Set(doc, camera->m_allowManualControl);
 
             // Camera control
-            for (int propIndex = 0; propIndex < CAMERA_CONTROL_PROP_SIZE; propIndex++) {
-                std::string label = CAMERA_CONTROL_LABELS[propIndex];
-                CameraControlProp prop = {};
-                camera->GetCameraControlProp(propIndex, &prop);
-                rapidjson::Pointer(root + label + "/value").Set(doc, (int)prop.value);
-                rapidjson::Pointer(root + label + "/flags").Set(doc, (int)prop.valueFlags);
+            for (const auto &prop : camera->GetCameraControls()) {
+                rapidjson::Pointer(root + prop.label + "/value").Set(doc, (int)prop.value);
+                rapidjson::Pointer(root + prop.label + "/flags").Set(doc, (int)prop.valueFlags);
             }
         }
 
@@ -691,9 +681,9 @@ namespace games::iidx {
         doc.Accept(writer);
 
         // save to file
-        if (fileutils::write_config_file("iidx::camhook", CAMERA_CONFIG_PATH, buffer.GetString())) {
-        } else {
+        if (!fileutils::write_config_file("iidx::camhook", CAMERA_CONFIG_PATH, buffer.GetString())) {
             log_warning("iidx:camhook", "unable to save config file");
+            return false;
         }
 
         return true;

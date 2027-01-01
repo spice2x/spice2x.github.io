@@ -9,16 +9,6 @@
 #include "util/utils.h"
 #include "mf_wrappers.h"
 
-std::string CAMERA_CONTROL_LABELS[] = {
-    "Pan",
-    "Tilt",
-    "Roll",
-    "Zoom",
-    "Exposure",
-    "Iris",
-    "Focus"
-};
-
 std::string DRAW_MODE_LABELS[] = {
     "Stretch",
     "Crop",
@@ -914,121 +904,109 @@ namespace games::iidx {
         return m_texture;
     }
 
-    IAMCameraControl* IIDXLocalCamera::GetCameraControl() {
-        return m_pCameraControl;
+    void IIDXLocalCamera::InitCameraControl() {
+        // both interfaces use the same mode bits, but each numbers its properties from zero
+        static_assert(long(CameraControl_Flags_Auto) == long(VideoProcAmp_Flags_Auto));
+        static_assert(long(CameraControl_Flags_Manual) == long(VideoProcAmp_Flags_Manual));
+        static constexpr const char *cameraLabels[] = {
+            "Pan", "Tilt", "Roll", "Zoom", "Exposure", "Iris", "Focus",
+        };
+        static constexpr const char *procAmpLabels[] = {
+            "Brightness", "Contrast", "Hue", "Saturation", "Sharpness", "Gamma",
+            "Color Enable", "White Balance", "Backlight Compensation", "Gain",
+        };
+        static_assert(std::size(cameraLabels) == CameraControl_Focus + 1);
+        static_assert(std::size(procAmpLabels) == VideoProcAmp_Gain + 1);
+
+        // only expose controls that this camera can read and adjust
+        const auto enumerate = [&](auto *control, const auto &labels, bool procAmp) {
+            for (size_t i = 0; i < std::size(labels); ++i) {
+                CameraControlProp prop {labels[i], static_cast<long>(i), procAmp};
+                HRESULT hr = control->GetRange(prop.id, &prop.minValue, &prop.maxValue,
+                        &prop.delta, &prop.defaultValue, &prop.capabilities);
+                if (FAILED(hr) || prop.minValue >= prop.maxValue ||
+                        !(prop.capabilities & CameraControl_Flags_Manual)) {
+                    continue;
+                }
+                hr = control->Get(prop.id, &prop.value, &prop.valueFlags);
+                if (FAILED(hr)) {
+                    log_warning("iidx:camhook", "[{}] cannot read {}: {:#x}",
+                            m_name, prop.label, static_cast<ULONG>(hr));
+                    continue;
+                }
+                m_controlProps.push_back(prop);
+                log_misc("iidx:camhook", "[{}] >> {} range=({}, {}) default={} delta={} "
+                        "capabilities={} value={} flags={}", m_name, prop.label,
+                        prop.minValue, prop.maxValue, prop.defaultValue, prop.delta,
+                        prop.capabilities, prop.value, prop.valueFlags);
+            }
+        };
+
+        // a camera can expose either interface independently
+        if (SUCCEEDED(m_pSource->QueryInterface(IID_PPV_ARGS(&m_pCameraControl)))) {
+            enumerate(m_pCameraControl, cameraLabels, false);
+        }
+        if (SUCCEEDED(m_pSource->QueryInterface(IID_PPV_ARGS(&m_pVideoProcAmp)))) {
+            enumerate(m_pVideoProcAmp, procAmpLabels, true);
+        }
+        if (m_controlProps.empty()) {
+            log_misc("iidx:camhook", "[{}] no adjustable camera controls", m_name);
+        }
     }
 
-    HRESULT IIDXLocalCamera::InitCameraControl() {
-        HRESULT hr = S_OK;
-
-        log_misc("iidx:camhook", "[{}] Init camera control", m_name);
-
-        hr = m_pSource->QueryInterface(IID_IAMCameraControl, (void**)&m_pCameraControl);
-        if (FAILED(hr)) {
-            // The device does not support IAMCameraControl
-            log_warning("iidx:camhook", "[{}] Camera control not supported", m_name);
-            return E_FAIL;
-        }
-
-        for (size_t i = 0; i < CAMERA_CONTROL_PROP_SIZE; i++) {
-            long minValue = 0;
-            long maxValue = 0;
-            long delta = 0;
-            long defaultValue = 0;
-            long defFlags = 0;
-            long value = 0;
-            long valueFlags = 0;
-
-            m_pCameraControl->GetRange(
-                i,
-                &minValue,
-                &maxValue,
-                &delta,
-                &defaultValue,
-                &defFlags
-            );
-            m_pCameraControl->Get(
-                i,
-                &value,
-                &valueFlags
-            );
-            m_controlProps.push_back({
-                minValue,
-                maxValue,
-                delta,
-                defaultValue,
-                defFlags,
-                value,
-                valueFlags,
-            });
-
-            CameraControlProp prop = m_controlProps.at(i);
-
-            log_misc(
-                "iidx:camhook", "[{}] >> {} range=({}, {}) default={} delta={} dFlags={} value={} vFlags={}",
-                m_name,
-                CAMERA_CONTROL_LABELS[i],
-                prop.minValue, prop.maxValue,
-                prop.defaultValue,
-                prop.delta,
-                prop.defFlags,
-                prop.value,
-                prop.valueFlags
-            );
-        }
-
-        m_controlOptionsInitialized = true;
-
-        return hr;
-    }
-
-    HRESULT IIDXLocalCamera::GetCameraControlProp(int index, CameraControlProp *pProp) {
-        if (!m_controlOptionsInitialized) {
-            return E_FAIL;
-        }
-
-        auto targetProp = m_controlProps.at(index);
-
-        pProp->minValue = targetProp.minValue;
-        pProp->maxValue = targetProp.maxValue;
-        pProp->defaultValue = targetProp.defaultValue;
-        pProp->delta = targetProp.delta;
-        pProp->defFlags = targetProp.defFlags;
-        pProp->value = targetProp.value;
-        pProp->valueFlags = targetProp.valueFlags;
-
-        return S_OK;
-    }
-
-    HRESULT IIDXLocalCamera::SetCameraControlProp(int index, long value, long flags) {
-        if (!m_controlOptionsInitialized || !m_allowManualControl) {
-            return E_FAIL;
-        }
-
-        if (index < 0 || index >= CAMERA_CONTROL_PROP_SIZE) {
+    HRESULT IIDXLocalCamera::SetCameraControlProp(size_t index, std::optional<long> requested,
+            long flags) {
+        if (!m_allowManualControl || index >= m_controlProps.size()) {
+            log_warning("iidx:camhook", "[{}] cannot set camera control {}", m_name, index);
             return E_INVALIDARG;
         }
 
-        auto targetProp = &(m_controlProps.at(index));
-        HRESULT hr = m_pCameraControl->Set(index, value, flags);
-        if (SUCCEEDED(hr)) {
-            m_pCameraControl->Get(
-                index,
-                &targetProp->value,
-                &targetProp->valueFlags
-            );
+        // older configs and reset may supply both mode bits; Set requires exactly one
+        auto &prop = m_controlProps[index];
+        const long mode = (flags & prop.capabilities & CameraControl_Flags_Auto)
+                ? CameraControl_Flags_Auto : CameraControl_Flags_Manual;
+
+        // when leaving auto, freeze the live value rather than the last cached reading
+        long value = requested.value_or(prop.value);
+        if (!requested && mode == CameraControl_Flags_Manual) {
+            const HRESULT hr = prop.procAmp
+                    ? m_pVideoProcAmp->Get(prop.id, &value, &flags)
+                    : m_pCameraControl->Get(prop.id, &value, &flags);
+            if (FAILED(hr)) {
+                log_warning("iidx:camhook", "[{}] cannot read {}: {:#x}",
+                        m_name, prop.label, static_cast<ULONG>(hr));
+                return hr;
+            }
         }
 
+        value = std::clamp(value, prop.minValue, prop.maxValue);
+        if (prop.delta > 1) {
+            const int64_t offset = static_cast<int64_t>(value) - prop.minValue;
+            value -= offset % prop.delta;
+        }
+
+        // keep the last known settings if the driver fails during readback
+        const auto apply = [&](auto *control) {
+            const HRESULT hr = control->Set(prop.id, value, mode);
+            return FAILED(hr) ? hr : control->Get(prop.id, &value, &flags);
+        };
+        const HRESULT hr = prop.procAmp ? apply(m_pVideoProcAmp) : apply(m_pCameraControl);
+        if (SUCCEEDED(hr)) {
+            prop.value = value;
+            prop.valueFlags = flags;
+        } else {
+            log_warning("iidx:camhook", "[{}] cannot apply {} (mode {}): {:#x}",
+                    m_name, prop.label, mode, static_cast<ULONG>(hr));
+        }
         return hr;
     }
 
-    HRESULT IIDXLocalCamera::ResetCameraControlProps() {
+    void IIDXLocalCamera::ResetCameraControlProps() {
         log_info("iidx:camhook", "[{}] Reset camera control", m_name);
-        for (size_t i = 0; i < CAMERA_CONTROL_PROP_SIZE; i++) {
-            CameraControlProp prop = m_controlProps.at(i);
-            SetCameraControlProp(i, prop.defaultValue, prop.defFlags);
+        for (size_t i = 0; i < m_controlProps.size(); ++i) {
+            const auto &prop = m_controlProps[i];
+            SetCameraControlProp(i, prop.defaultValue, prop.capabilities);
         }
-        return S_OK;
     }
 
     std::string IIDXLocalCamera::GetName() {
@@ -1516,6 +1494,8 @@ namespace games::iidx {
         SafeRelease(&m_pSourceReaderEx);
         SafeRelease(&m_pSourceReader);
         SafeRelease(&m_pSourceReaderCallback);
+        SafeRelease(&m_pCameraControl);
+        SafeRelease(&m_pVideoProcAmp);
 
         if (m_pSource) {
             m_pSource->Shutdown();
