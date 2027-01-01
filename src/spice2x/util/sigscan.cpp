@@ -10,7 +10,7 @@
 #include "util/memutils.h"
 #include "util/utils.h"
 
-static intptr_t find_pattern(sigscan::CodeSection data, intptr_t base, const uint8_t *pattern,
+intptr_t find_pattern(sigscan::CodeSection data, intptr_t base, const uint8_t *pattern,
         const char *mask, intptr_t offset, intptr_t usage)
 {
 
@@ -51,14 +51,9 @@ static intptr_t find_pattern(sigscan::CodeSection data, intptr_t base, const uin
     return 0;
 }
 
-intptr_t find_pattern(std::vector<uint8_t> &data, intptr_t base, const uint8_t *pattern,
-        const char *mask, intptr_t offset, intptr_t usage) {
-    return find_pattern(sigscan::CodeSection(data), base, pattern, mask, offset, usage);
-}
-
-sigscan::CodeSection sigscan::code_section(HMODULE module) {
+sigscan::ModuleCode sigscan::module_code(HMODULE module) {
     if (!module) {
-        log_warning("sigscan", "cannot read code section without a module");
+        log_warning("sigscan", "cannot read PE headers without a module");
         return {};
     }
     const auto image = reinterpret_cast<const uint8_t *>(module);
@@ -68,7 +63,11 @@ sigscan::CodeSection sigscan::code_section(HMODULE module) {
     for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++section) {
         if (std::memcmp(section->Name, ".text", sizeof(".text")) == 0) {
             const auto size = std::min(section->Misc.VirtualSize, section->SizeOfRawData);
-            return { image + section->VirtualAddress, size };
+            return {
+                .code = { image + section->VirtualAddress, size },
+                .pe = fmt::format("{:x}_{:x}", nt->FileHeader.TimeDateStamp,
+                        nt->OptionalHeader.AddressOfEntryPoint),
+            };
         }
     }
     return {};
@@ -136,7 +135,8 @@ intptr_t sigscan::find_unique_function(CodeSection code, const std::string &sign
 }
 #endif
 
-intptr_t sigscan::find_unique_call(CodeSection code, const std::string &before, const std::string &after) {
+intptr_t sigscan::find_unique_call(CodeSection code, const std::string &before,
+        const std::string &after) {
     if (before.size() % 2 || after.size() % 2) {
         log_warning("sigscan", "call signatures must contain whole bytes");
         return 0;

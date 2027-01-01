@@ -15,6 +15,7 @@
 #include "hooks/graphics/graphics.h"
 #ifdef SPICE64
 #include "games/iidx/emulated_camera.h"
+#include "games/iidx/poke.h"
 #include "games/iidx/tdjtenkey.h"
 #include "hooks/graphics/nvenc_hook.h"
 #endif
@@ -45,7 +46,6 @@
 #include "ezusb.h"
 #include "io.h"
 #include "local_recording.h"
-#include "poke.h"
 #include "recording_encoder.h"
 
 static decltype(RegCloseKey) *RegCloseKey_orig = nullptr;
@@ -69,7 +69,6 @@ namespace games::iidx {
     bool FORCE_720P = false;
     bool DISABLE_ESPEC_IO = false;
     bool NATIVE_TOUCH = true;
-    bool ENABLE_POKE = false;
     std::optional<std::string> SOUND_OUTPUT_DEVICE = std::nullopt;
     std::optional<std::string> SOUND_OUTPUT_DEVICE_IN_EFFECT = std::nullopt;
     std::optional<std::string> ASIO_DRIVER = std::nullopt;
@@ -607,19 +606,23 @@ namespace games::iidx {
                 log_warning("iidx", "cannot redirect settings backups to the AVS drive mounts");
             }
         }
-#endif
-
-        if (ENABLE_POKE) {
-            poke::enable();
-        }
-#ifdef SPICE64
-        if (TDJ_MODE && !ENABLE_POKE && avs::game::DLL_INSTANCE) {
-            tdjtenkey::attach(avs::game::DLL_INSTANCE);
+#else
+        if (TDJ_MODE && avs::game::DLL_INSTANCE) {
+            const auto options = games::get_options(eamuse_get_game());
+            if (options->IIDXTDJKeypadEmu.value_bool()) {
+                tdjtenkey::attach(avs::game::DLL_INSTANCE);
+            } else if (options->IIDXTDJKeypadPoke.value_bool()) {
+                poke::enable();
+            }
         }
 #endif
     }
 
     void IIDXGame::detach() {
+#ifdef SPICE64
+        tdjtenkey::stop_polling();
+        poke::disable();
+#endif
         Game::detach();
 
         devicehook_dispose();

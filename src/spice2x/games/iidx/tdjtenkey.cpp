@@ -1,6 +1,11 @@
 #include "tdjtenkey.h"
 
+#include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <iterator>
+#include <string_view>
+#include <thread>
 
 #include "misc/eamuse.h"
 #include "util/detour.h"
@@ -23,11 +28,13 @@ namespace games::iidx::tdjtenkey {
     };
 
     struct Keypad {
+        std::atomic<uint16_t> sampled {0};
         uint16_t pressed = 0;
         uint16_t held = 0;
 
-        void update(uint16_t down) {
+        void update() {
             // IIDX considers a key held only after its first frame
+            const auto down = sampled.load(std::memory_order_relaxed);
             const auto previous_down = pressed | held;
             pressed = down & ~previous_down;
             held = down & previous_down;
@@ -35,12 +42,28 @@ namespace games::iidx::tdjtenkey {
     };
 
     static Keypad keypads[2];
+    static std::jthread worker;
     static InputUpdate update_orig = nullptr;
 
-    // sample once per game update so repeated queries see the same press
+    // keep device polling off the game thread
+    static void poll_keypads(std::stop_token stop) {
+        while (!stop.stop_requested()) {
+            for (size_t player = 0; player < std::size(keypads); ++player) {
+                const auto state = eamuse_get_keypad_state(player);
+                keypads[player].sampled.store(state, std::memory_order_relaxed);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+    }
+
+    void stop_polling() {
+        worker = {};
+    }
+
+    // snapshot the worker's latest sample so repeated queries see the same press
     static intptr_t update_hook(void *manager) {
-        for (size_t player = 0; player < std::size(keypads); ++player) {
-            keypads[player].update(eamuse_get_keypad_state(player));
+        for (auto &keypad : keypads) {
+            keypad.update();
         }
         return update_orig(manager);
     }
@@ -74,14 +97,46 @@ namespace games::iidx::tdjtenkey {
         }
     };
 
-    void attach(HMODULE module) {
-        const auto code = sigscan::code_section(module);
-        if (code.empty()) {
-            log_warning("iidx", "cannot locate game code for TDJ keypad input");
-            return;
-        }
+    struct HookTargets {
+        InputUpdate update;
+        KeyQuery pin;
+        KeyQuery press;
+        KeyQuery hold;
+    };
 
-        // note: iidx30 003 DLL doesn't match any of these!
+    struct KeypadOffsets {
+        std::string_view pe;
+        uintptr_t update;
+        uintptr_t pin;
+        uintptr_t press;
+        uintptr_t hold;
+    };
+
+    // hardcoded offsets for builds that do not match the signature patches below
+    static constexpr KeypadOffsets builds[] = {
+        {
+            // iidx30 003-2023090500
+            .pe = "64ef0ff5_1037754",
+            .update = 0xeeaa80,
+            .pin = 0xee90d0,
+            .press = 0xeea6f0,
+            .hold = 0xee9d20,
+        },
+    };
+
+    static HookTargets find_targets(HMODULE module, const sigscan::ModuleCode &image) {
+        const auto &[code, pe] = image;
+        const auto *build = std::ranges::find(builds, pe, &KeypadOffsets::pe);
+        if (build != std::end(builds)) {
+            log_info("iidx", "using predefined TDJ keypad offsets for LDJ-{}", pe);
+            const auto base = reinterpret_cast<uintptr_t>(module);
+            return {
+                .update = reinterpret_cast<InputUpdate>(base + build->update),
+                .pin = reinterpret_cast<KeyQuery>(base + build->pin),
+                .press = reinterpret_cast<KeyQuery>(base + build->press),
+                .hold = reinterpret_cast<KeyQuery>(base + build->hold),
+            };
+        }
 
         // the update prologue varies across releases. match the last button poll
         // and resolve the function entry using x64 unwind metadata.
@@ -124,6 +179,17 @@ namespace games::iidx::tdjtenkey {
             "488D05????????" // lea rax, [rip+disp32]
             "480F45D8"));    // cmovne rbx, rax          ; select if held
 
+        return { update, pin, press, hold };
+    }
+
+    void attach(HMODULE module) {
+        const auto image = sigscan::module_code(module);
+        if (image.code.empty()) {
+            log_warning("iidx", "cannot locate game code for TDJ keypad input");
+            return;
+        }
+
+        const auto [update, pin, press, hold] = find_targets(module, image);
         if (!pin || !press || !hold || !update) {
             log_info("iidx",
                 "TDJ keypad signatures not recognized: PIN={}, press={}, hold={}, update={}",
@@ -141,12 +207,13 @@ namespace games::iidx::tdjtenkey {
             return;
         }
 
-        // start sampling last so partially installed hooks only pass through game input
+        // start polling only after all hooks are installed
         if (!detour::trampoline_try(update, update_hook, &update_orig)) {
             log_warning("iidx", "failed to hook TDJ input update");
             return;
         }
 
+        worker = std::jthread(poll_keypads);
         log_info("iidx", "enabled direct TDJ keypad input");
     }
 }

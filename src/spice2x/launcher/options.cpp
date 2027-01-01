@@ -2928,14 +2928,25 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
         .category = OptionCategory::FullScreenSettings,
         .picker = OptionPickerType::Monitor,
     },
-    .spice2x_IIDXEmulateSubscreenKeypadTouch{
-        .title = "IIDX TDJ Subscreen Keypad Touch Emulation",
+    .IIDXTDJKeypadPoke{
+        .title = "IIDX TDJ Subscreen Keypad Touch Emulation "
+            "(DEPRECATED - use -iidxtdjkeypad instead)",
         .name = "sp2x-iidxsubpoke",
         .display_name = "iidxsubpoke",
         .aliases = {"iidxsubpoke"},
         .desc = "Emulates touches on TDJ subscreen when keypad input is received. "
             "Should be used along with 'Unscramble Touch Screen Keypad in TDJ' patch. "
             "00 is mapped to erase button, and Decimal shows/hides the keypad.",
+        .type = OptionType::Bool,
+        .hidden = true,
+        .game_name = "Beatmania IIDX",
+        .category = OptionCategory::AdvancedGameOptions,
+    },
+    .IIDXTDJKeypadEmu{
+        .title = "IIDX TDJ Keypad Input",
+        .name = "iidxtdjkeypad",
+        .desc = "Enable keypad bindings for PIN entry and in-game input on TDJ. "
+            "Use 00 to erase a PIN digit.",
         .type = OptionType::Bool,
         .game_name = "Beatmania IIDX",
         .category = OptionCategory::AdvancedGameOptions,

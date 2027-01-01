@@ -42,7 +42,6 @@
 #include "games/gitadora/gitadora.h"
 #include "games/hpm/hpm.h"
 #include "games/iidx/iidx.h"
-#include "games/iidx/poke.h"
 #ifdef SPICE64
 #include "games/iidx/camera.h"
 #endif
@@ -1940,10 +1939,8 @@ int main(int argc, char *argv[]) {
         nvapi::set_profile_settings();
         // keep ALT+F4 available during lengthy non-standalone boot
         hotkeys::start();
+
         // enable subscreen touch emulation
-        if (options.spice2x_IIDXEmulateSubscreenKeypadTouch.is_active()) {
-            games::iidx::ENABLE_POKE = true;
-        }
         if (options.NostalgiaPoke.is_active()) {
             games::nost::ENABLE_POKE = true;
         }
@@ -3086,9 +3083,6 @@ int main(int argc, char *argv[]) {
 
     // end early/late ALT+F4 monitoring at the same teardown point as legacy SuperExit
     hotkeys::stop();
-
-    // disable poke
-    games::iidx::poke::disable();
 
 #if SPICE64 && !SPICE_XP
     games::iidx::camera_release();
