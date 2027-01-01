@@ -2,6 +2,7 @@
 
 #if SPICE64 && !SPICE_XP
 
+#include <array>
 #include <vector>
 #include "games/iidx/local_camera.h"
 
@@ -10,6 +11,9 @@ namespace games::iidx {
     extern bool CAMERA_READY;
 
     bool init_local_camera();
+    std::array<IIDXLocalCamera *, 2> init_legacy_cameras(IDirect3DDevice9 *device,
+            IDirect3DTexture9 **top, IDirect3DTexture9 **front);
+    bool try_init_legacy_camera_hooks(HMODULE module, const std::string &pe);
     bool init_camera_hooks();
     void camera_release();
 

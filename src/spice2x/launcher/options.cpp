@@ -554,7 +554,7 @@ static constexpr launcher::OptionsStruct<OptionDefinition> OPTION_DEFINITIONS = 
             "Default: off with the IIDX module enabled, otherwise official.\n\n"
             "official: use official cabinet cameras on the correct USB ports.\n\n"
             "native: let the game capture directly from compatible USB webcams.\n\n"
-            "camhook: inject webcam feed into game textures (IIDX 27+).\n\n"
+            "camhook: inject webcam video into textures.\n\n"
             "off: prevent game from accessing USB cameras.",
         .type = OptionType::Enum,
         .game_name = "Beatmania IIDX",

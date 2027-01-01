@@ -3,6 +3,7 @@
 #if SPICE64 && !SPICE_XP
 
 #include <atomic>
+#include <chrono>
 #include <d3d9.h>
 #include <dxva2api.h>
 #include <mutex>
@@ -131,9 +132,12 @@ namespace games::iidx {
 
         // Thread to draw texture asynchorously
         std::thread             *m_drawThread = nullptr;
+        std::atomic<std::chrono::steady_clock::time_point> m_lastFrame {};
 
-        // DirectX9 DeviceEx
-        LPDIRECT3DDEVICE9EX m_device;
+        // legacy camera targets can be 640x480, even alongside a 720p top camera
+        IDirect3DDevice9 *m_device;
+        LONG TARGET_SURFACE_WIDTH = 1280;
+        LONG TARGET_SURFACE_HEIGHT = 720;
 
         // Address to hook camera textures onto the game
         LPDIRECT3DTEXTURE9 *m_camera_texture_target = nullptr;
@@ -196,11 +200,13 @@ namespace games::iidx {
             BOOL prefer_16_by_9,
             IMFActivate *pActivate,
             IDirect3DDeviceManager9 *pD3DManager,
-            LPDIRECT3DDEVICE9EX device,
+            IDirect3DDevice9 *device,
             LPDIRECT3DTEXTURE9 *camera_texture_target,
             LPDIRECT3DTEXTURE9 *preview_texture_target
         );
         LPDIRECT3DTEXTURE9 GetTexture();
+        bool CaptureStarted() const { return m_drawThread != nullptr; }
+        bool HasRecentFrame() const;
         ULONG Release();
         IAMCameraControl* GetCameraControl();
         HRESULT GetCameraControlProp(int index, CameraControlProp *pProp);
@@ -224,7 +230,7 @@ namespace games::iidx {
         std::string GetVideoFormatName(GUID subtype);
         static bool CompareMediaTypes(const MediaTypeInfo &a, const MediaTypeInfo &b);
         bool MatchesPreferredAspect(const MediaTypeInfo &info) const;
-        static bool IsBetterAutoType(const MediaTypeInfo &candidate, const MediaTypeInfo &current);
+        bool IsBetterAutoType(const MediaTypeInfo &candidate, const MediaTypeInfo &current) const;
         IMFMediaType *FindBestNativeAutoType(bool requirePreferredAspect) const;
         IMFMediaType *FindBestAutoType(const GUID &subtype, bool requirePreferredAspect) const;
         HRESULT ValidateMediaType(IMFMediaType *pType);
