@@ -15,6 +15,7 @@
 #include "hooks/graphics/graphics.h"
 #ifdef SPICE64
 #include "games/iidx/emulated_camera.h"
+#include "games/iidx/tdjtenkey.h"
 #include "hooks/graphics/nvenc_hook.h"
 #endif
 #include "hooks/setupapihook.h"
@@ -611,6 +612,11 @@ namespace games::iidx {
         if (ENABLE_POKE) {
             poke::enable();
         }
+#ifdef SPICE64
+        if (TDJ_MODE && !ENABLE_POKE && avs::game::DLL_INSTANCE) {
+            tdjtenkey::attach(avs::game::DLL_INSTANCE);
+        }
+#endif
     }
 
     void IIDXGame::detach() {

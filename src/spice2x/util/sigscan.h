@@ -1,12 +1,30 @@
 #pragma once
 
 #include <algorithm>
+#include <span>
 #include <string>
 #include <cstdint>
 #include <vector>
 #include <filesystem>
 #include "windows.h"
 #include "psapi.h"
+
+namespace sigscan {
+    using CodeSection = std::span<const uint8_t>;
+
+    CodeSection code_section(HMODULE module);
+
+    // hex signatures use ?? for a wildcard byte. missing or ambiguous matches return zero.
+    intptr_t find_unique(CodeSection code, const std::string &signature);
+
+    // match before + E8 rel32 + after and return the destination inside the same section
+    intptr_t find_unique_call(CodeSection code, const std::string &before, const std::string &after);
+
+#ifdef SPICE64
+    // resolve a unique instruction sequence to its enclosing x64 runtime function
+    intptr_t find_unique_function(CodeSection code, const std::string &signature);
+#endif
+}
 
 intptr_t find_pattern(
         std::vector<unsigned char> &data,

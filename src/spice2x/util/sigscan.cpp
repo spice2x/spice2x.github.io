@@ -1,5 +1,6 @@
 #include "sigscan.h"
 
+#include <cstring>
 #include <format>
 #include <fstream>
 #include <sstream>
@@ -9,7 +10,7 @@
 #include "util/memutils.h"
 #include "util/utils.h"
 
-intptr_t find_pattern(std::vector<uint8_t> &data, intptr_t base, const uint8_t *pattern,
+static intptr_t find_pattern(sigscan::CodeSection data, intptr_t base, const uint8_t *pattern,
         const char *mask, intptr_t offset, intptr_t usage)
 {
 
@@ -48,6 +49,118 @@ intptr_t find_pattern(std::vector<uint8_t> &data, intptr_t base, const uint8_t *
     }
 
     return 0;
+}
+
+intptr_t find_pattern(std::vector<uint8_t> &data, intptr_t base, const uint8_t *pattern,
+        const char *mask, intptr_t offset, intptr_t usage) {
+    return find_pattern(sigscan::CodeSection(data), base, pattern, mask, offset, usage);
+}
+
+sigscan::CodeSection sigscan::code_section(HMODULE module) {
+    if (!module) {
+        log_warning("sigscan", "cannot read code section without a module");
+        return {};
+    }
+    const auto image = reinterpret_cast<const uint8_t *>(module);
+    const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(image);
+    const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS *>(image + dos->e_lfanew);
+    const auto *section = IMAGE_FIRST_SECTION(nt);
+    for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++section) {
+        if (std::memcmp(section->Name, ".text", sizeof(".text")) == 0) {
+            const auto size = std::min(section->Misc.VirtualSize, section->SizeOfRawData);
+            return { image + section->VirtualAddress, size };
+        }
+    }
+    return {};
+}
+
+static bool parse_signature(std::string hex, uint8_t *bytes, std::string &mask) {
+    if (hex.size() % 2 || hex.find('\0') != std::string::npos) {
+        return false;
+    }
+    mask.assign(hex.size() / 2, 'X');
+    for (size_t i = 0; i < mask.size(); ++i) {
+        if (hex[2 * i] == '?' && hex[2 * i + 1] == '?') {
+            mask[i] = '?';
+            hex[2 * i] = hex[2 * i + 1] = '0';
+        }
+    }
+    return hex2bin(hex.c_str(), bytes);
+}
+
+intptr_t sigscan::find_unique(CodeSection code, const std::string &signature) {
+    std::vector<uint8_t> pattern(signature.size() / 2);
+    std::string mask;
+    if (pattern.empty() || !parse_signature(signature, pattern.data(), mask)) {
+        log_warning("sigscan", "invalid signature: {}", signature);
+        return 0;
+    }
+
+    const auto base = reinterpret_cast<intptr_t>(code.data());
+    const auto match = find_pattern(code, base, pattern.data(), mask.c_str(), 0, 0);
+    if (!match) {
+        return 0;
+    }
+
+    // continue one byte past the match to catch overlapping signatures too
+    const auto remaining = code.subspan(match - base + 1);
+    if (find_pattern(remaining, match + 1, pattern.data(), mask.c_str(), 0, 0)) {
+        log_warning("sigscan", "ambiguous signature: {}", signature);
+        return 0;
+    }
+    return match;
+}
+
+#ifdef SPICE64
+intptr_t sigscan::find_unique_function(CodeSection code, const std::string &signature) {
+    const auto match = find_unique(code, signature);
+    if (!match) {
+        return 0;
+    }
+
+    DWORD64 image_base = 0;
+    const auto function = RtlLookupFunctionEntry(match, &image_base, nullptr);
+    if (!function) {
+        log_warning("sigscan", "no runtime function for signature: {}", signature);
+        return 0;
+    }
+
+    const auto entry = image_base + function->BeginAddress;
+    const auto function_end = image_base + function->EndAddress;
+    const auto match_end = static_cast<uintptr_t>(match) + signature.size() / 2;
+    if (entry < reinterpret_cast<uintptr_t>(code.data()) || match_end > function_end) {
+        log_warning("sigscan", "signature crosses a function or section boundary: {}", signature);
+        return 0;
+    }
+    return static_cast<intptr_t>(entry);
+}
+#endif
+
+intptr_t sigscan::find_unique_call(CodeSection code, const std::string &before, const std::string &after) {
+    if (before.size() % 2 || after.size() % 2) {
+        log_warning("sigscan", "call signatures must contain whole bytes");
+        return 0;
+    }
+    const auto match = find_unique(code, before + "E8????????" + after);
+    if (!match) {
+        return 0;
+    }
+
+    // skip the prefix and E8 opcode to read the signed displacement
+    const auto base = reinterpret_cast<intptr_t>(code.data());
+    const auto call_offset = static_cast<size_t>(match - base) + before.size() / 2;
+    const auto operand_offset = call_offset + 1;
+    int32_t displacement;
+    std::memcpy(&displacement, code.data() + operand_offset, sizeof(displacement));
+
+    // rel32 is relative to the instruction following the call
+    const auto next_instruction = static_cast<int64_t>(operand_offset + sizeof(displacement));
+    const auto target = next_instruction + displacement;
+    if (target < 0 || static_cast<uint64_t>(target) >= code.size()) {
+        log_warning("sigscan", "call target outside code section");
+        return 0;
+    }
+    return reinterpret_cast<intptr_t>(code.data() + target);
 }
 
 intptr_t find_pattern(HMODULE module, const uint8_t *pattern, const char *mask,
@@ -214,50 +327,16 @@ intptr_t replace_pattern(HMODULE module, const uint8_t *pattern, const char *mas
 intptr_t replace_pattern(HMODULE module, const std::string &signature,
         const std::string &replacement, intptr_t offset, intptr_t usage)
 {
-    // build pattern
-    std::string pattern_str(signature);
-    strreplace(pattern_str, "??", "00");
     auto pattern_bin = std::make_unique<uint8_t[]>(signature.length() / 2);
-    if (!hex2bin(pattern_str.c_str(), pattern_bin.get())) {
-        return 0;
-    }
-
-    // build signature mask
     std::string signature_mask;
-    signature_mask.reserve(signature.size() / 2);
-    for (size_t i = 0; i < signature.length(); i += 2) {
-        if (signature[i] == '?') {
-            if (signature[i + 1] == '?') {
-                signature_mask += '?';
-            } else {
-                return 0;
-            }
-        } else {
-            signature_mask += 'X';
-        }
-    }
-
-    // build replace data
-    std::string replace_data_str(replacement);
-    strreplace(replace_data_str, "??", "00");
-    auto replace_data_bin = std::make_unique<uint8_t[]>(replacement.length() / 2);
-    if (!hex2bin(replace_data_str.c_str(), replace_data_bin.get())) {
+    if (!parse_signature(signature, pattern_bin.get(), signature_mask)) {
         return 0;
     }
 
-    // build replace mask
+    auto replace_data_bin = std::make_unique<uint8_t[]>(replacement.length() / 2);
     std::string replace_mask;
-    replace_mask.reserve(replacement.size() / 2);
-    for (size_t i = 0; i < replacement.length(); i += 2) {
-        if (replacement[i] == '?') {
-            if (replacement[i + 1] == '?') {
-                replace_mask += '?';
-            } else {
-                return 0;
-            }
-        } else {
-            replace_mask += 'X';
-        }
+    if (!parse_signature(replacement, replace_data_bin.get(), replace_mask)) {
+        return 0;
     }
 
     // do the replacement
