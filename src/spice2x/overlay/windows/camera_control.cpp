@@ -7,6 +7,7 @@
 
 #include "games/iidx/camera.h"
 #include "games/iidx/local_camera.h"
+#include "external/imgui/imgui_internal.h"
 #include "misc/eamuse.h"
 #include "util/utils.h"
 #include "util/fileutils.h"
@@ -172,39 +173,44 @@ namespace overlay::windows {
         ImGui::Separator();
         ImGui::Text("Camera control");
 
-        // some high end webcams store settings on its onboard memory, with the user configuring it
-        // via proprietary software outside of the game, so don't mess with it unless the user
-        // explicitly wants to change things here
-        ImGui::Checkbox("Allow manual control", &selectedCamera->m_allowManualControl);
+        const auto &controls = selectedCamera->GetCameraControls();
+        if (controls.empty()) {
+            ImGui::TextDisabled("No adjustable controls reported by this camera.");
+        } else {
+            ImGui::Checkbox("Allow manual control", &selectedCamera->m_allowManualControl);
+        }
 
-        ImGui::BeginDisabled(!selectedCamera->m_allowManualControl);
-        IAMCameraControl *pCameraControl = selectedCamera->GetCameraControl();
-        if (pCameraControl) {
-            for (size_t i = 0; i < CAMERA_CONTROL_PROP_SIZE; i++) {
-                CameraControlProp prop = {};
-                selectedCamera->GetCameraControlProp(i, &prop);
+        ImGui::BeginDisabled(!selectedCamera->m_allowManualControl || controls.empty());
+        for (size_t i = 0; i < controls.size(); ++i) {
+            const auto &prop = controls[i];
+            const bool supportsAuto = prop.capabilities & CameraControl_Flags_Auto;
+            bool automatic = supportsAuto && (prop.valueFlags & CameraControl_Flags_Auto);
 
-                auto value = prop.value;
-
-                bool isDisabled = (prop.defFlags == 0 || prop.valueFlags & CameraControl_Flags_Auto);
-                ImGui::BeginDisabled(isDisabled);
-
-                int sliderFlag = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoRoundToFormat;
-
-                bool isDefAuto = prop.defFlags & CameraControl_Flags_Auto;
-
-                if (ImGui::SliderInt(CAMERA_CONTROL_LABELS[i].c_str(), (int*) &value, prop.minValue, prop.maxValue, "%d", sliderFlag)) {
-                    selectedCamera->SetCameraControlProp(i, value, prop.valueFlags);
+            int value = prop.value;
+            ImGui::BeginDisabled(automatic);
+            if (ImGui::SliderInt(prop.label, &value, prop.minValue, prop.maxValue, "%d",
+                    ImGuiSliderFlags_AlwaysClamp)) {
+                // keyboard nudges can be smaller than one hardware step
+                const auto source = ImGui::GetCurrentContext()->ActiveIdSource;
+                const bool navigating = source == ImGuiInputSource_Keyboard ||
+                        source == ImGuiInputSource_Gamepad;
+                if (navigating && !ImGui::TempInputIsActive(ImGui::GetItemID()) &&
+                        std::abs(value - prop.value) < prop.delta) {
+                    value = prop.value + (value > prop.value ? prop.delta : -prop.delta);
                 }
+                selectedCamera->SetCameraControlProp(i, value, CameraControl_Flags_Manual);
+            }
+            ImGui::EndDisabled();
 
-                ImGui::EndDisabled();
-
-                if (isDefAuto) {
-                    ImGui::SameLine(300);
-                    if (ImGui::CheckboxFlags(("Auto##" + CAMERA_CONTROL_LABELS[i]).c_str(), (int*) &prop.valueFlags, CameraControl_Flags_Auto)) {
-                        selectedCamera->SetCameraControlProp(i, value, prop.valueFlags);
-                    }
+            if (supportsAuto) {
+                ImGui::SameLine();
+                ImGui::PushID(prop.label);
+                if (ImGui::Checkbox("Auto", &automatic)) {
+                    const auto mode = automatic
+                            ? CameraControl_Flags_Auto : CameraControl_Flags_Manual;
+                    selectedCamera->SetCameraControlProp(i, std::nullopt, mode);
                 }
+                ImGui::PopID();
             }
         }
 

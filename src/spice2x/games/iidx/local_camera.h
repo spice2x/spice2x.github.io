@@ -8,13 +8,13 @@
 #include <dxva2api.h>
 #include <mutex>
 #include <mferror.h>
+#include <optional>
 #include <string>
 #include <thread>
 #include <strmif.h>
 #include <vector>
 #include "mf_wrappers.h"
 
-#define CAMERA_CONTROL_PROP_SIZE 7
 #define DRAW_MODE_SIZE 5
 
 template <class T> void SafeRelease(T **ppT)
@@ -36,11 +36,14 @@ typedef void (*IMAGE_TRANSFORM_FN)(
 );
 
 struct CameraControlProp {
+    const char *label;
+    long id;
+    bool procAmp;
     long minValue = 0;
     long maxValue = 0;
     long delta = 0;
     long defaultValue = 0;
-    long defFlags = 0;
+    long capabilities = 0;
     long value = 0;
     long valueFlags = 0;
 };
@@ -62,8 +65,6 @@ typedef enum {
     DrawModeCrop4_3 = 3,
     DrawModeLetterbox4_3 = 4,
 } LocalCameraDrawMode;
-
-extern std::string CAMERA_CONTROL_LABELS[];
 
 extern std::string DRAW_MODE_LABELS[];
 
@@ -170,11 +171,8 @@ namespace games::iidx {
         LPDIRECT3DTEXTURE9 m_preview_texture_original = nullptr;
 
         IAMCameraControl *m_pCameraControl = nullptr;
-
-        // Camera Control
+        IAMVideoProcAmp *m_pVideoProcAmp = nullptr;
         std::vector<CameraControlProp> m_controlProps = {};
-
-        BOOL m_controlOptionsInitialized = false;
 
     public:
         // True if first part of the setup steps (those in the constructor) succeeded
@@ -208,10 +206,9 @@ namespace games::iidx {
         bool CaptureStarted() const { return m_drawThread != nullptr; }
         bool HasRecentFrame() const;
         ULONG Release();
-        IAMCameraControl* GetCameraControl();
-        HRESULT GetCameraControlProp(int index, CameraControlProp *pProp);
-        HRESULT SetCameraControlProp(int index, long value, long flags);
-        HRESULT ResetCameraControlProps();
+        const auto &GetCameraControls() const { return m_controlProps; }
+        HRESULT SetCameraControlProp(size_t index, std::optional<long> value, long flags);
+        void ResetCameraControlProps();
         std::string GetName();
         std::string GetFriendlyName();
         std::string GetSymLink();
@@ -236,7 +233,7 @@ namespace games::iidx {
         HRESULT ValidateMediaType(IMFMediaType *pType);
         HRESULT InitTargetTexture();
         HRESULT EnsureTransformTextures();
-        HRESULT InitCameraControl();
+        void InitCameraControl();
         void SetSelectedMediaType(int index, const std::string &description);
         bool HasPendingMediaType();
         HRESULT ApplyPendingMediaType();
