@@ -1,5 +1,6 @@
 #include "asiolist.h"
 
+#include <string>
 #include <windows.h>
 
 #include "util/logging.h"
@@ -11,89 +12,55 @@
 #define ASIO_PATH "software\\asio"
 #define COM_CLSID "clsid"
 
-static LONG find_driver_path(char *clsid_str, char *dll_path, size_t dll_path_size) {
-    HKEY hkEnum, hksub, hkpath;
-    char data_buf[512];
-    LONG cr, rc = -1;
-    DWORD data_type, data_size;
-    DWORD index;
-    OFSTRUCT ofs;
-    HFILE hfile;
-    bool found = false;
-
-    CharLowerBuffA(clsid_str, static_cast<DWORD>(strlen(clsid_str)));
-
-    if ((cr = RegOpenKeyA(HKEY_CLASSES_ROOT,COM_CLSID,&hkEnum)) == ERROR_SUCCESS) {
-        index = 0;
-
-        while (cr == ERROR_SUCCESS && !found) {
-            cr = RegEnumKeyA(hkEnum, index++, (LPTSTR)data_buf, 512);
-            if (cr == ERROR_SUCCESS) {
-                CharLowerBuffA(data_buf, static_cast<DWORD>(strlen(data_buf)));
-
-                if (!(strcmp(data_buf, clsid_str))) {
-                    if ((cr = RegOpenKeyExA(hkEnum, (LPCTSTR)data_buf, 0, KEY_READ, &hksub)) == ERROR_SUCCESS) {
-                        if ((cr = RegOpenKeyExA(hksub,(LPCTSTR)INPROC_SERVER,0,KEY_READ,&hkpath)) == ERROR_SUCCESS) {
-                            data_type = REG_SZ;
-                            data_size = static_cast<DWORD>(dll_path_size);
-                            cr = RegQueryValueExA(hkpath, nullptr, nullptr, &data_type, (LPBYTE)dll_path, &data_size);
-                            if (cr == ERROR_SUCCESS) {
-                                memset(&ofs,0,sizeof(OFSTRUCT));
-                                ofs.cBytes = sizeof(OFSTRUCT);
-                                hfile = OpenFile(dll_path, &ofs, OF_EXIST);
-                                if (hfile) {
-                                    rc = 0;
-                                }
-                            }
-                            RegCloseKey(hkpath);
-                        }
-                        RegCloseKey(hksub);
-                    }
-
-                    // break out
-                    found = true;
-                }
-            }
-        }
-        RegCloseKey(hkEnum);
+static bool find_driver_path(const char *clsid, AsioDriver &driver) {
+    // registry keys are case-insensitive, so no scan or case folding is needed.
+    const auto key = std::string(COM_CLSID "\\") + clsid + "\\" INPROC_SERVER;
+    HKEY server;
+    if (RegOpenKeyExA(HKEY_CLASSES_ROOT, key.c_str(), 0, KEY_QUERY_VALUE, &server)
+            != ERROR_SUCCESS) {
+        return false;
     }
 
-    return rc;
+    DWORD type;
+    DWORD size = sizeof(driver.dll_path);
+    auto result = RegQueryValueExA(server, nullptr, nullptr, &type,
+            reinterpret_cast<LPBYTE>(driver.dll_path), &size);
+    RegCloseKey(server);
+
+    // the path is for logging only. let COM load by CLSID so missing DLLs don't
+    // renumber later drivers and lossy ANSI paths don't exclude valid drivers.
+    return result == ERROR_SUCCESS && (type == REG_SZ || type == REG_EXPAND_SZ)
+            && size > 0 && driver.dll_path[size - 1] == '\0';
 }
 
 static bool new_driver_struct(HKEY hkey, char *key_name, size_t id, AsioDriver &driver) {
     HKEY hksub;
     char data_buffer[256];
-    char dll_path[MAXPATHLEN];
-    WORD wData[100];
-    CLSID clsid;
+    wchar_t clsid[100];
     DWORD data_type, data_size;
-    LONG cr, rc;
+    LONG cr;
 
     if ((cr = RegOpenKeyExA(hkey, (LPCTSTR)key_name, 0, KEY_READ, &hksub)) == ERROR_SUCCESS) {
         data_type = REG_SZ;
         data_size = 256;
         cr = RegQueryValueExA(hksub, COM_CLSID, nullptr, &data_type, (LPBYTE)data_buffer, &data_size);
-        if (cr == ERROR_SUCCESS) {
-            rc = find_driver_path(data_buffer, dll_path, MAXPATHLEN);
-            if (rc == 0) {
+        if (cr == ERROR_SUCCESS && data_type == REG_SZ && data_size > 0
+                && data_buffer[data_size - 1] == '\0' && data_buffer[0] == '{') {
+            if (MultiByteToWideChar(CP_ACP, 0, data_buffer, -1, clsid, ARRAYSIZE(clsid))
+                    && CLSIDFromString(clsid, &driver.clsid) == S_OK
+                    && find_driver_path(data_buffer, driver)) {
                 driver.id = id;
-                strcpy(driver.dll_path, dll_path);
-
-                MultiByteToWideChar(CP_ACP, 0, (LPCSTR)data_buffer, -1, (LPWSTR)wData, 100);
-                if ((cr = CLSIDFromString((LPOLESTR)wData,(LPCLSID)&clsid)) == S_OK) {
-                    memcpy(&driver.clsid, &clsid, sizeof(CLSID));
-                }
 
                 data_type = REG_SZ;
-                data_size = 256;
-                cr = RegQueryValueExA(hksub, ASIODRV_DESC, nullptr, &data_type, (LPBYTE)data_buffer, &data_size);
-                if (cr == ERROR_SUCCESS) {
-                    strcpy(driver.name, data_buffer);
-                } else {
+                data_size = sizeof(driver.name);
+                cr = RegQueryValueExA(hksub, ASIODRV_DESC, nullptr, &data_type,
+                        reinterpret_cast<LPBYTE>(driver.name), &data_size);
+                if (cr != ERROR_SUCCESS || data_type != REG_SZ || !data_size
+                        || driver.name[data_size - 1] != '\0') {
                     strcpy(driver.name, key_name);
                 }
 
+                RegCloseKey(hksub);
                 return true;
             }
         }
