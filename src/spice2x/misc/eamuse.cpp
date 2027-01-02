@@ -7,6 +7,7 @@
 
 #include "avs/game.h"
 #include "cfg/config.h"
+#include "games/iidx/iidx.h"
 #include "games/io.h"
 #include "rawinput/rawinput.h"
 #include "games/sdvx/sdvx.h"
@@ -385,6 +386,10 @@ void eamuse_pin_macro_start_thread() {
         auto overlay_buttons = games::get_buttons_overlay(eamuse_get_game());
         size_t pin_index[2] = {PIN_MACRO_VALUES[0].length(), PIN_MACRO_VALUES[1].length()};
 
+        // TDJ requires touchscreen input, slow down a bit since it runs on a poll thread
+        const bool is_tdj = avs::game::is_model("LDJ") && games::iidx::TDJ_MODE;
+        const auto release_interval = std::chrono::milliseconds(is_tdj ? 100 : 50);
+
         std::optional<uint8_t> active_unit = std::nullopt;
 
         while (PIN_MACRO_THREAD_ACTIVE) {
@@ -434,7 +439,7 @@ void eamuse_pin_macro_start_thread() {
 
                 // clear
                 eamuse_set_keypad_overrides(unit, 0);
-                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                std::this_thread::sleep_for(release_interval);
 
                 // end of PIN
                 if (pin_index[unit] == PIN_MACRO_VALUES[unit].length()) {
