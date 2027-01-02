@@ -828,35 +828,15 @@ namespace overlay::windows {
     }
 
     void Config::build_keypad_warning() {
-        // not checking the -iidxtdj option here, we could do that in the future
-        const bool is_tdj = this->games_selected_name == "Beatmania IIDX";
-
         // not using games::popn::is_pikapika_model() here since that always returns false on 32-bit
-        const bool is_popn = this->games_selected_name == "Pop'n Music" && avs::game::SPEC[0] == 'D';
-        if (!is_tdj && !is_popn) {
+        if (this->games_selected_name != "Pop'n Music" || avs::game::SPEC[0] != 'D') {
             return;
-        }
-        if (is_tdj) {
-            const auto options = games::get_options(this->games_selected_name);
-            if (options->IIDXTDJKeypadEmu.value_bool() ||
-                options->IIDXTDJKeypadPoke.value_bool()) {
-                return;
-            }
         }
 
         ImGui::Indent(INDENT);
-        if (is_tdj) {
-            ImGui::TextColored(
-                ImVec4(1, 0.5f, 0.5f, 1.f),
-                "WARNING: Lightning Model (TDJ) I/O ignores keypad number input by default!");
-            ImGui::TextWrapped(
-                "Enable IIDX TDJ Keypad Input (-iidxtdjkeypad) under Advanced Game Options "
-                "to use keypad bindings on supported versions.");
-        } else if (is_popn) {
-            ImGui::TextColored(
-                ImVec4(1, 0.5f, 0.5f, 1.f),
-                "WARNING: PikaPika Pop-Kun model will ignore keypad number input!");
-        }
+        ImGui::TextColored(
+            ImVec4(1, 0.5f, 0.5f, 1.f),
+            "WARNING: PikaPika Pop-Kun model will ignore keypad number input!");
         ImGui::TextWrapped(
             "Use Toggle Sub Screen button (Controller -> Overlay) to show the overlay and use your mouse, "
             "connect using SpiceCompanion app, or connect a touch screen to enter "

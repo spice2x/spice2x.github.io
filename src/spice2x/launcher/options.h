@@ -304,7 +304,6 @@ namespace launcher {
         T spice2x_IIDXNoSub;
         T IIDXSubMonitorOverride;
         T IIDXTDJKeypadPoke;
-        T IIDXTDJKeypadEmu;
         T spice2x_AutoCard;
         T spice2x_TapeLedAlgorithm;
         T spice2x_NoNVAPI;

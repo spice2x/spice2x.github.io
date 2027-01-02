@@ -609,10 +609,10 @@ namespace games::iidx {
 #else
         if (TDJ_MODE && avs::game::DLL_INSTANCE) {
             const auto options = games::get_options(eamuse_get_game());
-            if (options->IIDXTDJKeypadEmu.value_bool()) {
-                tdjtenkey::attach(avs::game::DLL_INSTANCE);
-            } else if (options->IIDXTDJKeypadPoke.value_bool()) {
+            if (options->IIDXTDJKeypadPoke.value_bool()) {
                 poke::enable();
+            } else {
+                tdjtenkey::attach(avs::game::DLL_INSTANCE);
             }
         }
 #endif
