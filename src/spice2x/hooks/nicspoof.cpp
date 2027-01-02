@@ -48,6 +48,7 @@ bool g_log_params = true;
 
 [[maybe_unused]] decltype(GetAdaptersAddresses) *GetAdaptersAddresses_orig = nullptr;
 [[maybe_unused]] decltype(GetAdaptersInfo) *GetAdaptersInfo_orig = nullptr;
+[[maybe_unused]] decltype(GetIpAddrTable) *GetIpAddrTable_orig = nullptr;
 [[maybe_unused]] decltype(GetNetworkParams) *GetNetworkParams_orig = nullptr;
 [[maybe_unused]] decltype(getaddrinfo) *getaddrinfo_orig = nullptr;
 [[maybe_unused]] decltype(freeaddrinfo) *freeaddrinfo_orig = nullptr;
@@ -108,6 +109,29 @@ bool name_is_numeric_ipv4(const char *name) {
         return false;
     }
     return a <= 255 && b <= 255 && c <= 255 && d <= 255;
+}
+
+// GITADORA checks that the adapter address also appears in the IPv4 table.
+DWORD WINAPI GetIpAddrTable_hook(PMIB_IPADDRTABLE table, PULONG size, BOOL) {
+    if (!size) {
+        return ERROR_INVALID_PARAMETER;
+    }
+    if (!table || *size < sizeof(MIB_IPADDRTABLE)) {
+        *size = sizeof(MIB_IPADDRTABLE);
+        return ERROR_INSUFFICIENT_BUFFER;
+    }
+
+    *table = {};
+    table->dwNumEntries = 1;
+    auto &row = table->table[0];
+    row.dwAddr = htonl(g_local_ip);
+    row.dwIndex = k_ifindex;
+    row.dwMask = htonl(k_mask);
+    row.dwBCastAddr = 1;
+    row.dwReasmSize = 65535;
+    row.wType = MIB_IPADDR_PRIMARY | MIB_IPADDR_DYNAMIC;
+    *size = sizeof(MIB_IPADDRTABLE);
+    return NO_ERROR;
 }
 
 DWORD WINAPI GetAdaptersInfo_hook(PIP_ADAPTER_INFO p, PULONG s) {
@@ -528,6 +552,10 @@ void install_nicspoof_hooks() {
             "iphlpapi.dll", "GetAdaptersInfo",
             (void *) GetAdaptersInfo_hook,
             (void **) &GetAdaptersInfo_orig);
+    ok &= detour::trampoline_try(
+            "iphlpapi.dll", "GetIpAddrTable",
+            (void *) GetIpAddrTable_hook,
+            (void **) &GetIpAddrTable_orig);
     ok &= detour::trampoline_try(
             "iphlpapi.dll", "GetNetworkParams",
             (void *) GetNetworkParams_hook,
