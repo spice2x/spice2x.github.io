@@ -92,6 +92,9 @@ volatile LONG g_isLocked = FALSE;
 // Private heap handle. If not NULL, this library is initialized.
 HANDLE g_hHeap = NULL;
 
+static LONG (NTAPI *g_nextThread)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, PHANDLE);
+static DWORD (WINAPI *g_threadId)(HANDLE);
+
 // Hook entries.
 struct
 {
@@ -260,9 +263,65 @@ static void ProcessThreadIPs(HANDLE hThread, UINT pos, UINT action)
 }
 
 //-------------------------------------------------------------------------
+static BOOL AppendThread(PFROZEN_THREADS pThreads, DWORD id)
+{
+    if (pThreads->size == pThreads->capacity)
+    {
+        UINT capacity = pThreads->capacity ? pThreads->capacity * 2 : INITIAL_THREAD_CAPACITY;
+        LPDWORD items = pThreads->pItems
+            ? (LPDWORD)HeapReAlloc(g_hHeap, 0, pThreads->pItems, capacity * sizeof(DWORD))
+            : (LPDWORD)HeapAlloc(g_hHeap, 0, capacity * sizeof(DWORD));
+        if (!items)
+            return FALSE;
+        pThreads->pItems = items;
+        pThreads->capacity = capacity;
+    }
+    pThreads->pItems[pThreads->size++] = id;
+    return TRUE;
+}
+
+//-------------------------------------------------------------------------
+static BOOL EnumerateProcessThreads(PFROZEN_THREADS pThreads)
+{
+    const DWORD self = GetCurrentThreadId();
+    HANDLE current = NULL;
+    BOOL sawSelf = FALSE;
+    if (!g_nextThread || !g_threadId)
+        return FALSE;
+
+    for (;;)
+    {
+        DWORD id;
+        HANDLE next = NULL;
+        LONG status = g_nextThread(GetCurrentProcess(), current, THREAD_QUERY_INFORMATION,
+                                   0, 0, &next);
+        if (current)
+            CloseHandle(current);
+        if (status != 0)
+            return status == (LONG)0x8000001A && sawSelf; // STATUS_NO_MORE_ENTRIES
+
+        current = next;
+        id = g_threadId(current);
+        if (id == self)
+            sawSelf = TRUE;
+        else if (!id || !AppendThread(pThreads, id))
+        {
+            CloseHandle(current);
+            return FALSE;
+        }
+    }
+}
+
+//-------------------------------------------------------------------------
 static VOID EnumerateThreads(PFROZEN_THREADS pThreads)
 {
-    HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    HANDLE hSnapshot;
+    if (EnumerateProcessThreads(pThreads))
+        return;
+
+    // discard any partial results before falling back to the system snapshot.
+    pThreads->size = 0;
+    hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
     if (hSnapshot != INVALID_HANDLE_VALUE)
     {
         THREADENTRY32 te;
@@ -275,25 +334,8 @@ static VOID EnumerateThreads(PFROZEN_THREADS pThreads)
                     && te.th32OwnerProcessID == GetCurrentProcessId()
                     && te.th32ThreadID != GetCurrentThreadId())
                 {
-                    if (pThreads->pItems == NULL)
-                    {
-                        pThreads->capacity = INITIAL_THREAD_CAPACITY;
-                        pThreads->pItems
-                            = (LPDWORD)HeapAlloc(g_hHeap, 0, pThreads->capacity * sizeof(DWORD));
-                        if (pThreads->pItems == NULL)
-                            break;
-                    }
-                    else if (pThreads->size >= pThreads->capacity)
-                    {
-                        LPDWORD p = (LPDWORD)HeapReAlloc(
-                            g_hHeap, 0, pThreads->pItems, (pThreads->capacity * 2) * sizeof(DWORD));
-                        if (p == NULL)
-                            break;
-
-                        pThreads->capacity *= 2;
-                        pThreads->pItems = p;
-                    }
-                    pThreads->pItems[pThreads->size++] = te.th32ThreadID;
+                    if (!AppendThread(pThreads, te.th32ThreadID))
+                        break;
                 }
 
                 te.dwSize = sizeof(THREADENTRY32);
@@ -474,6 +516,9 @@ MH_STATUS WINAPI MH_Initialize(VOID)
         g_hHeap = HeapCreate(0, 0, 0);
         if (g_hHeap != NULL)
         {
+            g_nextThread = (LPVOID)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtGetNextThread");
+            g_threadId = (LPVOID)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetThreadId");
+
             // Initialize the internal function buffer.
             InitializeBuffer();
         }
