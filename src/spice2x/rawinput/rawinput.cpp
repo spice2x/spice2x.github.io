@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdarg>
 #include <cstring>
@@ -108,6 +109,39 @@ namespace rawinput {
 
     static USAGE hid_value_usage(const HIDP_VALUE_CAPS &caps) {
         return caps.IsRange ? caps.Range.UsageMin : caps.NotRange.Usage;
+    }
+
+    static constexpr LONG hid_signed_value(ULONG raw, USHORT width) {
+        if (width == 0 || width >= 32) {
+            return static_cast<LONG>(raw);
+        }
+        const ULONG bits = raw & ((1u << width) - 1u);
+        const ULONG sign_bit = 1u << (width - 1);
+        return static_cast<LONG>((bits ^ sign_bit) - sign_bit);
+    }
+
+    static constexpr void hid_fix_output_range(HIDP_VALUE_CAPS &caps) {
+        if (caps.BitSize == 0 || caps.BitSize >= 32) {
+            return;
+        }
+        // a nonnegative logical minimum denotes an unsigned field, even with the high bit set.
+        if (caps.LogicalMin < 0) {
+            caps.LogicalMin = hid_signed_value(caps.LogicalMin, caps.BitSize);
+            caps.LogicalMax = hid_signed_value(caps.LogicalMax, caps.BitSize);
+        } else {
+            const ULONG mask = (1u << caps.BitSize) - 1u;
+            caps.LogicalMin &= mask;
+            caps.LogicalMax &= mask;
+        }
+    }
+
+    static constexpr float hid_normalize(LONG value, LONG minimum, LONG maximum, float neutral) {
+        if (minimum >= maximum) {
+            return neutral;
+        }
+        // a signed 32-bit axis can span more than LONG_MAX.
+        return static_cast<float>(static_cast<int64_t>(value) - minimum) /
+                static_cast<float>(static_cast<int64_t>(maximum) - minimum);
     }
 
     template<typename Caps>
@@ -626,6 +660,7 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
             new_device.type = HID;
             HIDDriver hid_driver = HIDDriver::Default;
             HIDD_ATTRIBUTES hid_attributes {};
+            hid_attributes.Size = sizeof(hid_attributes);
 
             // get preparsed information
             UINT preparsed_size = 0;
@@ -695,6 +730,12 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
                     nullptr,
                     OPEN_EXISTING,
                     0, nullptr);
+            // capability queries can fail before DeviceHIDInfo takes ownership.
+            const auto close_hid = scope_guard {[&hid_handle] {
+                if (hid_handle != INVALID_HANDLE_VALUE) {
+                    CloseHandle(hid_handle);
+                }
+            }};
             if (hid_handle != INVALID_HANDLE_VALUE) {
 
                 // check manufacturer string
@@ -808,7 +849,7 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
                 input_button_count += button_count;
 
                 // names
-                for (USAGE usg = button_caps.Range.UsageMin; usg <= button_caps.Range.UsageMax; usg++) {
+                for (ULONG usg = button_caps.Range.UsageMin; usg <= button_caps.Range.UsageMax; usg++) {
                     const char *name = usb_hid_get_usage_text(button_caps.UsagePage, usg);
                     button_caps_names.emplace_back(name ? name : "Button Control");
                     free((void *) name);
@@ -1006,15 +1047,7 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
             for (size_t value_cap_num = 0; value_cap_num < value_output_cap_length; value_cap_num++) {
                 auto &value_caps = value_output_cap_data[value_cap_num];
 
-                // fix min and max values
-                if (value_caps.BitSize > 0 && value_caps.BitSize <= sizeof(value_caps.LogicalMin) * 8) {
-                    auto shift_size = sizeof(value_caps.LogicalMin) * 8 - value_caps.BitSize + 1;
-                    auto mask = ((uint64_t) 1 << value_caps.BitSize) - 1;
-                    value_caps.LogicalMin &= mask;
-                    value_caps.LogicalMin <<= shift_size;
-                    value_caps.LogicalMin >>= shift_size;
-                    value_caps.LogicalMax &= mask;
-                }
+                hid_fix_output_range(value_caps);
 
                 // check if this is a range cap
                 if (value_caps.IsRange) {
@@ -1126,7 +1159,7 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
 
             // generate HID info
             new_device.hidInfo = new DeviceHIDInfo();
-            new_device.hidInfo->handle = hid_handle;
+            new_device.hidInfo->handle = std::exchange(hid_handle, INVALID_HANDLE_VALUE);
             new_device.hidInfo->caps = caps;
             new_device.hidInfo->attributes = hid_attributes;
             new_device.hidInfo->driver = hid_driver;
@@ -2194,7 +2227,7 @@ LRESULT CALLBACK rawinput::RawInputManager::input_wnd_proc(
                                 if (value_caps.UsagePage == 0x1 && hid_value_usage(value_caps) == 0x39) {
                                     if (value_min <= value_raw && value_raw <= value_max) {
                                         // scale to float; minimum valid value is UP, and increases in clockwise order
-                                        value = (float) (value_raw - value_min) / (float) (value_max - value_min);
+                                        value = hid_normalize(value_raw, value_min, value_max, -1.f);
                                     } else {
                                         // hat switches report an out-of-bounds value to indicate a neutral position, so it
                                         // needs special handling; here, we will use a negative value to indicate neutral
@@ -2203,12 +2236,8 @@ LRESULT CALLBACK rawinput::RawInputManager::input_wnd_proc(
                                 } else {
 
                                     // fix sign bits for signed values
-                                    if (value_caps.LogicalMin < 0 &&
-                                        0 < value_caps.BitSize && value_caps.BitSize < 32) {
-
-                                        const ULONG bits = *raw & ((1u << value_caps.BitSize) - 1u);
-                                        const ULONG sign_bit = 1u << (value_caps.BitSize - 1);
-                                        value_raw = static_cast<LONG>((bits ^ sign_bit) - sign_bit);
+                                    if (value_caps.LogicalMin < 0) {
+                                        value_raw = hid_signed_value(*raw, value_caps.BitSize);
                                     }
 
                                     // automatic calibration
@@ -2222,7 +2251,7 @@ LRESULT CALLBACK rawinput::RawInputManager::input_wnd_proc(
                                     }
 
                                     // scale to float
-                                    value = (float) (value_raw - value_min) / (float) (value_max - value_min);
+                                    value = hid_normalize(value_raw, value_min, value_max, 0.5f);
                                 }
 
                                 // store value
@@ -2358,16 +2387,14 @@ void rawinput::RawInputManager::device_write_output(Device *device, bool only_up
                             const auto &value_state = hid->value_output_states[cap_no];
 
                             // adjust output value per "brightness" setting
-                            auto adjusted_value_state = value_state * HID_LIGHT_BRIGHTNESS / 100;
+                            const float brightness = value_state * HID_LIGHT_BRIGHTNESS / 100;
+                            const float level = std::fmin(1.f, std::fmax(0.f, brightness));
 
                             // build value
-                            LONG usage_value = value_cap.LogicalMin +
-                                               lroundf((value_cap.LogicalMax - value_cap.LogicalMin) * adjusted_value_state);
-                            if (usage_value > value_cap.LogicalMax) {
-                                usage_value = value_cap.LogicalMax;
-                            } else if (usage_value < value_cap.LogicalMin) {
-                                usage_value = value_cap.LogicalMin;
-                            }
+                            const double range = static_cast<double>(value_cap.LogicalMax)
+                                    - value_cap.LogicalMin;
+                            const auto usage_value = static_cast<LONG>(value_cap.LogicalMin +
+                                    std::round(range * level));
 
                             // set the state
                             HidP_SetUsageValue(
