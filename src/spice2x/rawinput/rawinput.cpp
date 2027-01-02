@@ -110,6 +110,18 @@ namespace rawinput {
         return caps.IsRange ? caps.Range.UsageMin : caps.NotRange.Usage;
     }
 
+    template<typename Caps>
+    static constexpr ULONG hid_output_string_index(const Caps &caps, ULONG usage) {
+        if (!caps.IsStringRange) {
+            return caps.NotRange.StringIndex;
+        }
+
+        // each capability has its own string range, which may be shorter than its usage range.
+        const ULONG offset = caps.IsRange ? usage - caps.Range.UsageMin : 0;
+        const ULONG index = caps.Range.StringMin + offset;
+        return caps.Range.StringMin != 0 && index <= caps.Range.StringMax ? index : 0;
+    }
+
     static std::vector<std::string> hid_axis_labels(const std::vector<std::string> &names) {
         // keep usage names intact for touch parsing; number duplicates only for display.
         auto labels = names;
@@ -847,21 +859,15 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
                 button_output_states.emplace_back(std::vector<bool>(button_count, false));
 
                 // names
-                for (USAGE usg = button_caps.Range.UsageMin; usg <= button_caps.Range.UsageMax; usg++) {
+                const auto usage_min = button_caps.Range.UsageMin;
+                for (ULONG usage = usage_min; usage <= button_caps.Range.UsageMax; usage++) {
 
                     // check for custom name
                     wchar_t custom_name[256]{};
                     bool custom_name_set = false;
                     if (hid_handle != INVALID_HANDLE_VALUE) {
 
-                        // get string index
-                        ULONG string_index = 0;
-                        if (button_caps.IsStringRange && button_caps.Range.StringMin != 0) {
-                            string_index = button_caps.Range.StringMin + static_cast<ULONG>(button_output_caps_names.size());
-                        }
-                        else if (!button_caps.IsStringRange && button_caps.NotRange.StringIndex != 0) {
-                            string_index = button_caps.NotRange.StringIndex;
-                        }
+                        const auto string_index = hid_output_string_index(button_caps, usage);
 
                         // lookup string
                         if (string_index > 0 && HidD_GetIndexedString(
@@ -883,7 +889,7 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
                     } else {
 
                         // lookup generic name
-                        const char* name = usb_hid_get_usage_text(button_caps.UsagePage, usg);
+                        const char* name = usb_hid_get_usage_text(button_caps.UsagePage, usage);
                         button_output_caps_names.emplace_back(name ? name : "Button Control");
                         free((void*)name);
                     }
@@ -1016,11 +1022,11 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
                     // add a cap for each value for range caps
                     auto usage_min = value_caps.Range.UsageMin;
                     auto usage_max = value_caps.Range.UsageMax;
-                    for (auto usage = usage_min; usage <= usage_max; usage++) {
+                    for (ULONG usage = usage_min; usage <= usage_max; usage++) {
 
                         // add to list
-                        value_caps.NotRange.Usage = usage;
                         value_output_caps_list.push_back(value_caps);
+                        value_output_caps_list.back().NotRange.Usage = static_cast<USAGE>(usage);
                         value_output_states.push_back(0.f);
 
                         // check for custom name
@@ -1028,14 +1034,7 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
                         bool custom_name_set = false;
                         if (hid_handle != INVALID_HANDLE_VALUE) {
 
-                            // get string index
-                            ULONG string_index = 0;
-                            if (value_caps.IsStringRange && value_caps.Range.StringMin != 0) {
-                                string_index = value_caps.Range.StringMin
-                                        + static_cast<ULONG>(value_output_caps_list.size()) - 1;
-                            } else if (!value_caps.IsStringRange && value_caps.NotRange.StringIndex != 0) {
-                                string_index = value_caps.NotRange.StringIndex;
-                            }
+                            const auto string_index = hid_output_string_index(value_caps, usage);
 
                             // lookup string
                             if (string_index > 0 && HidD_GetIndexedString(
@@ -1072,11 +1071,8 @@ void rawinput::RawInputManager::devices_scan_rawinput(RAWINPUTDEVICELIST *device
                     bool custom_name_set = false;
                     if (hid_handle != INVALID_HANDLE_VALUE) {
 
-                        // get string index
-                        ULONG string_index = 0;
-                        if (!value_caps.IsStringRange && value_caps.NotRange.StringIndex != 0) {
-                            string_index = value_caps.NotRange.StringIndex;
-                        }
+                        const auto string_index = hid_output_string_index(
+                                value_caps, value_caps.NotRange.Usage);
 
                         // lookup string
                         if (string_index > 0 && HidD_GetIndexedString(
